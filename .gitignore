@@ -1,0 +1,22 @@
+# Données et secrets : jamais dans le dépôt
+data/
+*.db
+*.sqlite
+*.sqlite3
+*.pem
+*.key
+.env
+.env.*
+*token*.json
+*.log
+*.bak
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# Systèmes
+.DS_Store
+Thumbs.db
