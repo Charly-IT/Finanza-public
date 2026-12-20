@@ -2026,3 +2026,33 @@ i.in { background: var(--good); } i.out { background: var(--accent); }
 .hp-b a, .hp-about a { color: var(--accent); }
 .hp-about { line-height: 1.8; }
 .hp-about code { font-size: .78rem; word-break: break-all; }
+
+/* import automatique */
+.bu-wf { grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr) minmax(0, 1fr) auto; margin-top: .8rem; }
+.bu-wdir { display: flex; gap: .4rem; }
+.bu-wdir input { flex: 1; min-width: 0; }
+.bu-wr li, .bu-wl li { grid-template-columns: minmax(0, 1fr) auto; }
+.bu-wr small, .bu-wl small { word-break: break-all; }
+.bu-wl .r { text-align: right; }
+@media (max-width:900px) { .bu-wf { grid-template-columns: 1fr; } }
+.sr-imp { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; margin-top: .7rem; }
+.sr-ipv li { grid-template-columns: minmax(0, 1fr) 110px; }
+.sr-isym { width: 110px; font-size: .85rem; }
+.sr-isym.warn { border-color: var(--warn, #d9a441); }
+.sr-exf { grid-template-columns: 1fr; max-width: 560px; }
+.sr-exf textarea { font-family: ui-monospace, monospace; font-size: .78rem; resize: vertical; }
+.sr-exhelp { margin: 0; }
+
+/* connexion bancaire */
+.bk2-how { margin: .6rem 0 1rem; font-size: .88rem; }
+.bk2-how summary { cursor: pointer; font-weight: 600; padding: .3rem 0; }
+.bk2-how ol { padding-left: 1.2rem; line-height: 1.7; color: var(--ink-2); }
+.bk2-how a { color: var(--accent); }
+.bk2-url { font-size: .75rem; word-break: break-all; background: var(--bg-2, rgba(255,255,255,.05)); padding: .1rem .35rem; border-radius: 6px; }
+.bk2-f { grid-template-columns: minmax(0, 1fr) auto auto; }
+.bk2-add { grid-template-columns: 180px minmax(0, 1fr) auto; }
+.bk2-paste { grid-template-columns: minmax(0, 1fr) auto; }
+.bk2-ses li { grid-template-columns: minmax(0, 1fr) auto; }
+.bk2-ses .r { display: flex; align-items: center; gap: .4rem; }
+@media (max-width:760px) { .bk2-f, .bk2-add, .bk2-paste { grid-template-columns: 1fr; } }
+.hp-b ul { margin: 0 0 .6rem; padding-left: 1.2rem; }

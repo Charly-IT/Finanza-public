@@ -106,7 +106,7 @@ const CD_DRAW = {
   },
   comptes(b, { accs }) {
     if (!accs.length) return cdNoAccount(b, "Aucun compte pour l'instant.");
-    b.innerHTML = `<ul class="list cd-acc">${accs.map((a) => `<li><span class="t">${esc(a.name)}<small>${esc(a.type_label)}${a.institution ? ` · ${esc(a.institution)}` : ""}${a.linked ? " · auto" : ""}</small></span>
+    b.innerHTML = `<ul class="list cd-acc">${accs.map((a) => `<li><span class="t">${esc(a.name)}<small>${esc(a.type_label)}${a.institution ? ` · ${esc(a.institution)}` : ""}${a.bank ? " · banque" : a.linked ? " · auto" : ""}</small></span>
         <span class="r"><b class="${a.group === "dettes" ? "neg" : ""}">${a.balance == null ? "—" : cdMoney(a.group === "dettes" ? -a.balance : a.balance)}</b>
         <small class="${a.stale ? "cd-old" : ""}">${a.date ? cdAge(a.age_days) : "aucun solde"}</small></span></li>`).join("")}</ul>
       <div class="actions"><a class="btn secondary small" href="#/reglages/comptes">Gérer les comptes</a></div>`;
@@ -177,11 +177,12 @@ async function setAccounts(pane) {
   catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
   const act = accs.filter((a) => !a.archived), arch = accs.filter((a) => a.archived);
   const row = (a) => `<li><button type="button" class="cd-row" data-open="${esc(a.id)}">
-      <span class="t">${esc(a.name)}<small>${esc(a.type_label)}${a.institution ? ` · ${esc(a.institution)}` : ""}${a.linked ? " · auto" : ""}</small></span>
+      <span class="t">${esc(a.name)}<small>${esc(a.type_label)}${a.institution ? ` · ${esc(a.institution)}` : ""}${a.bank ? " · banque" : a.linked ? " · auto" : ""}</small></span>
       <span class="r"><b>${a.balance == null ? "—" : cdMoney(a.group === "dettes" ? -a.balance : a.balance)}</b>
         <small class="${a.stale ? "cd-old" : ""}">${a.date ? `${cdDate(a.date)}` : "aucun solde"}</small></span>
       ${shIcon("arrow")}</button></li>`;
   pane.innerHTML = `<section class="card"><div class="card-h"><h2>Ajouter un compte</h2></div>${cdAddForm(T)}</section>
+    <section class="card" id="bk2_box"></section>
     <section class="card"><div class="card-h"><h2>Mes comptes</h2><span class="more">${act.length}</span></div>
       ${act.length ? `<ul class="list cd-accs">${act.map(row).join("")}</ul>` : `<p class="empty">Aucun compte pour l'instant.</p>`}</section>
     ${arch.length ? `<section class="card"><div class="card-h"><h2>Archivés</h2></div><ul class="list cd-accs">${arch.map(row).join("")}</ul></section>` : ""}`;
@@ -190,6 +191,7 @@ async function setAccounts(pane) {
     try { await cdAddSubmit(e.target); toast("Compte ajouté."); setAccounts(pane); } catch (err) { toast(err.message); }
   });
   pane.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => cdAccount(b.dataset.open, () => setAccounts(pane))));
+  if (typeof bk2Section === "function") bk2Section(pane.querySelector("#bk2_box"), null);
 }
 
 /* Fiche d'un compte : nouveau solde, historique, modification, archivage, suppression */

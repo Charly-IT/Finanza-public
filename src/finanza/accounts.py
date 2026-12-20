@@ -168,7 +168,7 @@ class Accounts:
             prev30 = older[-1][1] if older else None
         age = (dt.date.today() - dt.date.fromisoformat(last[0])).days if last else None
         label, group = TYPES.get(a["type"], TYPES["autre"])
-        linked = bool(a.get("positions") or a.get("address"))
+        linked = bool(a.get("positions") or a.get("address") or a.get("exchange") or a.get("bank"))
         return {**a, "linked": linked, "type_label": label, "group": group, "group_label": GROUPS[group],
                 "balance": last[1] if last else None, "date": last[0] if last else None,
                 "change_30d": round(last[1] - prev30, 2) if last and prev30 is not None else None,
@@ -291,7 +291,7 @@ class Accounts:
         self.db.kv_set("auto_refresh_at", now)
         accs, todo = self._list(), []
         for a in accs:
-            if a.get("archived") or not (a.get("positions") or a.get("address")) or (only and a["id"] != only):
+            if a.get("archived") or not (a.get("positions") or a.get("address") or a.get("exchange")) or (only and a["id"] != only):
                 continue
             try:
                 value, lines = src.value_account(a, cur)
@@ -305,6 +305,32 @@ class Accounts:
             self.set_balance(aid, {"amount": value, "date": _today()})
         n = len(todo)
         return n
+
+    def set_bank(self, aid: str, link: Optional[dict]) -> None:
+        accs = self._list()
+        for a in accs:
+            if a["id"] == aid:
+                if link:
+                    a["bank"] = link
+                else:
+                    a.pop("bank", None)
+                self.db.kv_set("accounts", accs)
+                return
+        raise KeyError(aid)
+
+    def set_exchange(self, aid: str, ex: Optional[str]) -> None:
+        accs = self._list()
+        for a in accs:
+            if a["id"] == aid:
+                if ex:
+                    a["exchange"] = {"id": ex, "since": int(time.time())}
+                else:
+                    a.pop("exchange", None)
+                    if not (a.get("positions") or a.get("address")):
+                        a.pop("auto", None)
+                self.db.kv_set("accounts", accs)
+                return
+        raise KeyError(aid)
 
     def performance(self) -> dict:
         """Plus-values : par ligne (prix de revient noté) ou par compte (montant versé noté)."""

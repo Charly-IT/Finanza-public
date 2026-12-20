@@ -19,6 +19,9 @@ Les mises à jour se font depuis l'app : un bandeau prévient quand une nouvelle
 ## Ce que fait Finanza
 
 - **Patrimoine** : tes comptes (courant, livrets, assurance vie, PEA, crypto, emprunts…), leur évolution et leur répartition.
+- **Connexions** : banque (Enable Banking, accès agréé DSP2, gratuit pour tes propres comptes), export du courtier, plateformes crypto
+  (Binance, Coinbase, Kraken, Bitpanda) avec une clé en lecture seule, relevés importés tout seuls depuis ton dossier Téléchargements.
+  Jamais d'identifiant de banque, jamais d'ordre ni de virement.
 - **Bourse et crypto** : note tes titres et leur prix de revient, ou une adresse publique Bitcoin, Ethereum ou Solana : la valeur et les plus-values se calculent seules.
 - **Budget** : importe le relevé CSV de ta banque, classe tes dépenses par catégorie avec des règles automatiques, fixe un budget par catégorie.
 - **Objectifs** : un montant, une date, les comptes qui y servent ; Finanza calcule l'effort mensuel.

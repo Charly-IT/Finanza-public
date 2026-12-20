@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Finanza · retour de la banque</title>
+<style>
+  body { font: 16px system-ui, sans-serif; background: #111114; color: #ececf1; display: grid; place-items: center; min-height: 90vh; margin: 0; padding: 20px; }
+  main { max-width: 480px; text-align: center; line-height: 1.6; }
+  code { display: block; background: #1d1d22; padding: 10px; border-radius: 8px; word-break: break-all; font-size: 12px; margin: 12px 0; }
+  button { font: inherit; padding: 8px 16px; border-radius: 8px; border: 0; background: #c9a0e0; color: #111; cursor: pointer; }
+</style>
+<main id="m"><p>Retour vers Finanza…</p></main>
+<script>
+// Page de passage : la banque y renvoie (Enable Banking n'accepte que des adresses https), elle renvoie vers Finanza
+// sur l'ordinateur ou le téléphone de l'utilisateur. Elle ne garde ni n'envoie rien ailleurs.
+(function () {
+  const q = new URLSearchParams(location.search);
+  const state = q.get("state") || "";
+  let origin = "";
+  try { origin = atob(state.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")); } catch (e) { origin = ""; }
+  let ok = false;
+  try {
+    const u = new URL(origin);
+    ok = u.origin === origin && ((u.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(u.hostname))
+      || (u.protocol === "https:" && /\.ts\.net$/.test(u.hostname)));
+  } catch (e) { ok = false; }
+  if (ok && (q.get("code") || q.get("error"))) {
+    location.replace(origin + "/api/bank/callback" + location.search);
+    return;
+  }
+  const m = document.getElementById("m");
+  m.innerHTML = "<p>Copie l'adresse de cette page et colle-la dans Finanza (Réglages › Comptes › Banque).</p><code></code><button type=button>Copier</button>";
+  m.querySelector("code").textContent = location.href;
+  m.querySelector("button").onclick = () => navigator.clipboard.writeText(location.href).then(() => { m.querySelector("button").textContent = "Copié"; });
+})();
+</script>
+</html>

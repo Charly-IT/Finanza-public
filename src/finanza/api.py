@@ -1,7 +1,9 @@
 """Serveur local de Finanza : l'interface, le verrou (code, passkey) et l'espace de l'utilisateur (pages, dispositions)."""
 from __future__ import annotations
 
+import html as _html
 import json
+import urllib.parse
 import os
 import re
 from pathlib import Path
@@ -23,6 +25,10 @@ from .budget import Budget, KINDS as BUDGET_KINDS
 from .goals import Goals
 from .projection import Projection
 from .alerts import Alerts
+from .watch import Watch
+from .bank import Bank
+from .vault import Vault
+from .exchanges import EXCHANGES
 from .updater import Updater
 from .workspace import Workspace
 
@@ -70,24 +76,32 @@ def create_app(db_path: str, lock: bool = True, background: bool = False) -> Fas
     goals = Goals(db, acc)
     proj = Projection(db, acc, src)
     alerts = Alerts(db, acc, src, bud, goals, ws)
-    tasks: list = []                                      # tâches de fond, appelées toutes les 15 minutes (et au démarrage)
+    watch = Watch(db, bud, acc)
+    bank = Bank(db, acc, bud)
+    tasks: list = []                                      # tâches de fond : (fonction, toutes les n secondes), lancées aussi au démarrage
     app = FastAPI(title="Finanza", version=__version__)
     app.state.sources, app.state.backups, app.state.tasks, app.state.alerts = src, bk, tasks, alerts
-    tasks.append(bk.auto)
-    tasks.append(alerts.check)
+    tasks.append((bk.auto, 900))
+    tasks.append((alerts.check, 900))
+    tasks.append((watch.scan, 120))
+    tasks.append((bank.sync, 900))                       # se limite elle-même à une lecture toutes les 6 heures
 
     if background:
         import threading
 
         def loop():
             import time as _t
+            last: dict = {}
             while True:
-                for t in list(tasks):
+                for t, every in list(tasks):
+                    if _t.time() - last.get(t, 0) < every:
+                        continue
+                    last[t] = _t.time()
                     try:
                         t()
                     except Exception as e:                # noqa: BLE001  une tâche en panne n'arrête pas les autres
                         print("Tâche de fond :", t.__name__, e)
-                _t.sleep(900)
+                _t.sleep(30)
         threading.Thread(target=loop, name="finanza-fond", daemon=True).start()
     app.state.workspace, app.state.guard = ws, guard_
     app.add_middleware(GZipMiddleware, minimum_size=1000)
@@ -122,7 +136,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False) -> Fas
                                     "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
                                     "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"),
     }
-    OPEN = ("/api/health", "/api/auth/")
+    OPEN = ("/api/health", "/api/auth/", "/api/bank/callback")
 
     @app.middleware("http")
     async def gate(request: Request, call_next):
@@ -338,7 +352,44 @@ def create_app(db_path: str, lock: bool = True, background: bool = False) -> Fas
 
     @app.delete("/api/accounts/{aid}")
     def account_delete(aid: str):
-        return guard(acc.delete, aid)
+        out = guard(acc.delete, aid)
+        Vault(db).drop("ex_" + aid)
+        return out
+
+    @app.get("/api/exchanges")
+    def exchanges_list():
+        return EXCHANGES
+
+    @app.post("/api/accounts/{aid}/exchange")
+    def account_exchange(aid: str, body: dict):
+        """Relie un compte à une plateforme crypto, en lecture seule. La clé est essayée avant d'être gardée."""
+        ex = body.get("exchange")
+        if ex not in EXCHANGES:
+            raise HTTPException(422, "Choisis la plateforme.")
+        guard(acc.history, aid)
+        creds = {f: str(body.get(f) or "").strip() for f in EXCHANGES[ex]["fields"]}
+        if any(not v or len(v) > 2000 for v in creds.values()):
+            raise HTTPException(422, "Colle la clé" + (" et le secret." if "secret" in creds else "."))
+        if not EXCHANGES[ex]["check"] and not body.get("readonly"):
+            raise HTTPException(422, "Confirme que la clé n'a que le droit de consulter.")
+        if not src.installed("coingecko"):
+            raise HTTPException(422, "Installe d'abord la source CoinGecko (cours des cryptos).")
+        try:
+            src.exchanges.balances(ex, creds)
+        except SourceError as e:
+            raise HTTPException(422, str(e))
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+        Vault(db).put("ex_" + aid, creds)
+        acc.set_exchange(aid, ex)
+        _auto(True, aid)
+        return acc.history(aid)
+
+    @app.delete("/api/accounts/{aid}/exchange")
+    def account_exchange_drop(aid: str):
+        guard(acc.set_exchange, aid, None)
+        Vault(db).drop("ex_" + aid)
+        return acc.history(aid)
 
     @app.post("/api/accounts/{aid}/balance")
     def account_balance(aid: str, body: dict):
@@ -376,6 +427,18 @@ def create_app(db_path: str, lock: bool = True, background: bool = False) -> Fas
     @app.delete("/api/sources/{sid}")
     def source_uninstall(sid: str):
         return guard(src.uninstall, sid)
+
+    @app.post("/api/positions/preview")
+    def positions_preview(body: dict):
+        """Lit l'export d'un courtier et propose les lignes, avec leur symbole Yahoo."""
+        import base64 as _b64
+        from .brokers import read_positions, resolve
+        try:
+            raw = _b64.b64decode(body.get("data") or "", validate=True)
+        except Exception:                                 # noqa: BLE001
+            raise HTTPException(422, "Fichier illisible.")
+        st = guard(read_positions, raw)
+        return {**st, "rows": resolve(src, st["rows"]) if src.installed("yahoo") else st["rows"]}
 
     @app.get("/api/sources/search")
     def source_search(q: str = "", kind: str = "bourse"):
@@ -545,6 +608,79 @@ def create_app(db_path: str, lock: bool = True, background: bool = False) -> Fas
     @app.put("/api/projection")
     def projection_save(body: dict):
         return guard(proj.save, body)
+
+    # --- banque (Enable Banking) -----------------------------------------------------------------
+    @app.get("/api/bank")
+    def bank_state():
+        return bank.state()
+
+    @app.post("/api/bank/config")
+    def bank_config(body: dict):
+        return guard(bank.config, body)
+
+    @app.delete("/api/bank/config")
+    def bank_forget():
+        return bank.forget()
+
+    @app.get("/api/bank/banks")
+    def bank_banks(country: str = "FR"):
+        return guard(bank.banks, country)
+
+    @app.post("/api/bank/start")
+    def bank_start(body: dict):
+        return guard(bank.start, body)
+
+    @app.post("/api/bank/finish")
+    def bank_finish(body: dict):
+        """Adresse de la page de retour collée par l'utilisateur."""
+        q = urllib.parse.parse_qs(urllib.parse.urlsplit(str(body.get("url") or "")).query)
+        if q.get("error"):
+            raise HTTPException(422, "La banque n'a pas donné son accord : recommence la connexion.")
+        return guard(bank.finish, (q.get("code") or [""])[0], (q.get("state") or [""])[0])
+
+    @app.get("/api/bank/callback")
+    def bank_callback(code: str = "", state: str = "", error: str = ""):
+        """Retour automatique depuis la banque (via la page du projet). Protégé par l'état à usage unique."""
+        try:
+            if error:
+                raise ValueError("La banque n'a pas donné son accord.")
+            bank.finish(code, state)
+            msg, ok = "Banque reliée. Tu peux fermer cet onglet et revenir dans Finanza.", True
+        except ValueError as e:
+            msg, ok = str(e), False
+        html = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Finanza</title>"
+                f"<body style='font:16px system-ui;background:#111;color:#eee;display:grid;place-items:center;height:90vh;text-align:center'>"
+                f"<div><p style='font-size:20px'>{'✓' if ok else '✕'}</p><p>{_html.escape(msg)}</p><p><a style='color:#c9a0e0' href='/#/reglages/comptes'>Ouvrir Finanza</a></p></div>")
+        return Response(html, media_type="text/html")
+
+    @app.post("/api/bank/sync")
+    def bank_sync():
+        return {**guard(bank.sync, True), **bank.state()}
+
+    @app.delete("/api/bank/sessions/{sid}")
+    def bank_remove(sid: str):
+        return guard(bank.remove, sid)
+
+    # --- dossier surveillé ----------------------------------------------------------------------
+    @app.get("/api/watch")
+    def watch_state():
+        return watch.state()
+
+    @app.post("/api/watch/preview")
+    def watch_preview(body: dict):
+        return guard(watch.preview, body)
+
+    @app.post("/api/watch")
+    def watch_add(body: dict):
+        return guard(watch.add, body)
+
+    @app.post("/api/watch/scan")
+    def watch_scan():
+        return {"added": watch.scan(), **watch.state()}
+
+    @app.delete("/api/watch/{rid}")
+    def watch_delete(rid: str):
+        return guard(watch.delete, rid)
 
     # --- alertes ----------------------------------------------------------------------------------
     @app.get("/api/alerts")

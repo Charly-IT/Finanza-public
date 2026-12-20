@@ -107,7 +107,9 @@ async function buImport(pane) {
         <label>Compte<select id="bu_acc" class="bu-sel"><option value="">Aucun en particulier</option>${accs.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
         <label class="btn secondary bk-file">${shIcon("up")}<span>Choisir le fichier</span><input type="file" id="bu_file" accept=".csv,.txt,text/csv" hidden></label>
       </form>
-      <div id="bu_prev"></div></section>`;
+      <div id="bu_prev"></div></section>
+    <section class="card" id="bu_watch"></section>`;
+  buWatch(pane.querySelector("#bu_watch"), accs);
   pane.querySelector("#bu_file").addEventListener("change", async (e) => {
     const f = e.target.files[0];
     if (!f) return;
@@ -259,3 +261,56 @@ Object.assign(CD_DRAW, {
 });
 
 TOOLS.budget = { title: "Budget", icon: "wallet", render: buRender };
+
+
+/* Import automatique : dossier surveillé */
+async function buWatch(box, accs) {
+  let w;
+  try { w = await api("/watch"); } catch (e) { box.remove(); return; }
+  const fmt = (n) => `${n} opération${n > 1 ? "s" : ""}`;
+  box.innerHTML = `<div class="card-h"><h2>Import automatique</h2></div>
+    <p class="muted small bu-intro">Finanza surveille un dossier, par exemple Téléchargements. Chaque relevé CSV qui y arrive est importé dans les 2 minutes,
+      et le solde du compte est mis à jour quand le relevé le donne. Les fichiers ne sont ni modifiés ni supprimés.</p>
+    ${w.rules.length ? `<ul class="list bu-wr">${w.rules.map((r) => `<li data-id="${r.id}"><span class="t">${esc(r.account_name)}<small>${esc(r.folder)}${r.pattern ? ` · fichiers contenant « ${esc(r.pattern)} »` : ""}</small></span>
+        <button class="icon-btn" type="button" data-del aria-label="Arrêter la surveillance">${shIcon("trash")}</button></li>`).join("")}</ul>
+      <div class="actions"><button class="btn secondary small" type="button" id="bu_wscan">${shIcon("sync")}Vérifier maintenant</button></div>` : ""}
+    <form class="cd-form bu-wf" id="bu_wf" autocomplete="off">
+      <label>Dossier<span class="bu-wdir"><input id="bu_wd" value="${esc(w.rules.length ? "" : w.downloads)}" placeholder="C:\\Users\\…\\Downloads" spellcheck="false" required>
+        <button class="btn secondary small" type="button" id="bu_wdl">Téléchargements</button></span></label>
+      <label>Compte<select id="bu_wa" class="bu-sel" required>${accs.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
+      <label>Nom du fichier contient<input id="bu_wp" maxlength="40" placeholder="Facultatif, ex. E0001234"></label>
+      <button class="btn" type="submit">Surveiller</button></form>
+    <div id="bu_wprev"></div>
+    ${w.log.length ? `<h3 class="cd-h3">Derniers imports</h3><ul class="list bu-wl">${w.log.slice(0, 8).map((l) => `<li><span class="t">${esc(l.name)}<small>${esc(l.account_name)} · ${new Date(l.at * 1000).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small></span>
+      <span class="r small">${fmt(l.added)}${l.balance != null ? `<br><span class="muted">solde ${cdMoney(l.balance)}</span>` : ""}</span></li>`).join("")}</ul>` : ""}`;
+  if (!accs.length) { box.querySelector("#bu_wf").outerHTML = `<p class="muted small">Ajoute d'abord ton compte courant dans <a href="#/reglages/comptes">Réglages › Comptes</a>.</p>`; return; }
+  const again = () => buWatch(box, accs);
+  box.querySelector("#bu_wdl").addEventListener("click", () => { box.querySelector("#bu_wd").value = w.downloads; });
+  box.querySelectorAll(".bu-wr li").forEach((li) => li.querySelector("[data-del]").addEventListener("click", async () => {
+    try { await api(`/watch/${li.dataset.id}`, { method: "DELETE" }); again(); } catch (e) { toast(e.message); }
+  }));
+  const sc = box.querySelector("#bu_wscan");
+  if (sc) sc.addEventListener("click", async () => {
+    sc.disabled = true;
+    try { const r = await send("/watch/scan", "POST"); toast(r.added ? `${fmt(r.added)} importée${r.added > 1 ? "s" : ""}.` : "Aucun nouveau relevé."); again(); } catch (e) { toast(e.message); sc.disabled = false; }
+  });
+  box.querySelector("#bu_wf").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const body = { folder: box.querySelector("#bu_wd").value, account: box.querySelector("#bu_wa").value, pattern: box.querySelector("#bu_wp").value };
+    const pv = box.querySelector("#bu_wprev");
+    let p;
+    try { p = await send("/watch/preview", "POST", body); } catch (err) { pv.innerHTML = `<p class="neg small">${esc(err.message)}</p>`; return; }
+    pv.innerHTML = `<div class="bu-pv">${p.files.length ? `<p>${p.files.length} relevé${p.files.length > 1 ? "s" : ""} déjà dans ce dossier :</p>
+        <ul class="list bu-wl">${p.files.slice(0, 5).map((f) => `<li><span class="t">${esc(f.name)}<small>du ${cdDate(f.from)} au ${cdDate(f.to)}</small></span><span class="r small">${fmt(f.rows)}</span></li>`).join("")}</ul>
+        <label class="al-sw"><input type="checkbox" id="bu_wex"> Importer aussi ces relevés</label>`
+      : `<p class="muted small">Aucun relevé dans ce dossier pour l'instant : les prochains seront importés.</p>`}
+      <div class="actions"><button class="btn" type="button" id="bu_wgo">Confirmer</button><button class="btn secondary" type="button" id="bu_wx">Annuler</button></div></div>`;
+    pv.querySelector("#bu_wx").addEventListener("click", () => { pv.innerHTML = ""; });
+    pv.querySelector("#bu_wgo").addEventListener("click", async () => {
+      try {
+        await send("/watch", "POST", { ...body, existing: !!(pv.querySelector("#bu_wex") || {}).checked });
+        toast("Dossier surveillé."); again();
+      } catch (err) { toast(err.message); }
+    });
+  });
+}

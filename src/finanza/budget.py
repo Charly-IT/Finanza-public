@@ -49,6 +49,7 @@ H_LABEL = ("libelle simplifie", "libelle operation", "libelle", "label", "descri
 H_AMOUNT = ("montant", "amount", "montant (eur)", "amount (eur)", "montant(euros)", "montant en euros", "valeur")
 H_DEBIT = ("debit", "debit euros", "debit (eur)", "debits")
 H_CREDIT = ("credit", "credit euros", "credit (eur)", "credits")
+H_BALANCE = ("accountbalance", "solde", "balance", "solde (eur)")
 DATE_RES = ((re.compile(r"(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})"), "dmy"), (re.compile(r"(\d{4})-(\d{2})-(\d{2})"), "ymd"),
             (re.compile(r"(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2})\b"), "dmy2"))
 
@@ -173,9 +174,30 @@ def read_statement(raw: bytes) -> dict:
         out.append({"date": d, "label": label, "amount": round(amt, 2)})
     if not out:
         raise ValueError("Aucune opération reconnue dans ce fichier.")
+    balance = _balance(rows[:start] if header else [], header, rows[start:], cols)
     names = {k: (header[j] if header and j is not None and j < len(header) else (f"colonne {j + 1}" if j is not None else None))
              for k, j in cols.items()}
-    return {"rows": out, "skipped": skipped, "columns": {k: v for k, v in names.items() if v}, "delimiter": delim}
+    return {"rows": out, "skipped": skipped, "columns": {k: v for k, v in names.items() if v}, "delimiter": delim, "balance": balance}
+
+
+def _balance(before: list[list[str]], header: Optional[list[str]], body: list[list[str]], cols: dict) -> Optional[dict]:
+    """Solde du compte, quand le relevé le donne : ligne « Solde au … » avant l'en-tête, ou colonne de solde."""
+    for row in before:
+        txt = " ".join(row)
+        if "solde" in norm(txt):
+            amounts = [parse_amount(c) for c in row if parse_amount(c) is not None and not parse_date(c)]
+            if amounts:
+                return {"amount": round(amounts[-1], 2), "date": parse_date(txt)}
+    j = _find(header, H_BALANCE) if header else None
+    if j is not None and j not in cols.values():
+        best = None
+        for r in body:
+            d = parse_date(r[cols["date"]]) if cols["date"] < len(r) else None
+            v = parse_amount(r[j]) if j < len(r) else None
+            if d and v is not None and (best is None or d > best["date"]):
+                best = {"amount": round(v, 2), "date": d}
+        return best
+    return None
 
 
 class Budget:
@@ -339,6 +361,28 @@ class Budget:
         txs.sort(key=lambda t: t["date"], reverse=True)
         self.db.kv_set("tx", txs)
         return {"added": len(new), "dups": len(rows) - len(new), "categorized": sum(1 for t in new if t["cat"])}
+
+    def add_rows(self, rows: list[dict], account: str) -> int:
+        """Opérations venues directement de la banque : mêmes règles et même anti-doublon qu'un relevé importé."""
+        txs, seen = self._tx(), {}
+        have = {t["h"] for t in txs}
+        new = []
+        for r in sorted(rows, key=lambda r: (r["date"], r["amount"], r["label"])):
+            key = (r["date"], r["amount"], norm(r["label"]))
+            k = seen.get(key, 0)
+            seen[key] = k + 1
+            h = self._hash(account, r, k)
+            if h not in have:
+                new.append({"id": _id("t"), "h": h, "date": r["date"], "label": r["label"], "amount": r["amount"],
+                            "account": account, "cat": self._match(r["label"])})
+        if not new:
+            return 0
+        if len(txs) + len(new) > MAX_TX:
+            raise ValueError(f"{MAX_TX} opérations au plus.")
+        txs.extend(new)
+        txs.sort(key=lambda t: t["date"], reverse=True)
+        self.db.kv_set("tx", txs)
+        return len(new)
 
     def add(self, body: dict) -> dict:
         d = parse_date(str(body.get("date") or "")) or dt.date.today().isoformat()

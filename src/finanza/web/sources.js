@@ -157,13 +157,43 @@ async function srLinkSection(a, box, redraw) {
         <label>Quantité<input id="sl_n" inputmode="decimal" placeholder="0" required></label>
         <label>Prix de revient (facultatif)<input id="sl_p" inputmode="decimal" placeholder="Prix moyen d'achat"></label>
         <button class="btn" type="submit">Ajouter</button></form>
+      ${kind === "bourse" ? `<div class="sr-imp"><label class="btn secondary small bk-file">${shIcon("up")}<span>Importer l'export du courtier</span><input type="file" id="sl_file" accept=".csv,.txt,text/csv" hidden></label>
+        <span class="muted small">Fichier « portefeuille » ou « positions » au format CSV, depuis ton espace client.</span></div><div id="sl_ipv"></div>` : ""}
       ${kind === "crypto" ? `<form class="cd-form sr-addr" id="sl_a" autocomplete="off">
         <label>Réseau<select id="sl_ch">${[["btc", "Bitcoin"], ["eth", "Ethereum"], ["sol", "Solana"]].map(([k, l]) => `<option value="${k}" ${(a.address || {}).chain === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         <label>Adresse publique suivie<input id="sl_ad" value="${esc((a.address || {}).addr || "")}" placeholder="Ton adresse de réception" spellcheck="false"></label>
         <label>Prix de revient<input id="sl_ap" inputmode="decimal" value="${(a.address || {}).pru != null ? a.address.pru : ""}" placeholder="Facultatif"></label>
         <button class="btn secondary" type="submit">${a.address ? "Modifier" : "Suivre"}</button></form>
-        <p class="muted small">Lecture seule. N'indique jamais ta phrase de récupération ni ta clé privée : Finanza les refuse.</p>` : ""}
+        <p class="muted small">Lecture seule. N'indique jamais ta phrase de récupération ni ta clé privée : Finanza les refuse.</p>
+        <div id="sl_ex"></div>` : ""}
       ${a.linked ? `<div class="actions"><button class="btn secondary small" type="button" id="sl_r">${shIcon("sync")}<span>Actualiser maintenant</span></button></div>` : ""}`}`;
+  const exBox = box.querySelector("#sl_ex");
+  if (exBox) srExchange(a, exBox, redraw);
+  const fileIn = box.querySelector("#sl_file");
+  if (fileIn) fileIn.addEventListener("change", async () => {
+    const f = fileIn.files[0], pv = box.querySelector("#sl_ipv");
+    if (!f) return;
+    pv.innerHTML = `<p class="muted small">Lecture et recherche des titres…</p>`;
+    let p;
+    try { p = await send("/positions/preview", "POST", { data: buB64(await f.arrayBuffer()) }); } catch (err) { pv.innerHTML = `<p class="neg small">${esc(err.message)}</p>`; fileIn.value = ""; return; }
+    pv.innerHTML = `<div class="bu-pv"><p><b>${esc(f.name)}</b> · ${p.rows.length} ligne${p.rows.length > 1 ? "s" : ""}${p.skipped ? ` · ${p.skipped} ignorée${p.skipped > 1 ? "s" : ""} (espèces, totaux)` : ""}</p>
+      <p class="muted small">Vérifie le code de chaque titre : c'est lui qui donne le cours.</p>
+      <ul class="list sr-ipv">${p.rows.map((x, i) => `<li data-i="${i}"><span class="t">${esc(x.name || x.isin)}<small>${esc(x.isin)}${x.isin ? " · " : ""}${srNum(x.qty, x.qty % 1 ? 6 : 0)} titre${x.qty > 1 ? "s" : ""}${x.pru ? ` · PRU ${srNum(x.pru)}` : ""}</small></span>
+        <input class="sr-isym ${x.symbol && !x.guess ? "" : "warn"}" value="${esc(x.symbol || "")}" placeholder="Code" aria-label="Code Yahoo de ${esc(x.name || x.isin)}" spellcheck="false"></li>`).join("")}</ul>
+      <div class="actions"><button class="btn" type="button" id="sl_igo">Remplacer les lignes du compte</button><button class="btn secondary" type="button" id="sl_ix">Annuler</button></div></div>`;
+    pv.querySelector("#sl_ix").addEventListener("click", () => { pv.innerHTML = ""; fileIn.value = ""; });
+    pv.querySelector("#sl_igo").addEventListener("click", async (e) => {
+      const next = [...pv.querySelectorAll(".sr-ipv li")].map((li) => ({ ...p.rows[li.dataset.i], sym: li.querySelector("input").value.trim() }))
+        .filter((x) => x.sym).map((x) => ({ kind: "bourse", symbol: x.sym, qty: x.qty, pru: x.pru ?? "", name: x.name }));
+      if (!next.length) { toast("Indique au moins un code."); return; }
+      e.target.disabled = true;
+      try {
+        await send(`/accounts/${a.id}`, "PUT", { positions: next });
+        await send("/accounts/refresh", "POST", { id: a.id });
+        toast(`${next.length} ligne${next.length > 1 ? "s" : ""} importée${next.length > 1 ? "s" : ""}.`); redraw();
+      } catch (err) { toast(err.message); e.target.disabled = false; }
+    });
+  });
   const inst = box.querySelector("#sl_inst");
   if (inst) inst.addEventListener("click", async () => { if (await srInstall(srcId, inst)) srLinkSection(a, box, redraw); });
   const q = box.querySelector("#sl_q");
@@ -232,3 +262,50 @@ CD_DRAW.performance = async (b) => {
     ${lines.length ? `<h3 class="cd-h3">Lignes qui comptent le plus</h3><ul class="list sr-q">${lines.map((l) => `<li><span class="t">${esc(l.name || l.symbol)}<small>${esc(l.acc)}</small></span>
       <span class="r"><span class="${l.gain >= 0 ? "pos" : "neg"}">${sgn(l.gain)}</span><small class="muted">${l.gain_pct != null ? `${l.gain_pct >= 0 ? "+" : "−"}${srNum(Math.abs(l.gain_pct))} %` : ""}</small></span></li>`).join("")}</ul>` : ""}`;
 };
+
+
+/* ---------- plateforme d'échange crypto, en lecture seule ---------- */
+async function srExchange(a, box, redraw) {
+  if (!SR.ex) { try { SR.ex = await api("/exchanges"); } catch { return; } }
+  const EX = SR.ex;
+  if (a.exchange) {
+    const e = EX[a.exchange.id] || { name: a.exchange.id };
+    box.innerHTML = `<h3 class="cd-h3">Plateforme d'échange</h3>
+      <p class="small">Relié à <b>${esc(e.name)}</b>, en lecture seule, depuis le ${new Date(a.exchange.since * 1000).toLocaleDateString("fr-FR")}.</p>
+      <div class="actions"><button class="btn secondary small" type="button" id="sl_exdel">Retirer la clé</button></div>`;
+    box.querySelector("#sl_exdel").addEventListener("click", (ev) => bkConfirm(ev.target, "Confirmer le retrait", async () => {
+      try { await api(`/accounts/${a.id}/exchange`, { method: "DELETE" }); toast("Clé retirée de ce PC."); redraw(); } catch (err) { toast(err.message); }
+    }));
+    return;
+  }
+  box.innerHTML = `<h3 class="cd-h3">Plateforme d'échange</h3>
+    <p class="muted small">Relie ce compte à ta plateforme avec une clé d'API <b>en lecture seule</b> : Finanza lit tes soldes, il ne peut ni acheter, ni vendre, ni retirer.
+      La clé reste chiffrée sur ce PC.</p>
+    <form class="cd-form sr-exf" id="sl_exf" autocomplete="off">
+      <label>Plateforme<select id="sl_exid">${Object.entries(EX).map(([k, e]) => `<option value="${k}">${esc(e.name)}</option>`).join("")}</select></label>
+      <p class="muted small sr-exhelp" id="sl_exhelp"></p>
+      <label>Clé d'API<input id="sl_exk" spellcheck="false" autocomplete="off" required></label>
+      <label id="sl_exsl">Secret<textarea id="sl_exs" rows="2" spellcheck="false" autocomplete="off"></textarea></label>
+      <label class="al-sw" id="sl_exrl"><input type="checkbox" id="sl_exr"> Ma clé n'a que le droit de consulter</label>
+      <button class="btn secondary" type="submit">Relier</button></form>`;
+  const sel = box.querySelector("#sl_exid");
+  const sync = () => {
+    const e = EX[sel.value];
+    box.querySelector("#sl_exhelp").textContent = e.help;
+    box.querySelector("#sl_exsl").hidden = !e.fields.includes("secret");
+    box.querySelector("#sl_exrl").hidden = e.check;
+    box.querySelector("#sl_exs").rows = sel.value === "coinbase" ? 5 : 2;
+  };
+  sel.addEventListener("change", sync);
+  sync();
+  box.querySelector("#sl_exf").addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const btn = ev.target.querySelector("button[type=submit]");
+    btn.disabled = true;
+    try {
+      await send(`/accounts/${a.id}/exchange`, "POST", { exchange: sel.value, key: box.querySelector("#sl_exk").value,
+        secret: box.querySelector("#sl_exs").value, readonly: box.querySelector("#sl_exr").checked });
+      toast(`${EX[sel.value].name} relié.`); redraw();
+    } catch (err) { toast(err.message); btn.disabled = false; }
+  });
+}

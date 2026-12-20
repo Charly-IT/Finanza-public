@@ -8,11 +8,21 @@ const HP = [
   ["Comptes et soldes", `<p>Dans <a href="#/reglages/comptes">Réglages › Comptes</a>, ajoute chaque compte avec son solde. Chaque nouveau solde est gardé : c'est ce qui trace
     l'évolution de ton patrimoine. Un emprunt compte en moins.</p>
     <p>Un PEA, un compte-titres ou un portefeuille crypto peut être <b>relié</b> : indique tes titres et leur quantité (ou une adresse publique) et le solde
-    se calcule tout seul. Note le prix de revient de chaque ligne pour voir tes plus-values.</p>`],
+    se calcule tout seul. Note le prix de revient de chaque ligne pour voir tes plus-values.</p>
+    <p>Pour aller plus vite :</p>
+    <ul>
+      <li><b>Connexion bancaire</b> (Réglages › Comptes) : tes comptes courants et livrets se mettent à jour seuls par Enable Banking,
+        un service agréé gratuit pour relier tes propres comptes. L'accord se donne sur le site de ta banque et se renouvelle tous les 90 jours.</li>
+      <li><b>Export du courtier</b> (fiche d'un PEA ou compte-titres) : importe le fichier « portefeuille » de ton espace client, les lignes et
+        le prix de revient sont repris.</li>
+      <li><b>Plateforme crypto</b> (fiche d'un compte crypto) : Binance, Coinbase, Kraken ou Bitpanda, avec une clé d'API en lecture seule.
+        Une clé qui permet d'acheter ou de retirer est refusée quand la plateforme permet de le vérifier.</li>
+    </ul>`],
   ["Sources de données", `<p><a href="#/reglages/sources">Réglages › Sources</a> liste des services gratuits, sans compte : cours de bourse et de crypto, taux de change,
     adresses publiques, inflation, taux de la BCE. Rien n'est contacté tant qu'une source n'est pas installée, et tes montants ne sont jamais envoyés.</p>`],
   ["Budget", `<p>Dans l'espace client de ta banque, télécharge tes opérations au format <b>CSV</b> (parfois « Excel » ou « tableur »), puis
-    <a href="#/budget/importer">Budget › Importer</a>. Les colonnes sont reconnues toutes seules et une opération n'est jamais importée deux fois.</p>
+    <a href="#/budget/importer">Budget › Importer</a>. Les colonnes sont reconnues toutes seules et une opération n'est jamais importée deux fois.
+    Avec l'<b>import automatique</b>, Finanza surveille ton dossier Téléchargements et importe chaque nouveau relevé tout seul.</p>
     <p>Classe une opération à la main : Finanza propose d'en faire une règle pour les suivantes. Un virement vers ton épargne se range dans une catégorie
     « mouvement interne » : il ne compte ni en dépense ni en revenu.</p>`],
   ["Objectifs et projection", `<p>Un <a href="#/objectifs">objectif</a> est un montant, avec une date si tu veux, relié aux comptes qui y servent. Finanza calcule l'effort

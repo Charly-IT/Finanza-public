@@ -114,6 +114,8 @@ class Sources:
     def __init__(self, db: Database, get: Optional[Callable[[str], object]] = None):
         self.db = db
         self.get = get or _http_json            # remplaçable dans les tests
+        from .exchanges import Exchanges
+        self.exchanges = Exchanges()            # plateformes crypto en lecture seule (http remplaçable dans les tests)
 
     # --- état ---------------------------------------------------------------------------------
     def _st(self) -> dict:
@@ -267,6 +269,22 @@ class Sources:
             {"ids": ",".join(sorted(set(ids))), "vs_currencies": c, "include_24hr_change": "true"}), 300)
         return {k: {"price": v.get(c), "change_pct": round(v.get(f"{c}_24h_change") or 0, 2)} for k, v in d.items() if v.get(c) is not None}
 
+    def _coin_id(self, sym: str) -> Optional[str]:
+        """Identifiant CoinGecko d'un code de crypto (BTC → bitcoin). Les codes peu courants sont cherchés une fois puis retenus."""
+        from .exchanges import COIN_IDS
+        if sym in COIN_IDS:
+            return COIN_IDS[sym]
+        known = self.db.kv_get("coin_ids", None) or {}
+        if sym in known:
+            return known[sym]
+        try:
+            found = next((c["symbol"] for c in self.coin_search(sym) if c["name"].endswith(f"({sym})")), None)
+        except SourceError:
+            return None
+        known[sym] = found
+        self.db.kv_set("coin_ids", known)
+        return found
+
     def coin_search(self, q: str) -> list[dict]:
         q = (q or "").strip()[:40]
         if len(q) < 2:
@@ -393,10 +411,35 @@ class Sources:
             cryptos = cryptos + [{"kind": "crypto", "symbol": "ethereum", "qty": self.eth_balance(addr["addr"]), "name": "Ethereum (adresse suivie)", "pru": addr.get("pru")}]
         elif addr.get("chain") == "sol":
             cryptos = cryptos + [{"kind": "crypto", "symbol": "solana", "qty": self.sol_balance(addr["addr"]), "name": "Solana (adresse suivie)", "pru": addr.get("pru")}]
+        ex = a.get("exchange")
+        if ex:
+            from .exchanges import EXCHANGES, FIATS
+            from .vault import Vault
+            creds = Vault(self.db).get("ex_" + a["id"])
+            if not creds:
+                raise SourceError("Clé de la plateforme à saisir à nouveau sur ce PC.")
+            label = EXCHANGES[ex["id"]]["name"]
+            for sym, q in self.exchanges.balances(ex["id"], creds):
+                if sym in FIATS:
+                    v = self.convert(q, sym, cur)
+                    lines.append({"kind": "devise", "symbol": sym, "qty": q, "name": f"{sym} · {label}", "price": None, "currency": sym,
+                                  "value": round(v, 2), "change_pct": None})
+                    total += v
+                    continue
+                cid = self._coin_id(sym)
+                if cid:
+                    cryptos.append({"kind": "crypto", "symbol": cid, "qty": q, "name": f"{sym} · {label}", "soft": True,
+                                    "pru": (ex.get("pru") or {}).get(sym)})
+                else:
+                    lines.append({"kind": "inconnu", "symbol": sym, "qty": q, "name": f"{sym} · {label} (cours inconnu)", "value": None})
         if cryptos:
-            prices = self.coins([p["symbol"] for p in cryptos], cur)
+            prices = self.coins(list(dict.fromkeys(p["symbol"] for p in cryptos)), cur)
             for p in cryptos:
+                soft = p.pop("soft", False)
                 if p["symbol"] not in prices:
+                    if soft:
+                        lines.append({**p, "kind": "inconnu", "value": None})
+                        continue
                     raise SourceError(f"Crypto introuvable : {p['symbol']}.")
                 v = prices[p["symbol"]]["price"] * p["qty"]
                 line = {**p, "name": p.get("name") or p["symbol"].replace("-", " ").title(), "price": prices[p["symbol"]]["price"], "currency": cur, "value": round(v, 2), "change_pct": prices[p["symbol"]]["change_pct"]}
