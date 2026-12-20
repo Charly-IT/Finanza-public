@@ -1,13 +1,23 @@
 # Finanza
 
+[![Dernière version](https://img.shields.io/github/v/release/Charly-IT/Finanza-public?label=version)](https://github.com/Charly-IT/Finanza-public/releases/latest)
+
 Tableau de bord financier personnel, installé sur ton ordinateur. Tes données restent chez toi.
 
 Finanza part d'une base vide : tu choisis tes pages, tes cartes, tes comptes, tes règles de calcul et ton apparence.
 
+## Installer (Windows)
+
+1. Télécharge **Finanza-Setup** sur la page de la [dernière version](https://github.com/Charly-IT/Finanza-public/releases/latest).
+2. Lance-le. Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires**, puis **Exécuter quand même**.
+3. Finanza s'ouvre dans ton navigateur. Crée ton code.
+
+Les mises à jour se font depuis l'app : un bandeau prévient quand une nouvelle version sort. Ce qui change à chaque version : [Nouveautés](CHANGELOG.md).
+
 ## État
 
-En construction. La structure est là : verrou (code, Face ID / Windows Hello), pages à créer, renommer et ranger,
-thèmes, grille de cartes. Le catalogue de cartes arrive ensuite.
+En construction. La structure est là : installateur et mises à jour, verrou (code, Face ID / Windows Hello),
+pages à créer, renommer et ranger, thèmes, grille de cartes. Le catalogue de cartes arrive ensuite.
 
 ## Essayer (développeurs)
 
@@ -18,6 +28,9 @@ python -m finanza
 ```
 
 Puis ouvre http://127.0.0.1:8780. Les données vont dans `~/.finanza` (ou dans le dossier `FINANZA_DATA`).
+
+Pour publier une version : écris `notes/<version>.md`, puis lance `outils/publier.ps1 -Version <version>`.
+Le script met la version à jour partout, vérifie, puis envoie l'étiquette : GitHub fabrique l'installateur et le publie.
 
 ## Principes
 

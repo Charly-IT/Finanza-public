@@ -1,0 +1,28 @@
+# Nouveautés
+
+Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
+
+## 0.2.2
+
+Version à jour partout.
+
+- Page Nouveautés (CHANGELOG) et lien vers la dernière version dans le README.
+- Une version ne peut plus être publiée sans ses notes, ni avec un numéro différent de celui de l'app.
+
+## 0.2.1
+
+Installateur aux couleurs de Finanza.
+
+- Thème sombre Améthyste, quatre écrans : Bienvenue, Emplacement, Options, C'est prêt.
+- Aucune demande de droits administrateur.
+
+## 0.2.0
+
+Première version à installer.
+
+- Installateur Windows : choix du dossier, icône sur le Bureau, démarrage avec Windows au choix. Rien d'autre à installer.
+- Mises à jour : Finanza prévient quand une nouvelle version sort (bandeau et Réglages › Mises à jour) et l'installe en un clic. Tes données ne sont pas touchées.
+- Verrou par code, Face ID / Windows Hello, appareils connectés et journal des connexions.
+- Pages à créer, renommer, ranger ; thèmes Améthyste, Minuit, Nacre et Verre.
+
+Données : dossier `.finanza` de ton profil Windows. Adresse : http://127.0.0.1:8780

@@ -1,8 +1,11 @@
 ﻿# Fabrique l'installateur Windows : dist\Finanza-Setup-<version>.exe
-# Usage : powershell -ExecutionPolicy Bypass -File installateur\fabriquer.ps1 -Version 0.2.0
+# Usage : powershell -ExecutionPolicy Bypass -File installateur\fabriquer.ps1   (version lue dans src\finanza\__init__.py)
 # Il faut Inno Setup 6 (gratuit) et un Python 3 quelconque pour pip. Tout le reste est téléchargé depuis python.org et PyPI.
-param([Parameter(Mandatory = $true)][string]$Version, [string]$Iscc = "")
+param([string]$Version = "", [string]$Iscc = "")
 $ErrorActionPreference = "Stop"
+$code = (Select-String -Path (Join-Path (Split-Path -Parent $PSScriptRoot) "src\finanza\__init__.py") -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
+if (-not $Version) { $Version = $code }
+if ($Version -ne $code) { throw "Version demandée $Version, mais le code est en $code." }
 $PyVer = "3.12.10"                      # Python embarqué (version officielle « embeddable » de python.org)
 $root = Split-Path -Parent $PSScriptRoot
 $build = Join-Path $root "build"

@@ -9,13 +9,14 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Garde-fou et tests
         run: |
           python outils/garde.py
+          python outils/journal.py --check
           pip install -r requirements.txt
           python -m pytest -q tests
       - name: Version
@@ -24,6 +25,7 @@ jobs:
           $v = "${{ github.ref_name }}".TrimStart("v")
           $code = (Select-String -Path src/finanza/__init__.py -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
           if ($v -ne $code) { throw "L'étiquette ($v) ne correspond pas à __version__ ($code)." }
+          if (-not (Test-Path "notes/$v.md")) { throw "notes/$v.md manque." }
           "VERSION=$v" >> $env:GITHUB_ENV
       - name: Inno Setup
         run: choco install innosetup -y --no-progress
@@ -36,6 +38,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           $exe = "dist/Finanza-Setup-$env:VERSION.exe"
-          $notes = if (Test-Path "notes/$env:VERSION.md") { "notes/$env:VERSION.md" } else { $null }
-          if ($notes) { gh release create "v$env:VERSION" $exe --title "Finanza $env:VERSION" --notes-file $notes }
-          else { gh release create "v$env:VERSION" $exe --title "Finanza $env:VERSION" --generate-notes }
+          gh release create "v$env:VERSION" $exe --title "Finanza $env:VERSION" --notes-file "notes/$env:VERSION.md" --latest
