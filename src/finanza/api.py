@@ -1,0 +1,305 @@
+"""Serveur local de Finanza : l'interface, le verrou (code, passkey) et l'espace de l'utilisateur (pages, dispositions)."""
+from __future__ import annotations
+
+import os
+import re
+from pathlib import Path
+from typing import Optional
+
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import JSONResponse, Response
+from fastapi.staticfiles import StaticFiles
+
+from . import __version__
+from . import security as sec
+from .db import Database, default_data_dir
+from .workspace import Workspace
+
+WEB_DIR = Path(__file__).parent / "web"
+COOKIE = "fz_s"
+
+
+def _hostname(h: str) -> str:
+    h = (h or "").strip().lower()
+    if h.startswith("["):
+        return h[1:h.find("]")] if "]" in h else h
+    return h.rsplit(":", 1)[0] if h.count(":") == 1 else h
+
+
+def host_allowed(h: str, extra: set[str], lan: bool) -> bool:
+    """Anti « DNS rebinding » : seules les adresses de ce PC, de Tailscale et, si choisi, du réseau local répondent."""
+    n = _hostname(h)
+    if n in ("127.0.0.1", "localhost", "::1", "testserver") or n in extra:
+        return True
+    if n.endswith(".ts.net"):
+        return True
+    m = re.fullmatch(r"100\.(\d+)\.\d+\.\d+", n)                 # Tailscale : 100.64.0.0/10
+    if m and 64 <= int(m.group(1)) <= 127:
+        return True
+    if lan:
+        if re.fullmatch(r"(192\.168|10\.\d+)\.\d+\.\d+", n) or n.endswith(".local"):
+            return True
+        m = re.fullmatch(r"172\.(\d+)\.\d+\.\d+", n)
+        if m and 16 <= int(m.group(1)) <= 31:
+            return True
+    return False
+
+
+def create_app(db_path: str, lock: bool = True) -> FastAPI:
+    db = Database(db_path)
+    ws = Workspace(db)
+    guard_ = sec.Guard(db)
+    app = FastAPI(title="Finanza", version=__version__)
+    app.state.workspace, app.state.guard = ws, guard_
+    app.add_middleware(GZipMiddleware, minimum_size=1000)
+    extra_hosts = {h.strip().lower() for h in os.environ.get("FINANZA_HOSTS", "").split(",") if h.strip()}
+    lan = os.environ.get("FINANZA_LAN") == "1"
+
+    def is_local(request: Request) -> bool:
+        ip = request.client.host if request.client else ""
+        h = request.headers
+        return (ip in ("127.0.0.1", "::1", "testclient") and not h.get("x-forwarded-for")
+                and _hostname(h.get("host", "")) in ("127.0.0.1", "localhost", "::1", "testserver"))
+
+    def client_ip(request: Request) -> str:
+        f = request.headers.get("x-forwarded-for", "")
+        return (f.split(",")[0].strip() if f else (request.client.host if request.client else ""))[:60]
+
+    def scheme_of(request: Request) -> str:
+        p = request.headers.get("x-forwarded-proto", "")
+        if p in ("http", "https"):
+            return p
+        return "https" if _hostname(request.headers.get("host", "")).endswith(".ts.net") else request.url.scheme
+
+    def rp_of(request: Request) -> tuple[str, str]:
+        host = request.headers.get("host", "")
+        return _hostname(host), f"{scheme_of(request)}://{host}"
+
+    SEC_HEADERS = {
+        "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "same-origin",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
+        "Cross-Origin-Opener-Policy": "same-origin",
+        "Content-Security-Policy": ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
+                                    "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
+                                    "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"),
+    }
+    OPEN = ("/api/health", "/api/auth/")
+
+    @app.middleware("http")
+    async def gate(request: Request, call_next):
+        path = request.url.path
+        if not host_allowed(request.headers.get("host", ""), extra_hosts, lan):
+            return Response("Adresse non autorisée.", status_code=421)
+        if request.method not in ("GET", "HEAD", "OPTIONS") and path.startswith("/api/"):
+            o = request.headers.get("origin")
+            if o and _hostname(o.split("://", 1)[-1]) != _hostname(request.headers.get("host", "")):
+                return JSONResponse({"detail": "Requête venue d'un autre site : refusée."}, status_code=403)
+        if lock and path.startswith("/api/") and not path.startswith(OPEN):
+            st = guard_.check(request.cookies.get(COOKIE), request.headers.get("x-fz-bg") == "1") \
+                if guard_.configured() else "setup"
+            if st != "ok":
+                msg = {"setup": "Crée ton code pour protéger Finanza.", "locked": "Finanza est verrouillée."}.get(st, "Déverrouille Finanza.")
+                return JSONResponse({"detail": msg, "lock": st}, status_code=401, headers={"Cache-Control": "no-store"})
+        resp = await call_next(request)
+        if path.startswith("/api/"):
+            if request.method != "GET" and resp.status_code < 400 and not path.startswith(("/api/auth", "/api/sec")):
+                ws.bump_rev()
+            resp.headers["X-Fz-Rev"] = str(ws.data_rev())
+            resp.headers["Cache-Control"] = "no-store"
+        elif "cache-control" not in resp.headers:
+            resp.headers["Cache-Control"] = "no-cache"
+        for k, v in SEC_HEADERS.items():
+            resp.headers.setdefault(k, v)
+        return resp
+
+    def guard(fn, *a, **kw):
+        try:
+            return fn(*a, **kw)
+        except KeyError:
+            raise HTTPException(404, "Introuvable.")
+        except ValueError as exc:
+            raise HTTPException(422, str(exc))
+
+    # --- verrou ------------------------------------------------------------------------------
+    def _session(request: Request, method: str) -> JSONResponse:
+        guard_.end(request.cookies.get(COOKIE))
+        ua = request.headers.get("user-agent", "")
+        tok = guard_.new_session(ua, client_ip(request), method)
+        guard_.log(method, True, ua, client_ip(request))
+        r = JSONResponse({"ok": True})
+        r.set_cookie(COOKIE, tok, max_age=sec.MAX_AGE_S, httponly=True, samesite="lax",
+                     secure=scheme_of(request) == "https", path="/")
+        return r
+
+    def _deny(request: Request, method: str, exc: Exception) -> None:
+        guard_.log(method, False, request.headers.get("user-agent", ""), client_ip(request), str(exc)[:80])
+        raise HTTPException(401, str(exc))
+
+    @app.get("/api/health")
+    def health():
+        return {"ok": True, "version": __version__}
+
+    @app.get("/api/auth/status")
+    def auth_status(request: Request):
+        rp_id, _ = rp_of(request)
+        st = guard_.check(request.cookies.get(COOKIE), True) if guard_.configured() else "setup"
+        ip_like = bool(re.fullmatch(r"[\d.]+|[0-9a-f:]+", rp_id))
+        return {"enabled": lock, "state": st if lock else "ok", "configured": guard_.configured(), "local": is_local(request),
+                "passkey_ok": not ip_like, "passkeys": len(guard_.passkeys(rp_id)), "devices": len(guard_.devices()),
+                "blocked_until": guard_.blocked_until(), "idle_s": sec.IDLE_S}
+
+    @app.post("/api/auth/setup")
+    def auth_setup(body: dict, request: Request):
+        if guard_.configured():
+            raise HTTPException(409, "Un code existe déjà.")
+        try:
+            guard_.set_pin(str(body.get("pin", "")), local=is_local(request))
+        except sec.AuthError as exc:
+            raise HTTPException(422, str(exc))
+        return _session(request, "création du code")
+
+    @app.post("/api/auth/pin")
+    def auth_pin(body: dict, request: Request):
+        try:
+            guard_.login_pin(str(body.get("pin", "")))
+        except sec.AuthError as exc:
+            _deny(request, "code", exc)
+        return _session(request, "code")
+
+    @app.post("/api/auth/passkey/options")
+    def auth_pk_options(request: Request):
+        rp_id, _ = rp_of(request)
+        if not guard_.passkeys(rp_id):
+            raise HTTPException(404, "Aucun Face ID / Windows Hello enregistré sur cette adresse.")
+        return guard_.auth_options(rp_id)
+
+    @app.post("/api/auth/passkey")
+    def auth_pk(body: dict, request: Request):
+        rp_id, origin = rp_of(request)
+        try:
+            name = guard_.login_passkey(body, rp_id, origin)
+        except (sec.AuthError, ValueError, KeyError, IndexError) as exc:
+            _deny(request, "passkey", exc if isinstance(exc, sec.AuthError) else sec.AuthError("Passkey refusée."))
+        return _session(request, f"passkey · {name}")
+
+    @app.post("/api/auth/lock")
+    def auth_lock(request: Request):
+        guard_.lock(request.cookies.get(COOKIE))
+        return {"ok": True}
+
+    @app.post("/api/auth/logout")
+    def auth_logout(request: Request):
+        guard_.end(request.cookies.get(COOKIE))
+        r = JSONResponse({"ok": True})
+        r.delete_cookie(COOKIE, path="/")
+        return r
+
+    @app.get("/api/sec")
+    def sec_info(request: Request):
+        rp_id, _ = rp_of(request)
+        pks = [{"id": k["id"], "name": k["name"], "rp_id": k["rp_id"], "created": k["created"], "used": k.get("used"),
+                "here": k["rp_id"] == rp_id} for k in guard_.passkeys()]
+        ip_like = bool(re.fullmatch(r"[\d.]+|[0-9a-f:]+", rp_id))
+        return {"enabled": lock, "rp_id": rp_id, "passkey_ok": not ip_like, "passkeys": pks,
+                "sessions": guard_.list_sessions(request.cookies.get(COOKIE)),
+                "log": (db.kv_get("sec_log", []) or [])[:25], "idle_s": sec.IDLE_S}
+
+    @app.put("/api/sec/pin")
+    def sec_pin(body: dict, request: Request):
+        try:
+            guard_.set_pin(str(body.get("pin", "")), str(body.get("current", "")), local=is_local(request))
+        except sec.AuthError as exc:
+            raise HTTPException(422, str(exc))
+        guard_.log("changement du code", True, request.headers.get("user-agent", ""), client_ip(request))
+        return {"ok": True}
+
+    @app.post("/api/sec/passkey/options")
+    def sec_pk_options(request: Request):
+        rp_id, _ = rp_of(request)
+        return guard_.reg_options(rp_id)
+
+    @app.post("/api/sec/passkey")
+    def sec_pk_add(body: dict, request: Request):
+        rp_id, origin = rp_of(request)
+        try:
+            r = guard_.register(body, rp_id, origin, request.headers.get("user-agent", ""))
+        except (sec.AuthError, ValueError, KeyError, IndexError, AttributeError) as exc:
+            raise HTTPException(422, str(exc) if isinstance(exc, sec.AuthError) else "Passkey refusée.")
+        guard_.log(f"ajout passkey · {r['name']}", True, request.headers.get("user-agent", ""), client_ip(request))
+        return r
+
+    @app.delete("/api/sec/passkey/{cid}")
+    def sec_pk_del(cid: str):
+        guard_.delete_passkey(cid)
+        return {"ok": True}
+
+    @app.delete("/api/sec/session/{sid}")
+    def sec_session_del(sid: str, request: Request):
+        return {"revoked": guard_.revoke(sid, keep=request.cookies.get(COOKIE))}
+
+    # --- espace de l'utilisateur ---------------------------------------------------------------
+    @app.get("/api/rev")
+    def rev():
+        return {"rev": ws.data_rev()}
+
+    @app.get("/api/pages")
+    def pages():
+        return ws.pages()
+
+    @app.post("/api/pages")
+    def page_add(body: dict):
+        return guard(ws.page_add, body)
+
+    @app.put("/api/pages/order")
+    def page_order(body: dict):
+        return guard(ws.page_order, body.get("ids") or [])
+
+    @app.put("/api/pages/{pid}")
+    def page_update(pid: str, body: dict):
+        return guard(ws.page_update, pid, body)
+
+    @app.delete("/api/pages/{pid}")
+    def page_delete(pid: str):
+        return guard(ws.page_delete, pid)
+
+    @app.get("/api/layouts")
+    def layouts():
+        return ws.layouts()
+
+    @app.put("/api/layouts/{page}")
+    def layout_save(page: str, body: dict):
+        return guard(ws.layout_save, page, body)
+
+    @app.delete("/api/layouts/{page}")
+    def layout_reset(page: str):
+        return guard(ws.layout_save, page, None)
+
+    @app.get("/api/profile")
+    def profile():
+        return ws.profile()
+
+    @app.put("/api/profile")
+    def profile_save(body: dict):
+        return guard(ws.profile_save, body)
+
+    # --- fichiers de l'interface ---------------------------------------------------------------
+    @app.get("/", include_in_schema=False)
+    def index():
+        html = (WEB_DIR / "index.html").read_text(encoding="utf-8")
+        html = re.sub(r'(src|href)="([\w.-]+\.(?:js|css))(?:\?v=[^"]*)?"', lambda m: f'{m.group(1)}="{m.group(2)}?v={__version__}"', html)
+        return Response(html, media_type="text/html; charset=utf-8", headers={"Cache-Control": "no-cache"})
+
+    @app.get("/sw.js", include_in_schema=False)
+    def service_worker():
+        js = (WEB_DIR / "sw.js").read_text(encoding="utf-8").replace("__VERSION__", __version__)
+        return Response(js, media_type="application/javascript", headers={"Cache-Control": "no-cache"})
+
+    app.mount("/", StaticFiles(directory=WEB_DIR), name="web")
+    return app
+
+
+def app_factory() -> FastAPI:  # uvicorn --factory
+    d = default_data_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    return create_app(str(d / "finanza.db"), lock=os.environ.get("FINANZA_LOCK", "on") != "off")

@@ -6,7 +6,18 @@ Finanza part d'une base vide : tu choisis tes pages, tes cartes, tes comptes, te
 
 ## État
 
-En construction. Pas encore de version à installer.
+En construction. La structure est là : verrou (code, Face ID / Windows Hello), pages à créer, renommer et ranger,
+thèmes, grille de cartes. Le catalogue de cartes arrive ensuite.
+
+## Essayer (développeurs)
+
+```
+pip install -r requirements.txt
+cd src
+python -m finanza
+```
+
+Puis ouvre http://127.0.0.1:8765. Les données vont dans `~/.finanza` (ou dans le dossier `FINANZA_DATA`).
 
 ## Principes
 
