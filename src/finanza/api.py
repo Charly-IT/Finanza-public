@@ -1,6 +1,7 @@
 """Serveur local de Finanza : l'interface, le verrou (code, passkey) et l'espace de l'utilisateur (pages, dispositions)."""
 from __future__ import annotations
 
+import json
 import os
 import re
 from pathlib import Path
@@ -17,6 +18,7 @@ from .accounts import Accounts, Cards
 from .db import Database, default_data_dir
 from .onboarding import Onboarding
 from .sources import Sources, SourceError
+from .backups import Backups
 from .updater import Updater
 from .workspace import Workspace
 
@@ -50,7 +52,7 @@ def host_allowed(h: str, extra: set[str], lan: bool) -> bool:
     return False
 
 
-def create_app(db_path: str, lock: bool = True) -> FastAPI:
+def create_app(db_path: str, lock: bool = True, background: bool = False) -> FastAPI:
     db = Database(db_path)
     ws = Workspace(db)
     guard_ = sec.Guard(db)
@@ -59,8 +61,25 @@ def create_app(db_path: str, lock: bool = True) -> FastAPI:
     src = Sources(db)
     cards = Cards(db)
     onb = Onboarding(db, ws, guard_.configured, acc, cards, src)
+    bk = Backups(db)
+    tasks: list = []                                      # tâches de fond, appelées toutes les heures (et au démarrage)
     app = FastAPI(title="Finanza", version=__version__)
-    app.state.sources = src
+    app.state.sources, app.state.backups, app.state.tasks = src, bk, tasks
+    tasks.append(bk.auto)
+
+    if background:
+        import threading
+
+        def loop():
+            import time as _t
+            while True:
+                for t in list(tasks):
+                    try:
+                        t()
+                    except Exception as e:                # noqa: BLE001  une tâche en panne n'arrête pas les autres
+                        print("Tâche de fond :", t.__name__, e)
+                _t.sleep(3600)
+        threading.Thread(target=loop, name="finanza-fond", daemon=True).start()
     app.state.workspace, app.state.guard = ws, guard_
     app.add_middleware(GZipMiddleware, minimum_size=1000)
     extra_hosts = {h.strip().lower() for h in os.environ.get("FINANZA_HOSTS", "").split(",") if h.strip()}
@@ -419,6 +438,36 @@ def create_app(db_path: str, lock: bool = True) -> FastAPI:
         threading.Timer(3.0, lambda: os._exit(0)).start()      # l'installateur remplace les fichiers, puis relance Finanza
         return r
 
+    # --- sauvegardes -------------------------------------------------------------------------------
+    @app.get("/api/backups")
+    def backups():
+        return bk.list()
+
+    @app.post("/api/backups")
+    def backup_now():
+        guard(bk.create)
+        return bk.list()
+
+    @app.post("/api/backups/{name}/restore")
+    def backup_restore(name: str):
+        return guard(bk.restore, name)
+
+    @app.delete("/api/backups/{name}")
+    def backup_delete(name: str):
+        return guard(bk.delete, name)
+
+    @app.get("/api/export")
+    def export():
+        import datetime as _dt
+        body = json.dumps(bk.export(), ensure_ascii=False, indent=1)
+        fn = f"finanza-export-{_dt.date.today().isoformat()}.json"
+        return Response(body, media_type="application/json; charset=utf-8",
+                        headers={"Content-Disposition": f'attachment; filename="{fn}"'})
+
+    @app.post("/api/import")
+    def import_(body: dict):
+        return guard(bk.import_, body)
+
     # --- fichiers de l'interface ---------------------------------------------------------------
     @app.get("/", include_in_schema=False)
     def index():
@@ -438,4 +487,4 @@ def create_app(db_path: str, lock: bool = True) -> FastAPI:
 def app_factory() -> FastAPI:  # uvicorn --factory
     d = default_data_dir()
     d.mkdir(parents=True, exist_ok=True)
-    return create_app(str(d / "finanza.db"), lock=os.environ.get("FINANZA_LOCK", "on") != "off")
+    return create_app(str(d / "finanza.db"), lock=os.environ.get("FINANZA_LOCK", "on") != "off", background=True)

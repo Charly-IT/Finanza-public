@@ -59,6 +59,7 @@ def _fenetre(url: str, data: Path) -> bool:
         w, h = min(w, int(s.width * 0.9)), min(h, int(s.height * 0.85))
     except Exception:                                                # noqa: BLE001
         pass
+    webview.settings["ALLOW_DOWNLOADS"] = True                         # export des données (Réglages › Sauvegarde)
     win = webview.create_window("Finanza", url, width=w, height=h, min_size=(380, 560), background_color="#0e0d11")
 
     def barre_sombre() -> None:                                       # barre de titre sombre, comme l'app

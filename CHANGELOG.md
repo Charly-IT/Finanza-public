@@ -2,6 +2,15 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 0.7.0
+
+Sauvegarde et restauration.
+
+- Une copie automatique chaque jour, les 30 dernières gardées (dossier « sauvegardes » à côté des données).
+- Réglages › Sauvegarde : sauvegarder maintenant, restaurer une copie (deux clics), supprimer.
+- Changer de PC : export de toutes tes données dans un fichier, puis import sur l'autre PC. Ton code et tes appareils de déverrouillage restent propres à chaque PC.
+- Avant chaque restauration ou import, l'état actuel est sauvegardé.
+
 ## 0.6.1
 
 Correction : la source BCE ne répondait pas sur certains PC.

@@ -1877,3 +1877,13 @@ body.fzg-edit .cd-x { display: inline-flex; }
 .sr-item { min-width: 0; }
 .sr-top .gd-pt small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width:760px) { .sr-top .pill { display: none; } .sr-item { padding: .8rem; } }
+
+/* sauvegarde */
+.bk-intro { margin: -.2rem 0 .8rem; line-height: 1.5; }
+.bk-intro code { font-size: .78rem; word-break: break-all; }
+.bk-list { margin-top: .9rem; }
+.bk-list li { grid-template-columns: minmax(0, 1fr) auto; }
+.bk-list .r { display: flex; align-items: center; gap: .4rem; }
+.bk-file { cursor: pointer; }
+#bk_msg { margin-top: .8rem; line-height: 1.9; }
+.actions a.btn, label.btn { display: inline-flex; align-items: center; text-decoration: none; }
