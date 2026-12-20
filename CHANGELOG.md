@@ -2,6 +2,13 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 0.6.1
+
+Correction : la source BCE ne répondait pas sur certains PC.
+
+- Les certificats de sécurité des services sont maintenant vérifiés par Windows lui-même, qui va chercher les autorités récentes qu'il ne connaît pas encore (celle de la BCE en faisait partie).
+- Messages d'erreur plus précis : pas de connexion, service trop lent, certificat refusé, trop de demandes.
+
 ## 0.6.0
 
 Sources de données : un catalogue de services gratuits, à installer au choix.

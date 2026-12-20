@@ -10,6 +10,8 @@ from __future__ import annotations
 
 import json
 import re
+import socket
+import ssl
 import time
 import urllib.parse
 import urllib.request
@@ -73,17 +75,37 @@ class SourceError(Exception):
     pass
 
 
+def _ssl_context() -> ssl.SSLContext:
+    """Vérification des certificats par Windows lui-même (truststore) : Windows télécharge à la demande les autorités
+    récentes (ex. Sectigo E46 de la BCE) qu'un Python seul ne connaît pas sur un PC neuf."""
+    try:
+        import truststore
+        return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+    except Exception:                                          # noqa: BLE001
+        return ssl.create_default_context()
+
+
+_CTX = _ssl_context()
+
+
 def _http_json(url: str, body: Optional[dict] = None):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, headers={"User-Agent": UA, "Accept": "application/json",
                                                           **({"Content-Type": "application/json"} if data else {})})
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+        with urllib.request.urlopen(req, timeout=TIMEOUT, context=_CTX) as r:
             return json.loads(r.read().decode("utf-8"))
     except urllib.error.HTTPError as e:
-        raise SourceError(f"Le service a répondu {e.code}.")
-    except (urllib.error.URLError, TimeoutError, OSError):
-        raise SourceError("Service injoignable (connexion internet ?).")
+        raise SourceError(f"Le service a répondu {e.code}" + (" (trop de demandes, réessaie dans quelques minutes)." if e.code == 429 else "."))
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
+        why = getattr(e, "reason", e)
+        if isinstance(why, ssl.SSLError):
+            raise SourceError("Le certificat de sécurité du service n'a pas pu être vérifié.")
+        if isinstance(why, (TimeoutError, socket.timeout)):
+            raise SourceError("Le service n'a pas répondu à temps. Réessaie plus tard.")
+        if isinstance(why, socket.gaierror):
+            raise SourceError("Pas de connexion internet (adresse du service introuvable).")
+        raise SourceError("Service injoignable. Réessaie plus tard.")
     except ValueError:
         raise SourceError("Réponse illisible du service.")
 
