@@ -317,7 +317,7 @@ class Accounts:
 
 
 # --- cartes posées sur les pages ---------------------------------------------------------------
-CARD_TYPES = ("patrimoine", "repartition", "evolution", "comptes", "a-jour", "marches", "cryptos", "devises", "inflation", "bce", "sentiment", "budget-mois", "budget-categories", "budget-evolution", "operations")
+CARD_TYPES = ("patrimoine", "repartition", "evolution", "comptes", "a-jour", "marches", "cryptos", "devises", "inflation", "bce", "sentiment", "budget-mois", "budget-categories", "budget-evolution", "operations", "objectifs")
 MAX_CARDS = 24
 
 

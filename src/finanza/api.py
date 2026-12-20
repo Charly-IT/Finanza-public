@@ -20,6 +20,7 @@ from .onboarding import Onboarding
 from .sources import Sources, SourceError
 from .backups import Backups
 from .budget import Budget, KINDS as BUDGET_KINDS
+from .goals import Goals
 from .updater import Updater
 from .workspace import Workspace
 
@@ -64,6 +65,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False) -> Fas
     onb = Onboarding(db, ws, guard_.configured, acc, cards, src)
     bk = Backups(db)
     bud = Budget(db)
+    goals = Goals(db, acc)
     tasks: list = []                                      # tâches de fond, appelées toutes les heures (et au démarrage)
     app = FastAPI(title="Finanza", version=__version__)
     app.state.sources, app.state.backups, app.state.tasks = src, bk, tasks
@@ -503,6 +505,27 @@ def create_app(db_path: str, lock: bool = True, background: bool = False) -> Fas
     @app.post("/api/budget/rules/apply")
     def budget_rules_apply(body: dict):
         return {"applied": bud.apply_rules(not body.get("all"))}
+
+    # --- objectifs --------------------------------------------------------------------------------
+    @app.get("/api/goals")
+    def goals_list():
+        return goals.list()
+
+    @app.post("/api/goals")
+    def goals_add(body: dict):
+        return guard(goals.add, body)
+
+    @app.put("/api/goals/order")
+    def goals_order(body: dict):
+        return guard(goals.order, body.get("ids") or [])
+
+    @app.put("/api/goals/{gid}")
+    def goals_update(gid: str, body: dict):
+        return guard(goals.update, gid, body)
+
+    @app.delete("/api/goals/{gid}")
+    def goals_delete(gid: str):
+        return guard(goals.delete, gid)
 
     # --- sauvegardes -------------------------------------------------------------------------------
     @app.get("/api/backups")

@@ -1932,3 +1932,31 @@ i.in { background: var(--good); } i.out { background: var(--accent); }
 }
 #bu_pane { display: grid; gap: 1rem; margin-top: 1rem; }
 .cd-form label.btn { flex-direction: row; gap: .45rem; justify-content: center; }
+
+/* objectifs */
+.go-list { list-style: none; margin: 1rem 0 0; padding: 0; display: grid; gap: 1rem; grid-template-columns: repeat(auto-fill, minmax(min(420px, 100%), 1fr)); }
+.go-list .actions { margin-top: .8rem; }
+.go-h { display: flex; align-items: center; gap: .7rem; }
+.go-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.go-t small, .go-v small { color: var(--muted); font-size: .78rem; }
+.go-v { display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; }
+.go-bar { position: relative; height: 8px; margin: .7rem 0 .45rem; overflow: visible; }
+.go-bar i { border-radius: 99px; }
+.go-bar i.done { background: var(--good); }
+.go-bar em { position: absolute; top: -3px; width: 2px; height: 14px; background: var(--ink); opacity: .7; border-radius: 1px; }
+.go-f { display: flex; justify-content: space-between; gap: .6rem; flex-wrap: wrap; font-size: .84rem; }
+.go-f .fzi { width: 13px; height: 13px; vertical-align: -2px; }
+.go-pace { margin: .5rem 0 0; }
+.go-mini { list-style: none; margin: 0; padding: 0; display: grid; gap: 1rem; }
+.go-edit { margin-top: 1rem; }
+.go-f1 { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) minmax(0, 1fr); }
+.go-lbl { margin: 1rem 0 .45rem; font-size: .8rem; font-weight: 600; color: var(--ink-2); }
+.go-icons { display: flex; gap: .4rem; flex-wrap: wrap; }
+.go-icons input { position: absolute; opacity: 0; pointer-events: none; }
+.go-icons span { display: grid; place-items: center; width: 38px; height: 38px; border-radius: 10px; background: var(--card-2); border: 1px solid var(--line); cursor: pointer; }
+.go-icons input:checked + span { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.go-icons input:focus-visible + span { outline: 2px solid var(--accent); }
+.go-accs { display: flex; flex-wrap: wrap; gap: .4rem; }
+.go-accs .chip input { margin: 0 .3rem 0 0; accent-color: var(--accent); }
+.go-saved { margin-top: .8rem; grid-template-columns: minmax(0, 320px); }
+@media (max-width:760px) { .go-f1 { grid-template-columns: 1fr; } }
