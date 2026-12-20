@@ -1,0 +1,206 @@
+/* Finanza : sources de données (catalogue d'API gratuites) et comptes reliés.
+   Préfixe sr / SR_. Utilise $, esc, api, send, toast, shIcon, state, cdMoney, CD_CATALOG, CD_DRAW. */
+
+const SR = { list: null };
+const SR_ICON = { Bourse: "trend", Crypto: "coins", Devises: "globe", Blockchain: "shield", "Économie": "bars" };
+const srAgo = (t) => {
+  if (!t) return "jamais";
+  const s = Math.max(0, Date.now() / 1000 - t);
+  return s < 90 ? "à l'instant" : s < 3600 ? `il y a ${Math.round(s / 60)} min` : s < 86400 ? `il y a ${Math.round(s / 3600)} h` : `il y a ${Math.round(s / 86400)} j`;
+};
+async function srLoad() { SR.list = await api("/sources"); return SR.list; }
+const srName = (id) => ((SR.list || []).find((s) => s.id === id) || {}).name || id;
+const srOn = (id) => !!((SR.list || []).find((s) => s.id === id) || {}).installed;
+
+async function srInstall(id, btn) {
+  if (btn) { btn.disabled = true; btn.textContent = "Installation…"; }
+  try {
+    const s = await send(`/sources/${id}`, "POST");
+    toast(`${s.name} installée.`);
+    await srLoad();
+    return true;
+  } catch (e) { toast(e.message); if (btn) { btn.disabled = false; btn.textContent = "Installer"; } return false; }
+}
+
+/* Une ligne du catalogue (Réglages et mise en route) */
+function srItem(s, full = true) {
+  const needs = s.needs.filter((n) => !srOn(n));
+  const state = s.installed
+    ? s.last_error && (s.error_at || 0) > (s.last_ok || 0) ? `<span class="pill gd-sk">Erreur</span>` : `<span class="pill gd-ok">${shIcon("check")}Installée</span>`
+    : "";
+  return `<li class="sr-item ${s.installed ? "on" : ""}" data-sr="${s.id}">
+    <div class="sr-top"><span class="gd-pi">${shIcon(SR_ICON[s.category] || "globe")}</span>
+      <span class="gd-pt"><b>${esc(s.name)}</b><small>${esc(s.category)} · ${esc(s.site)}</small></span>${state}
+      ${s.installed ? `<button class="btn secondary small" type="button" data-sr-off="${s.id}">Désinstaller</button>`
+        : `<button class="btn small" type="button" data-sr-on="${s.id}">Installer</button>`}</div>
+    <p class="sr-desc">${esc(s.desc)}</p>
+    ${full ? `<ul class="sr-gives">${s.gives.map((g) => `<li>${shIcon("check")}${esc(g)}</li>`).join("")}</ul>
+      <p class="sr-sends"><b>Envoyé :</b> ${esc(s.sends)}</p>` : ""}
+    ${needs.length ? `<p class="sr-need">Utilise aussi ${needs.map((n) => `<b>${esc(srName(n))}</b>`).join(", ")} pour les prix.</p>` : ""}
+    ${s.installed && full ? `<p class="sr-track">Installée ${srAgo(s.installed_at)} · dernier appel réussi ${srAgo(s.last_ok)} · ${s.calls} appel${s.calls > 1 ? "s" : ""}
+      ${s.last_error && (s.error_at || 0) > (s.last_ok || 0) ? `<br><span class="neg">${esc(s.last_error)} (${srAgo(s.error_at)})</span>` : ""}</p>` : ""}
+  </li>`;
+}
+function srWire(root, redraw) {
+  root.querySelectorAll("[data-sr-on]").forEach((b) => b.addEventListener("click", async () => {
+    const s = SR.list.find((x) => x.id === b.dataset.srOn);
+    const ok = await srInstall(s.id, b);
+    for (const n of ok ? s.needs.filter((x) => !srOn(x)) : []) await srInstall(n);     // la source des prix vient avec
+    redraw();
+  }));
+  root.querySelectorAll("[data-sr-off]").forEach((b) => b.addEventListener("click", async () => {
+    try { await api(`/sources/${b.dataset.srOff}`, { method: "DELETE" }); await srLoad(); toast("Source désinstallée."); redraw(); }
+    catch (e) { toast(e.message); }
+  }));
+}
+
+/* ---------- Réglages › Sources ---------- */
+async function setSources(pane, cat = "") {
+  try { await srLoad(); } catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  const cats = [...new Set(SR.list.map((s) => s.category))];
+  const shown = SR.list.filter((s) => !cat || s.category === cat);
+  const n = SR.list.filter((s) => s.installed).length;
+  pane.innerHTML = `<section class="card"><div class="card-h"><h2>Sources de données</h2><span class="more">${n} installée${n > 1 ? "s" : ""} sur ${SR.list.length}</span></div>
+      <p class="muted small sr-intro">Des services gratuits, sans compte ni clé. Rien n'est contacté tant que tu n'installes pas une source ; tes montants ne sont jamais envoyés.</p>
+      <div class="chips">${["", ...cats].map((c) => `<button class="chip" type="button" data-cat="${esc(c)}" aria-pressed="${c === cat}">${c ? esc(c) : "Toutes"}</button>`).join("")}</div>
+      <ul class="sr-list">${shown.map((s) => srItem(s)).join("")}</ul></section>`;
+  pane.querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", () => setSources(pane, b.dataset.cat)));
+  srWire(pane, () => setSources(pane, cat));
+}
+
+/* ---------- cartes de données ---------- */
+const SR_CARDS = {
+  marches: { title: "Marchés", desc: "CAC 40, S&P 500, Nasdaq, MSCI World, or et pétrole : cours et variation du jour.", icon: "trend", w: 6, src: "yahoo" },
+  cryptos: { title: "Cryptos", desc: "Bitcoin, Ethereum et les principales cryptos : cours et variation sur 24 h.", icon: "coins", w: 6, src: "coingecko" },
+  devises: { title: "Devises", desc: "Taux de change de référence de la BCE face à ta devise.", icon: "globe", w: 4, src: "frankfurter" },
+  inflation: { title: "Inflation", desc: "Hausse des prix sur un an en France, mois par mois (Eurostat).", icon: "bars", w: 4, src: "eurostat" },
+  sentiment: { title: "Sentiment crypto", desc: "L'indice de peur et d'avidité du marché crypto, de 0 à 100.", icon: "alert", w: 4, src: "feargreed" },
+  bce: { title: "Taux de la BCE", desc: "Le taux directeur de la Banque centrale européenne.", icon: "target", w: 4, src: "bce" },
+};
+Object.assign(CD_CATALOG, SR_CARDS);
+CD_ORDER.push(...Object.keys(SR_CARDS));
+const srPct = (v) => (v == null ? "" : `<span class="${v >= 0 ? "pos" : "neg"}">${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2).replace(".", ",")} %</span>`);
+const srDay = (s) => new Date(`${s}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
+const srNum = (v, d = 2) => (v == null ? "—" : (+v).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }));
+async function srCardData(b, what) {
+  const meta = SR_CARDS[what];
+  if (!SR.list) await srLoad();
+  if (!srOn(meta.src)) {
+    b.innerHTML = `<div class="cd-empty"><p>Cette carte utilise la source ${esc(srName(meta.src))}.</p>
+      <button class="btn secondary small" type="button" data-inst="${meta.src}">Installer ${esc(srName(meta.src))}</button></div>`;
+    b.querySelector("[data-inst]").addEventListener("click", async (e) => { if (await srInstall(meta.src, e.currentTarget)) render(); });
+    return null;
+  }
+  b.innerHTML = `<p class="muted small">Chargement…</p>`;
+  try { return await api(`/data/${what}`); }
+  catch (e) { b.innerHTML = `<div class="cd-empty"><p>${esc(e.message)}</p></div>`; return null; }
+}
+Object.assign(CD_DRAW, {
+  async marches(b) {
+    const d = await srCardData(b, "marches"); if (!d) return;
+    b.innerHTML = `<ul class="list sr-q">${d.map((q) => q.error ? `<li><span class="t">${esc(q.symbol)}</span><span class="r muted small">indisponible</span></li>`
+      : `<li><span class="t">${esc(q.name)}<small>${esc(q.symbol)}</small></span><span class="r"><b data-pub>${srNum(q.price)} ${esc(q.currency)}</b>${srPct(q.change_pct)}</span></li>`).join("")}</ul>`;
+  },
+  async cryptos(b) {
+    const d = await srCardData(b, "cryptos"); if (!d) return;
+    b.innerHTML = `<ul class="list sr-q">${d.map((q) => `<li><span class="t">${esc(q.name)}</span><span class="r"><b data-pub>${cdMoney(q.price, { dec: q.price < 10 ? 4 : q.price < 1000 ? 2 : 0 })}</b>${srPct(q.change_pct)}</span></li>`).join("")}</ul>`;
+  },
+  async devises(b) {
+    const d = await srCardData(b, "devises"); if (!d) return;
+    const pick = ["USD", "GBP", "CHF", "JPY", "CAD", "EUR"].filter((c) => d.rates[c] != null).slice(0, 5);
+    b.innerHTML = `<ul class="list sr-q">${pick.map((c) => `<li><span class="t">1 ${esc(d.base)} en ${c}</span><span class="r"><b data-pub>${srNum(d.rates[c], 4)}</b></span></li>`).join("")}</ul>
+      <p class="muted small sr-foot">Taux BCE du ${new Date(`${d.date}T12:00:00`).toLocaleDateString("fr-FR")}</p>`;
+  },
+  async inflation(b) {
+    const d = await srCardData(b, "inflation"); if (!d) return;
+    const m = (s) => new Date(`${s}-15T12:00:00`).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
+    const max = Math.max(...d.series.map((x) => Math.abs(x.value)), 0.1);
+    b.innerHTML = `<div class="cd-big" data-pub>${srNum(d.last.value, 1)} %</div><p class="cd-sub">sur un an, en ${m(d.last.month)} (France)</p>
+      <div class="sr-bars" aria-hidden="true">${d.series.map((x) => `<i style="height:${Math.max(4, (Math.abs(x.value) / max) * 100)}%" title="${esc(m(x.month))} : ${srNum(x.value, 1)} %"></i>`).join("")}</div>`;
+  },
+  async sentiment(b) {
+    const d = await srCardData(b, "sentiment"); if (!d) return;
+    const tone = d.value < 25 ? "neg" : d.value < 45 ? "mid" : d.value <= 55 ? "" : "pos";
+    b.innerHTML = `<div class="cd-big" data-pub>${d.value}<small class="muted"> / 100</small></div><p class="cd-sub ${tone}">${esc(d.label)}</p>
+      <div class="sr-gauge" aria-hidden="true"><i style="left:${d.value}%"></i></div>
+      <div class="sr-gauge-l muted small"><span>Peur</span><span>Avidité</span></div>`;
+  },
+  async bce(b) {
+    const d = await srCardData(b, "bce"); if (!d) return;
+    b.innerHTML = `<div class="cd-big" data-pub>${srNum(d.rate, 2)} %</div>
+      <p class="cd-sub">Taux de la facilité de dépôt, depuis le ${srDay(d.since)}</p>
+      ${d.next ? `<p class="cd-sub"><b>${srNum(d.next.value, 2)} %</b> à partir du ${srDay(d.next.date)}</p>` : ""}`;
+  },
+});
+
+/* ---------- fiche d'un compte : le relier à une source ---------- */
+const SR_LINKABLE = { bourse: "bourse", assurance_vie: "bourse", retraite: "bourse", crypto: "crypto" };
+async function srLinkSection(a, box, redraw) {
+  const kind = SR_LINKABLE[a.type];
+  if (!kind) { box.innerHTML = ""; return; }
+  if (!SR.list) await srLoad();
+  const srcId = kind === "crypto" ? "coingecko" : "yahoo";
+  const pos = a.positions || [];
+  const auto = a.auto || {};
+  const lines = auto.lines || [];
+  box.innerHTML = `<h3 class="cd-h3">Suivi automatique</h3>
+    ${!srOn(srcId) ? `<div class="cd-empty"><p>Relie ce compte à ${esc(srName(srcId))} : indique tes ${kind === "crypto" ? "cryptos" : "titres"} et leur quantité, le solde se calcule tout seul.</p>
+        <button class="btn secondary small" type="button" id="sl_inst">Installer ${esc(srName(srcId))}</button></div>` : `
+      <p class="muted small">${a.linked ? auto.error ? `<span class="neg">${esc(auto.error)}</span>` : auto.at ? `Solde calculé ${srAgo(auto.at)}.` : "Calcul au prochain affichage."
+        : `Ajoute tes ${kind === "crypto" ? "cryptos" : "titres"} : le solde se calculera tout seul et s'ajoutera à l'historique.`}</p>
+      ${pos.length || lines.length ? `<ul class="list sr-pos">${(lines.length ? lines : pos).map((p, i) => `<li><span class="t">${esc(p.name || p.symbol)}<small>${esc(p.symbol)} · ${srNum(p.qty, p.qty % 1 ? 6 : 0)}${p.price != null ? ` × ${srNum(p.price)} ${esc(p.currency)}` : ""}</small></span>
+        <span class="r">${p.value != null ? `<b>${cdMoney(p.value)}</b>` : ""}${p.kind && pos.some((x) => x.symbol === p.symbol) ? `<button class="icon-btn" type="button" data-rmpos="${esc(p.symbol)}" aria-label="Retirer ${esc(p.symbol)}">${shIcon("trash")}</button>` : ""}</span></li>`).join("")}</ul>` : ""}
+      <form class="cd-form sr-addpos" id="sl_f" autocomplete="off">
+        <label>${kind === "crypto" ? "Crypto" : "Titre (nom ou code)"}<input id="sl_q" list="sl_dl" placeholder="${kind === "crypto" ? "Ex. bitcoin" : "Ex. MSCI World, CW8.PA"}" required><datalist id="sl_dl"></datalist></label>
+        <label>Quantité<input id="sl_n" inputmode="decimal" placeholder="0" required></label>
+        <button class="btn" type="submit">Ajouter</button></form>
+      ${kind === "crypto" ? `<form class="cd-form sr-addr" id="sl_a" autocomplete="off">
+        <label>Réseau<select id="sl_ch">${[["btc", "Bitcoin"], ["eth", "Ethereum"], ["sol", "Solana"]].map(([k, l]) => `<option value="${k}" ${(a.address || {}).chain === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label>Adresse publique suivie<input id="sl_ad" value="${esc((a.address || {}).addr || "")}" placeholder="Ton adresse de réception" spellcheck="false"></label>
+        <button class="btn secondary" type="submit">${a.address ? "Modifier" : "Suivre"}</button></form>
+        <p class="muted small">Lecture seule. N'indique jamais ta phrase de récupération ni ta clé privée : Finanza les refuse.</p>` : ""}
+      ${a.linked ? `<div class="actions"><button class="btn secondary small" type="button" id="sl_r">${shIcon("sync")}<span>Actualiser maintenant</span></button></div>` : ""}`}`;
+  const inst = box.querySelector("#sl_inst");
+  if (inst) inst.addEventListener("click", async () => { if (await srInstall(srcId, inst)) srLinkSection(a, box, redraw); });
+  const q = box.querySelector("#sl_q");
+  if (q) {
+    let t;
+    q.addEventListener("input", () => {
+      clearTimeout(t);
+      t = setTimeout(async () => {
+        if (q.value.trim().length < 2) return;
+        try {
+          const r = await api(`/sources/search?kind=${kind}&q=${encodeURIComponent(q.value.trim())}`);
+          box.querySelector("#sl_dl").innerHTML = r.map((x) => `<option value="${esc(x.symbol)}">${esc(x.name)}${x.exchange ? ` · ${esc(x.exchange)}` : ""}</option>`).join("");
+        } catch { /* recherche indisponible : on peut taper le code */ }
+      }, 300);
+    });
+    box.querySelector("#sl_f").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const next = [...pos, { kind, symbol: q.value.trim(), qty: box.querySelector("#sl_n").value }];
+      try { await send(`/accounts/${a.id}`, "PUT", { positions: next }); await send("/accounts/refresh", "POST", { id: a.id }); toast("Position ajoutée."); redraw(); }
+      catch (err) { toast(err.message); }
+    });
+  }
+  box.querySelectorAll("[data-rmpos]").forEach((b) => b.addEventListener("click", async () => {
+    try { await send(`/accounts/${a.id}`, "PUT", { positions: pos.filter((p) => p.symbol !== b.dataset.rmpos) }); redraw(); } catch (err) { toast(err.message); }
+  }));
+  const af = box.querySelector("#sl_a");
+  if (af) af.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    const v = box.querySelector("#sl_ad").value.trim();
+    const ch = box.querySelector("#sl_ch").value;
+    const need = { btc: "mempool", eth: "blockscout", sol: "solana" }[ch];
+    try {
+      if (v && !srOn(need) && !(await srInstall(need))) return;
+      await send(`/accounts/${a.id}`, "PUT", { address: v ? { chain: ch, addr: v } : null });
+      if (v) await send("/accounts/refresh", "POST", { id: a.id });
+      toast(v ? "Adresse suivie." : "Adresse retirée."); redraw();
+    } catch (err) { toast(err.message); }
+  });
+  const r = box.querySelector("#sl_r");
+  if (r) r.addEventListener("click", async () => {
+    r.disabled = true;
+    try { await send("/accounts/refresh", "POST", { id: a.id }); redraw(); } catch (err) { toast(err.message); r.disabled = false; }
+  });
+}

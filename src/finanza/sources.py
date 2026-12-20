@@ -1,0 +1,373 @@
+"""Sources de données : un catalogue d'API gratuites, sans clé, que l'utilisateur installe s'il le souhaite.
+
+Rien n'est contacté tant qu'une source n'est pas installée. Chaque source dit ce qu'elle apporte et ce qui part de
+l'ordinateur (jamais de montant ni de nom). Installer une source fait un premier appel pour vérifier qu'elle répond ;
+le suivi (dernier appel réussi, dernière erreur, nombre d'appels) est gardé pour chacune.
+
+Les comptes peuvent être reliés à une source : positions (titre ou crypto + quantité) ou adresse publique suivie en
+lecture seule. Leur solde se calcule alors tout seul et s'inscrit dans l'historique."""
+from __future__ import annotations
+
+import json
+import re
+import time
+import urllib.parse
+import urllib.request
+from typing import Callable, Optional
+
+from .db import Database
+
+UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Finanza"
+TIMEOUT = 12
+
+CATALOG = (
+    {"id": "yahoo", "name": "Yahoo Finance", "category": "Bourse", "site": "finance.yahoo.com",
+     "desc": "Cours des actions, ETF, indices et matières premières, partout dans le monde.",
+     "gives": ["Valeur de tes PEA et comptes-titres d'après tes positions", "Carte Marchés"],
+     "sends": "Les codes des titres suivis (ex. CW8.PA)."},
+    {"id": "coingecko", "name": "CoinGecko", "category": "Crypto", "site": "coingecko.com",
+     "desc": "Cours de plus de 10 000 cryptomonnaies.",
+     "gives": ["Valeur de tes portefeuilles crypto d'après tes positions", "Carte Cryptos"],
+     "sends": "Les noms des cryptos suivies (ex. bitcoin)."},
+    {"id": "frankfurter", "name": "Frankfurter", "category": "Devises", "site": "frankfurter.dev",
+     "desc": "Taux de change de référence publiés chaque jour par la Banque centrale européenne.",
+     "gives": ["Conversion des titres cotés dans une autre devise", "Carte Devises"],
+     "sends": "Rien de personnel (les devises demandées)."},
+    {"id": "mempool", "name": "mempool.space", "category": "Blockchain", "site": "mempool.space",
+     "desc": "Solde d'une adresse Bitcoin publique, en lecture seule.",
+     "gives": ["Solde d'un portefeuille Bitcoin suivi automatiquement"], "needs": ["coingecko"],
+     "sends": "L'adresse publique suivie. Jamais de clé privée ni de phrase de récupération."},
+    {"id": "blockscout", "name": "Blockscout", "category": "Blockchain", "site": "eth.blockscout.com",
+     "desc": "Solde d'une adresse Ethereum publique, en lecture seule.",
+     "gives": ["Solde d'un portefeuille Ethereum suivi automatiquement"], "needs": ["coingecko"],
+     "sends": "L'adresse publique suivie. Jamais de clé privée ni de phrase de récupération."},
+    {"id": "solana", "name": "Solana", "category": "Blockchain", "site": "solana.com",
+     "desc": "Solde d'une adresse Solana publique (Phantom, Solflare…), en lecture seule.",
+     "gives": ["Solde d'un portefeuille Solana suivi automatiquement"], "needs": ["coingecko"],
+     "sends": "L'adresse publique suivie. Jamais de clé privée ni de phrase de récupération."},
+    {"id": "feargreed", "name": "Alternative.me", "category": "Crypto", "site": "alternative.me",
+     "desc": "Indice de peur et d'avidité du marché crypto, mis à jour chaque jour.",
+     "gives": ["Carte Sentiment crypto"], "sends": "Rien de personnel."},
+    {"id": "eurostat", "name": "Eurostat", "category": "Économie", "site": "ec.europa.eu/eurostat",
+     "desc": "Inflation officielle (indice des prix harmonisé), mois par mois.",
+     "gives": ["Carte Inflation"], "sends": "Rien de personnel."},
+    {"id": "bce", "name": "Banque centrale européenne", "category": "Économie", "site": "data.ecb.europa.eu",
+     "desc": "Taux directeur de la BCE (taux de la facilité de dépôt).",
+     "gives": ["Carte Taux de la BCE"], "sends": "Rien de personnel."},
+)
+IDS = tuple(s["id"] for s in CATALOG)
+
+MARKETS = (("^FCHI", "CAC 40"), ("^GSPC", "S&P 500"), ("^IXIC", "Nasdaq"), ("CW8.PA", "MSCI World (CW8)"),
+           ("GC=F", "Or"), ("BZ=F", "Pétrole Brent"))
+COINS = ("bitcoin", "ethereum", "solana", "binancecoin", "ripple", "cardano")
+CURRENCIES = ("USD", "GBP", "CHF", "JPY", "CAD")
+BTC_RE = re.compile(r"(bc1[a-z0-9]{20,90}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})")
+ETH_RE = re.compile(r"0x[0-9a-fA-F]{40}")
+SOL_RE = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
+FNG_FR = {"Extreme Fear": "Peur extrême", "Fear": "Peur", "Neutral": "Neutre", "Greed": "Avidité", "Extreme Greed": "Avidité extrême"}
+SYMBOL_RE = re.compile(r"[A-Za-z0-9.^=\-]{1,20}")
+COIN_RE = re.compile(r"[a-z0-9\-]{1,60}")
+
+
+class SourceError(Exception):
+    pass
+
+
+def _http_json(url: str, body: Optional[dict] = None):
+    data = json.dumps(body).encode() if body is not None else None
+    req = urllib.request.Request(url, data=data, headers={"User-Agent": UA, "Accept": "application/json",
+                                                          **({"Content-Type": "application/json"} if data else {})})
+    try:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        raise SourceError(f"Le service a répondu {e.code}.")
+    except (urllib.error.URLError, TimeoutError, OSError):
+        raise SourceError("Service injoignable (connexion internet ?).")
+    except ValueError:
+        raise SourceError("Réponse illisible du service.")
+
+
+class Sources:
+    def __init__(self, db: Database, get: Optional[Callable[[str], object]] = None):
+        self.db = db
+        self.get = get or _http_json            # remplaçable dans les tests
+
+    # --- état ---------------------------------------------------------------------------------
+    def _st(self) -> dict:
+        return self.db.kv_get("sources", None) or {}
+
+    def installed(self, sid: str) -> bool:
+        return bool((self._st().get(sid) or {}).get("installed"))
+
+    def _call(self, sid: str, url: str, cache_s: float, body: Optional[dict] = None):
+        if not self.installed(sid):
+            raise SourceError(f"La source {self._meta(sid)['name']} n'est pas installée.")
+        key = f"src:{url}" + (f"#{json.dumps(body, sort_keys=True)}" if body is not None else "")
+        hit = self.db.cache_get(key, cache_s)
+        if hit is not None:
+            return hit
+        st = self._st()
+        rec = st.setdefault(sid, {})
+        rec["calls"] = int(rec.get("calls", 0)) + 1
+        try:
+            data = self.get(url, body) if body is not None else self.get(url)
+        except SourceError as e:
+            rec["last_error"], rec["error_at"] = str(e), int(time.time())
+            self.db.kv_set("sources", st)
+            raise
+        rec["last_ok"] = int(time.time())
+        rec.pop("last_error", None)
+        self.db.kv_set("sources", st)
+        self.db.cache_set(key, data)
+        return data
+
+    @staticmethod
+    def _meta(sid: str) -> dict:
+        for s in CATALOG:
+            if s["id"] == sid:
+                return s
+        raise KeyError(sid)
+
+    def list(self) -> list[dict]:
+        st = self._st()
+        out = []
+        for s in CATALOG:
+            r = st.get(s["id"]) or {}
+            out.append({**s, "needs": s.get("needs", []), "installed": bool(r.get("installed")), "installed_at": r.get("installed"),
+                        "last_ok": r.get("last_ok"), "last_error": r.get("last_error"), "error_at": r.get("error_at"),
+                        "calls": r.get("calls", 0)})
+        return out
+
+    def install(self, sid: str) -> dict:
+        meta = self._meta(sid)
+        st = self._st()
+        st.setdefault(sid, {})["installed"] = int(time.time())
+        self.db.kv_set("sources", st)
+        try:
+            self.test(sid)
+        except SourceError as e:
+            st = self._st()
+            st[sid].pop("installed", None)
+            self.db.kv_set("sources", st)
+            raise ValueError(f"{meta['name']} ne répond pas : {e}")
+        return next(s for s in self.list() if s["id"] == sid)
+
+    def uninstall(self, sid: str) -> dict:
+        self._meta(sid)
+        st = self._st()
+        if sid in st:
+            st[sid].pop("installed", None)
+            self.db.kv_set("sources", st)
+        self.db.cache_clear("src:")
+        return next(s for s in self.list() if s["id"] == sid)
+
+    def test(self, sid: str) -> None:
+        if sid == "yahoo":
+            self.quotes(["^FCHI"])
+        elif sid == "coingecko":
+            self.coins(["bitcoin"], "EUR")
+        elif sid == "frankfurter":
+            self.rates("EUR")
+        elif sid == "mempool":
+            self._call("mempool", "https://mempool.space/api/blocks/tip/height", 60)
+        elif sid == "blockscout":
+            self._call("blockscout", "https://eth.blockscout.com/api/v2/stats", 60)
+        elif sid == "solana":
+            self._sol("getHealth", [], 60)
+        elif sid == "feargreed":
+            self.fear_greed()
+        elif sid == "eurostat":
+            self.inflation()
+        elif sid == "bce":
+            self.ecb_rate()
+
+    # --- Yahoo Finance --------------------------------------------------------------------------
+    def quote(self, symbol: str) -> dict:
+        if not SYMBOL_RE.fullmatch(symbol or ""):
+            raise ValueError("Code de titre invalide.")
+        d = self._call("yahoo", f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol)}?range=1mo&interval=1d", 900)
+        try:
+            r = d["chart"]["result"][0]
+            m = r["meta"]
+        except (KeyError, IndexError, TypeError):
+            raise SourceError(f"Titre introuvable : {symbol}.")
+        price = m.get("regularMarketPrice")
+        prev = m.get("chartPreviousClose") or m.get("previousClose")
+        raw = ((r.get("indicators") or {}).get("quote") or [{}])[0].get("close") or []
+        stamps = r.get("timestamp") or []
+        closes = [c for c in raw if c is not None]
+        day = (m.get("regularMarketTime") or 0) // 86400
+        before = [c for t, c in zip(stamps, raw) if c is not None and t // 86400 < day]    # clôture de la veille de séance
+        if before:
+            prev = before[-1]
+        cur = m.get("currency") or "EUR"
+        if cur == "GBp":                         # pence
+            price, prev, cur = (price or 0) / 100, (prev or 0) / 100 if prev else prev, "GBP"
+        if price is None:
+            raise SourceError(f"Pas de cours pour {symbol}.")
+        return {"symbol": symbol, "name": m.get("shortName") or m.get("longName") or symbol, "price": price, "currency": cur,
+                "change_pct": round((price / prev - 1) * 100, 2) if prev else None,
+                "spark": [round(c, 4) for c in closes[-22:]]}
+
+    def quotes(self, symbols: list[str]) -> list[dict]:
+        out = []
+        for s in symbols:
+            try:
+                out.append(self.quote(s))
+            except SourceError as e:
+                out.append({"symbol": s, "error": str(e)})
+        if out and all("error" in q for q in out):
+            raise SourceError(out[0]["error"])
+        return out
+
+    def search(self, q: str) -> list[dict]:
+        q = (q or "").strip()[:40]
+        if len(q) < 2:
+            return []
+        d = self._call("yahoo", "https://query1.finance.yahoo.com/v1/finance/search?" + urllib.parse.urlencode(
+            {"q": q, "quotesCount": 8, "newsCount": 0}), 3600)
+        return [{"symbol": x.get("symbol"), "name": x.get("longname") or x.get("shortname") or x.get("symbol"),
+                 "type": x.get("typeDisp") or x.get("quoteType"), "exchange": x.get("exchDisp") or x.get("exchange")}
+                for x in d.get("quotes", []) if x.get("symbol")]
+
+    def markets(self) -> list[dict]:
+        names = dict(MARKETS)
+        return [{**q, "name": names.get(q["symbol"], q.get("name"))} for q in self.quotes([s for s, _ in MARKETS])]
+
+    # --- CoinGecko ----------------------------------------------------------------------------------
+    def coins(self, ids: list[str], cur: str) -> dict:
+        ids = [i for i in ids if COIN_RE.fullmatch(i or "")]
+        if not ids:
+            return {}
+        c = cur.lower()
+        d = self._call("coingecko", "https://api.coingecko.com/api/v3/simple/price?" + urllib.parse.urlencode(
+            {"ids": ",".join(sorted(set(ids))), "vs_currencies": c, "include_24hr_change": "true"}), 300)
+        return {k: {"price": v.get(c), "change_pct": round(v.get(f"{c}_24h_change") or 0, 2)} for k, v in d.items() if v.get(c) is not None}
+
+    def coin_search(self, q: str) -> list[dict]:
+        q = (q or "").strip()[:40]
+        if len(q) < 2:
+            return []
+        d = self._call("coingecko", "https://api.coingecko.com/api/v3/search?" + urllib.parse.urlencode({"query": q}), 3600)
+        return [{"symbol": x["id"], "name": f'{x.get("name")} ({(x.get("symbol") or "").upper()})', "type": "Crypto", "exchange": ""}
+                for x in d.get("coins", [])[:8]]
+
+    def crypto_board(self, cur: str) -> list[dict]:
+        p = self.coins(list(COINS), cur)
+        names = {"bitcoin": "Bitcoin", "ethereum": "Ethereum", "solana": "Solana", "binancecoin": "BNB", "ripple": "XRP", "cardano": "Cardano"}
+        return [{"symbol": k, "name": names[k], **p[k]} for k in COINS if k in p]
+
+    # --- Frankfurter (taux BCE) ------------------------------------------------------------------------
+    def rates(self, base: str) -> dict:
+        d = self._call("frankfurter", f"https://api.frankfurter.dev/v1/latest?base={urllib.parse.quote(base)}", 3600)
+        if "rates" not in d:
+            raise SourceError("Devise non prise en charge.")
+        return {"base": d.get("base", base), "date": d.get("date"), "rates": d["rates"]}
+
+    def convert(self, amount: float, frm: str, to: str) -> float:
+        if frm == to:
+            return amount
+        if not self.installed("frankfurter"):
+            raise SourceError(f"Cours en {frm} : installe la source Frankfurter pour le convertir en {to}.")
+        r = self.rates(to)["rates"]
+        if frm not in r:
+            raise SourceError(f"Devise {frm} non prise en charge.")
+        return amount / r[frm]
+
+    # --- Blockchains (lecture seule) ---------------------------------------------------------------------
+    def btc_balance(self, addr: str) -> float:
+        if not BTC_RE.fullmatch(addr or ""):
+            raise ValueError("Adresse Bitcoin invalide.")
+        d = self._call("mempool", f"https://mempool.space/api/address/{addr}", 600)
+        cs, ms = d.get("chain_stats", {}), d.get("mempool_stats", {})
+        sats = cs.get("funded_txo_sum", 0) - cs.get("spent_txo_sum", 0) + ms.get("funded_txo_sum", 0) - ms.get("spent_txo_sum", 0)
+        return sats / 1e8
+
+    def eth_balance(self, addr: str) -> float:
+        if not ETH_RE.fullmatch(addr or ""):
+            raise ValueError("Adresse Ethereum invalide.")
+        d = self._call("blockscout", f"https://eth.blockscout.com/api/v2/addresses/{addr}", 600)
+        return int(d.get("coin_balance") or 0) / 1e18
+
+    def _sol(self, method: str, params: list, cache_s: float):
+        d = self._call("solana", "https://api.mainnet-beta.solana.com", cache_s, {"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
+        if not isinstance(d, dict) or "result" not in d:
+            raise SourceError("Réponse inattendue de Solana.")
+        return d["result"]
+
+    def sol_balance(self, addr: str) -> float:
+        if not SOL_RE.fullmatch(addr or ""):
+            raise ValueError("Adresse Solana invalide.")
+        r = self._sol("getBalance", [addr], 600)
+        return int((r or {}).get("value") or 0) / 1e9
+
+    def fear_greed(self) -> dict:
+        d = self._call("feargreed", "https://api.alternative.me/fng/?limit=30", 3 * 3600)
+        try:
+            pts = [{"date": time.strftime("%Y-%m-%d", time.gmtime(int(x["timestamp"]))), "value": int(x["value"]),
+                    "label": FNG_FR.get(x.get("value_classification"), x.get("value_classification"))} for x in d["data"]]
+        except (KeyError, TypeError, ValueError):
+            raise SourceError("Réponse inattendue d'Alternative.me.")
+        if not pts:
+            raise SourceError("Pas de données.")
+        pts.reverse()
+        return {**pts[-1], "series": pts}
+
+    # --- Économie ---------------------------------------------------------------------------------------
+    def inflation(self, geo: str = "FR") -> dict:
+        if not re.fullmatch(r"[A-Z]{2}", geo):
+            raise ValueError("Pays invalide.")
+        d = self._call("eurostat", "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_minr?"
+                       + urllib.parse.urlencode({"geo": geo, "unit": "RCH_A", "coicop18": "TOTAL", "lastTimePeriod": 13}), 6 * 3600)
+        try:
+            idx = d["dimension"]["time"]["category"]["index"]
+            vals = d["value"]
+        except (KeyError, TypeError):
+            raise SourceError("Réponse inattendue d'Eurostat.")
+        series = [{"month": m, "value": vals.get(str(i))} for m, i in sorted(idx.items(), key=lambda x: x[1]) if vals.get(str(i)) is not None]
+        if not series:
+            raise SourceError("Pas de données d'inflation.")
+        return {"geo": geo, "series": series, "last": series[-1]}
+
+    def ecb_rate(self) -> dict:
+        d = self._call("bce", "https://data-api.ecb.europa.eu/service/data/FM/B.U2.EUR.4F.KR.DFR.LEV?format=jsondata&lastNObservations=12", 6 * 3600)
+        try:
+            ser = next(iter(d["dataSets"][0]["series"].values()))["observations"]
+            dates = d["structure"]["dimensions"]["observation"][0]["values"]
+        except (KeyError, StopIteration, IndexError, TypeError):
+            raise SourceError("Réponse inattendue de la BCE.")
+        pts = [{"date": dates[int(i)]["id"], "value": v[0]} for i, v in sorted(ser.items(), key=lambda x: int(x[0]))]
+        today = time.strftime("%Y-%m-%d")
+        past = [p for p in pts if p["date"] <= today] or pts[:1]
+        nxt = next((p for p in pts if p["date"] > today), None)     # décision déjà prise, qui s'applique plus tard
+        return {"rate": past[-1]["value"], "since": past[-1]["date"], "next": nxt, "series": pts}
+
+    # --- valeur d'un compte relié ----------------------------------------------------------------------
+    def value_account(self, a: dict, cur: str) -> tuple[float, list[dict]]:
+        """Valeur actuelle d'un compte relié (positions ou adresse), dans la devise du profil, et le détail ligne par ligne."""
+        lines, total = [], 0.0
+        pos = a.get("positions") or []
+        stocks = [p for p in pos if p.get("kind") == "bourse"]
+        cryptos = [p for p in pos if p.get("kind") == "crypto"]
+        for p in stocks:
+            q = self.quote(p["symbol"])
+            v = self.convert(q["price"] * p["qty"], q["currency"], cur)
+            lines.append({**p, "price": q["price"], "currency": q["currency"], "value": round(v, 2), "change_pct": q["change_pct"], "name": p.get("name") or q["name"]})
+            total += v
+        addr = a.get("address") or {}
+        if addr.get("chain") == "btc":
+            cryptos = cryptos + [{"kind": "crypto", "symbol": "bitcoin", "qty": self.btc_balance(addr["addr"]), "name": "Bitcoin (adresse suivie)"}]
+        elif addr.get("chain") == "eth":
+            cryptos = cryptos + [{"kind": "crypto", "symbol": "ethereum", "qty": self.eth_balance(addr["addr"]), "name": "Ethereum (adresse suivie)"}]
+        elif addr.get("chain") == "sol":
+            cryptos = cryptos + [{"kind": "crypto", "symbol": "solana", "qty": self.sol_balance(addr["addr"]), "name": "Solana (adresse suivie)"}]
+        if cryptos:
+            prices = self.coins([p["symbol"] for p in cryptos], cur)
+            for p in cryptos:
+                if p["symbol"] not in prices:
+                    raise SourceError(f"Crypto introuvable : {p['symbol']}.")
+                v = prices[p["symbol"]]["price"] * p["qty"]
+                lines.append({**p, "price": prices[p["symbol"]]["price"], "currency": cur, "value": round(v, 2), "change_pct": prices[p["symbol"]]["change_pct"]})
+                total += v
+        return round(total, 2), lines

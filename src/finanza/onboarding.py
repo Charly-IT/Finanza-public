@@ -17,6 +17,7 @@ STEPS = (
     {"id": "securite", "title": "Sécurité", "desc": "Le code qui protège tes données."},
     {"id": "apparence", "title": "Apparence", "desc": "Le thème de l'application."},
     {"id": "pages", "title": "Tes pages", "desc": "Les pages de ton menu."},
+    {"id": "sources", "title": "Tes sources", "desc": "Les données à brancher : cours, crypto, économie."},
     {"id": "comptes", "title": "Tes comptes", "desc": "Tes comptes et leurs soldes."},
     {"id": "accueil", "title": "Ton accueil", "desc": "Les cartes de ta première page."},
 )
@@ -35,8 +36,8 @@ PAGE_IDEAS = (
 
 
 class Onboarding:
-    def __init__(self, db: Database, ws: Workspace, pin_set: Callable[[], bool], accounts=None, cards=None):
-        self.db, self.ws, self.pin_set, self.accounts, self.cards = db, ws, pin_set, accounts, cards
+    def __init__(self, db: Database, ws: Workspace, pin_set: Callable[[], bool], accounts=None, cards=None, sources=None):
+        self.db, self.ws, self.pin_set, self.accounts, self.cards, self.sources = db, ws, pin_set, accounts, cards, sources
 
     def _load(self) -> dict:
         st = self.db.kv_get(KEY, None) or {}
@@ -59,6 +60,8 @@ class Onboarding:
             return bool(self.pin_set())
         if sid == "pages":
             return len(self.ws.pages()) > 1
+        if sid == "sources" and self.sources is not None:
+            return any(s["installed"] for s in self.sources.list())
         if sid == "comptes" and self.accounts is not None:
             return bool(self.accounts.list())
         if sid == "accueil" and self.cards is not None:

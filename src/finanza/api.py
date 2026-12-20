@@ -16,6 +16,7 @@ from . import security as sec
 from .accounts import Accounts, Cards
 from .db import Database, default_data_dir
 from .onboarding import Onboarding
+from .sources import Sources, SourceError
 from .updater import Updater
 from .workspace import Workspace
 
@@ -55,9 +56,11 @@ def create_app(db_path: str, lock: bool = True) -> FastAPI:
     guard_ = sec.Guard(db)
     upd = Updater(db)
     acc = Accounts(db)
+    src = Sources(db)
     cards = Cards(db)
-    onb = Onboarding(db, ws, guard_.configured, acc, cards)
+    onb = Onboarding(db, ws, guard_.configured, acc, cards, src)
     app = FastAPI(title="Finanza", version=__version__)
+    app.state.sources = src
     app.state.workspace, app.state.guard = ws, guard_
     app.add_middleware(GZipMiddleware, minimum_size=1000)
     extra_hosts = {h.strip().lower() for h in os.environ.get("FINANZA_HOSTS", "").split(",") if h.strip()}
@@ -273,9 +276,21 @@ def create_app(db_path: str, lock: bool = True) -> FastAPI:
         return r
 
     # --- comptes et soldes ----------------------------------------------------------------------
+    def _auto(force: bool = False, only: Optional[str] = None) -> int:
+        try:
+            return acc.refresh(src, ws.profile()["currency"], force, only)
+        except Exception:                                    # noqa: BLE001  une source en panne ne bloque jamais l'affichage
+            return 0
+
     @app.get("/api/accounts")
     def accounts(archived: bool = False):
+        _auto()
         return acc.list(archived)
+
+    @app.post("/api/accounts/refresh")
+    def accounts_refresh(body: dict):
+        n = _auto(True, body.get("id"))
+        return {"updated": n, "accounts": acc.list(True)}
 
     @app.get("/api/accounts/types")
     def account_types():
@@ -307,7 +322,40 @@ def create_app(db_path: str, lock: bool = True) -> FastAPI:
 
     @app.get("/api/wealth")
     def wealth():
+        _auto()
         return acc.wealth()
+
+    # --- sources de données ----------------------------------------------------------------------
+    def src_guard(fn, *a):
+        try:
+            return guard(fn, *a)
+        except SourceError as exc:
+            raise HTTPException(502, str(exc))
+
+    @app.get("/api/sources")
+    def sources():
+        return src.list()
+
+    @app.post("/api/sources/{sid}")
+    def source_install(sid: str):
+        return src_guard(src.install, sid)
+
+    @app.delete("/api/sources/{sid}")
+    def source_uninstall(sid: str):
+        return guard(src.uninstall, sid)
+
+    @app.get("/api/sources/search")
+    def source_search(q: str = "", kind: str = "bourse"):
+        return src_guard(src.coin_search if kind == "crypto" else src.search, q)
+
+    @app.get("/api/data/{what}")
+    def source_data(what: str):
+        cur = ws.profile()["currency"]
+        fn = {"marches": src.markets, "cryptos": lambda: src.crypto_board(cur), "devises": lambda: src.rates(cur),
+              "inflation": src.inflation, "bce": src.ecb_rate, "sentiment": src.fear_greed}.get(what)
+        if not fn:
+            raise HTTPException(404, "Introuvable.")
+        return src_guard(fn)
 
     # --- cartes des pages ---------------------------------------------------------------------
     @app.get("/api/cards/{pid}")

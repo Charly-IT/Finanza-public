@@ -104,7 +104,7 @@ const CD_DRAW = {
   },
   comptes(b, { accs }) {
     if (!accs.length) return cdNoAccount(b, "Aucun compte pour l'instant.");
-    b.innerHTML = `<ul class="list cd-acc">${accs.map((a) => `<li><span class="t">${esc(a.name)}<small>${esc(a.type_label)}${a.institution ? ` · ${esc(a.institution)}` : ""}</small></span>
+    b.innerHTML = `<ul class="list cd-acc">${accs.map((a) => `<li><span class="t">${esc(a.name)}<small>${esc(a.type_label)}${a.institution ? ` · ${esc(a.institution)}` : ""}${a.linked ? " · auto" : ""}</small></span>
         <span class="r"><b class="${a.group === "dettes" ? "neg" : ""}">${a.balance == null ? "—" : cdMoney(a.group === "dettes" ? -a.balance : a.balance)}</b>
         <small class="${a.stale ? "cd-old" : ""}">${a.date ? cdAge(a.age_days) : "aucun solde"}</small></span></li>`).join("")}</ul>
       <div class="actions"><a class="btn secondary small" href="#/reglages/comptes">Gérer les comptes</a></div>`;
@@ -175,7 +175,7 @@ async function setAccounts(pane) {
   catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
   const act = accs.filter((a) => !a.archived), arch = accs.filter((a) => a.archived);
   const row = (a) => `<li><button type="button" class="cd-row" data-open="${esc(a.id)}">
-      <span class="t">${esc(a.name)}<small>${esc(a.type_label)}${a.institution ? ` · ${esc(a.institution)}` : ""}</small></span>
+      <span class="t">${esc(a.name)}<small>${esc(a.type_label)}${a.institution ? ` · ${esc(a.institution)}` : ""}${a.linked ? " · auto" : ""}</small></span>
       <span class="r"><b>${a.balance == null ? "—" : cdMoney(a.group === "dettes" ? -a.balance : a.balance)}</b>
         <small class="${a.stale ? "cd-old" : ""}">${a.date ? `${cdDate(a.date)}` : "aucun solde"}</small></span>
       ${shIcon("arrow")}</button></li>`;
@@ -211,6 +211,7 @@ async function cdAccount(id, done) {
         <form class="cd-form" id="ca_bal"><label>Nouveau solde<input id="ca_v" inputmode="decimal" placeholder="0,00" required></label>
           <label>Date<input id="ca_d" type="date" value="${cdToday()}" max="${cdToday()}" required></label>
           <button class="btn" type="submit">Enregistrer</button></form>
+        <div id="ca_link"></div>
         <h3 class="cd-h3">Historique</h3>
         ${a.history.length ? `<ul class="list cd-hist">${a.history.map((h) => `<li><span class="t">${cdDate(h.date)}</span><span class="r"><b>${cdMoney(h.amount)}</b>
           <button class="icon-btn" type="button" data-del="${h.date}" aria-label="Supprimer le solde du ${cdDate(h.date)}">${shIcon("trash")}</button></span></li>`).join("")}</ul>`
@@ -223,6 +224,7 @@ async function cdAccount(id, done) {
         <div class="actions"><button class="btn secondary" type="button" id="ca_arch">${a.archived ? "Désarchiver" : "Archiver"}</button>
           <button class="btn danger" type="button" id="ca_rm">Supprimer le compte</button></div>
       </div></div>`;
+    srLinkSection(a, back.querySelector("#ca_link"), draw);
     back.querySelector("#ca_bal").addEventListener("submit", async (e) => {
       e.preventDefault();
       try { await send(`/accounts/${encodeURIComponent(id)}/balance`, "POST", { amount: back.querySelector("#ca_v").value, date: back.querySelector("#ca_d").value }); toast("Solde enregistré."); draw(); }

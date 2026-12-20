@@ -189,6 +189,19 @@ const GD_STEPS = {
   },
 };
 
+GD_STEPS.sources = {
+  async draw(p) {
+    await srLoad();
+    p.innerHTML = `<p class="gd-lead">Choisis les données à brancher. Ce sont des services gratuits, sans compte ; rien n'est contacté tant que tu n'installes pas, et tes montants ne quittent jamais ton ordinateur.</p>
+      <ul class="sr-list sr-compact">${SR.list.map((s) => srItem(s, false)).join("")}</ul>
+      <p class="muted small">Tout se retrouve dans Réglages › Sources, avec ce que chaque source envoie et son suivi.</p>`;
+    srWire(p, () => GD_STEPS.sources.draw(p));
+  },
+  async save() {
+    await srLoad();
+    if (!SR.list.some((s) => s.installed)) throw new Error("Installe au moins une source, ou passe cette étape.");
+  },
+};
 GD_STEPS.comptes = {
   async draw(p) {
     const [accs, T] = await Promise.all([api("/accounts"), cdTypes()]);
@@ -215,6 +228,8 @@ GD_STEPS.accueil = {
     const first = state.pages[0];
     const have = new Set((await api(`/cards/${encodeURIComponent(first.id)}`)).map((c) => c.type));
     const reco = new Set(["patrimoine", "repartition", "evolution", "a-jour"]);
+    await srLoad();
+    for (const [t, m] of Object.entries(SR_CARDS)) if (srOn(m.src)) reco.add(t);
     p.innerHTML = `<p class="gd-lead">Choisis les cartes de ta page « ${esc(first.name)} ». Tu pourras en ajouter, en retirer et les ranger ensuite.</p>
       <div class="gd-pages">${CD_ORDER.map((t) => {
         const m = CD_CATALOG[t], on = have.has(t);

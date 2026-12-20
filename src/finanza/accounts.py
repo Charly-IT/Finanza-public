@@ -8,6 +8,7 @@ from __future__ import annotations
 import datetime as dt
 import re
 import secrets
+import time
 from typing import Optional
 
 from .db import Database
@@ -65,6 +66,61 @@ def _amount(v) -> float:
     return round(a, 2)
 
 
+SECRET_RE = re.compile(r"(0x)?[0-9a-fA-F]{64}|[5KL][1-9A-HJ-NP-Za-km-z]{50,51}|(xprv|yprv|zprv)[1-9A-HJ-NP-Za-km-z]{100,}"
+                       r"|[1-9A-HJ-NP-Za-km-z]{80,90}|\[\s*\d+(\s*,\s*\d+){31,}\s*\]")
+POS_MAX = 50
+AUTO_EVERY_S = 1800
+
+
+def _no_secret(v: str) -> None:
+    """Finanza refuse les phrases de récupération et les clés privées, quel que soit le champ."""
+    words = re.findall(r"[a-zA-Z]+", v or "")
+    if len(words) >= 12 or SECRET_RE.fullmatch((v or "").strip()):
+        raise ValueError("Ceci ressemble à une phrase de récupération ou à une clé privée : Finanza ne les accepte jamais. "
+                         "Indique seulement l'adresse publique.")
+
+
+def _positions(v) -> list[dict]:
+    from .sources import COIN_RE, SYMBOL_RE
+    if not isinstance(v, list):
+        raise ValueError("Positions invalides.")
+    if len(v) > POS_MAX:
+        raise ValueError(f"{POS_MAX} positions au plus.")
+    out = []
+    for p in v:
+        kind = (p or {}).get("kind")
+        sym = str((p or {}).get("symbol") or "").strip()
+        if kind == "bourse" and SYMBOL_RE.fullmatch(sym):
+            sym = sym.upper() if not sym.startswith("^") else sym
+        elif kind == "crypto" and COIN_RE.fullmatch(sym.lower()):
+            sym = sym.lower()
+        else:
+            raise ValueError(f"Position invalide : {sym or '?'}.")
+        qty = _amount(p.get("qty"))
+        if qty <= 0:
+            raise ValueError("La quantité doit être positive.")
+        out.append({"kind": kind, "symbol": sym, "qty": qty, "name": _name(p.get("name"))})
+    return out
+
+
+def _address(v) -> Optional[dict]:
+    from .sources import BTC_RE, ETH_RE, SOL_RE
+    if not v:
+        return None
+    addr = str((v or {}).get("addr") or "").strip()
+    chain = (v or {}).get("chain")
+    _no_secret(addr)
+    checks = {"btc": BTC_RE, "eth": ETH_RE, "sol": SOL_RE}
+    if chain in checks:
+        if checks[chain].fullmatch(addr):
+            return {"chain": chain, "addr": addr}
+        raise ValueError({"btc": "Adresse Bitcoin invalide.", "eth": "Adresse Ethereum invalide.", "sol": "Adresse Solana invalide."}[chain])
+    for c in ("eth", "btc", "sol"):                     # sans réseau précisé : on devine
+        if checks[c].fullmatch(addr):
+            return {"chain": c, "addr": addr}
+    raise ValueError("Adresse non reconnue (Bitcoin, Ethereum ou Solana).")
+
+
 class Accounts:
     def __init__(self, db: Database):
         self.db = db
@@ -95,7 +151,8 @@ class Accounts:
             prev30 = older[-1][1] if older else None
         age = (dt.date.today() - dt.date.fromisoformat(last[0])).days if last else None
         label, group = TYPES.get(a["type"], TYPES["autre"])
-        return {**a, "type_label": label, "group": group, "group_label": GROUPS[group],
+        linked = bool(a.get("positions") or a.get("address"))
+        return {**a, "linked": linked, "type_label": label, "group": group, "group_label": GROUPS[group],
                 "balance": last[1] if last else None, "date": last[0] if last else None,
                 "change_30d": round(last[1] - prev30, 2) if last and prev30 is not None else None,
                 "age_days": age, "stale": age is None or age > STALE_DAYS, "points": len(pts)}
@@ -162,6 +219,7 @@ class Accounts:
         typ = str(body.get("type") or "courant")
         if typ not in TYPES:
             raise ValueError("Type de compte inconnu.")
+        _no_secret(str(body.get("name") or ""))
         a = {"id": "a" + secrets.token_hex(4), "name": name, "type": typ,
              "institution": _name(body.get("institution")), "created": _today()}
         accs.append(a)
@@ -187,9 +245,40 @@ class Accounts:
                     a["institution"] = _name(body["institution"])
                 if "archived" in body:
                     a["archived"] = bool(body["archived"])
+                if "positions" in body:
+                    a["positions"] = _positions(body["positions"])
+                    a.pop("auto", None)
+                if "address" in body:
+                    a["address"] = _address(body["address"])
+                    a.pop("auto", None)
+                    if not a["address"]:
+                        a.pop("address")
                 self.db.kv_set("accounts", accs)
                 return self.history(aid)
         raise KeyError(aid)
+
+    def refresh(self, src, cur: str, force: bool = False, only: Optional[str] = None) -> int:
+        """Recalcule le solde des comptes reliés à une source (positions, adresse). Renvoie le nombre de comptes mis à jour."""
+        now = int(time.time())
+        if not force and now - int(self.db.kv_get("auto_refresh_at", 0) or 0) < AUTO_EVERY_S:
+            return 0
+        self.db.kv_set("auto_refresh_at", now)
+        accs, todo = self._list(), []
+        for a in accs:
+            if a.get("archived") or not (a.get("positions") or a.get("address")) or (only and a["id"] != only):
+                continue
+            try:
+                value, lines = src.value_account(a, cur)
+            except Exception as e:                                           # noqa: BLE001  (source injoignable, titre inconnu…)
+                a["auto"] = {**(a.get("auto") or {}), "error": str(e)[:160], "error_at": now}
+                continue
+            a["auto"] = {"at": now, "lines": lines}
+            todo.append((a["id"], value))
+        self.db.kv_set("accounts", accs)
+        for aid, value in todo:
+            self.set_balance(aid, {"amount": value, "date": _today()})
+        n = len(todo)
+        return n
 
     def delete(self, aid: str) -> list[dict]:
         accs = self._list()
@@ -228,7 +317,7 @@ class Accounts:
 
 
 # --- cartes posées sur les pages ---------------------------------------------------------------
-CARD_TYPES = ("patrimoine", "repartition", "evolution", "comptes", "a-jour")
+CARD_TYPES = ("patrimoine", "repartition", "evolution", "comptes", "a-jour", "marches", "cryptos", "devises", "inflation", "bce", "sentiment")
 MAX_CARDS = 24
 
 
