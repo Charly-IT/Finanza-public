@@ -57,7 +57,7 @@ WizardInstalling=Installation
 InstallingLabel=
 FinishedHeadingLabel=C'est prêt
 FinishedLabelNoIcons=Finanza est installé.
-FinishedLabel=Finanza est installé. Il s'ouvre dans ton navigateur.
+FinishedLabel=Finanza est installé.
 ClickFinish=
 ClickNext=
 ButtonNext=&Suivant
@@ -81,9 +81,9 @@ Source: "..\build\app\*"; DestDir: "{app}\app"; Flags: ignoreversion recursesubd
 Source: "finanza.ico"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{autoprograms}\Finanza"; Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{app}"; IconFilename: "{app}\finanza.ico"
-Name: "{autodesktop}\Finanza"; Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{app}"; IconFilename: "{app}\finanza.ico"; Tasks: desktopicon
-Name: "{userstartup}\Finanza"; Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur --sans-navigateur"; WorkingDir: "{app}"; IconFilename: "{app}\finanza.ico"; Tasks: startup
+Name: "{autoprograms}\Finanza"; Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{app}"; IconFilename: "{app}\finanza.ico"; AppUserModelID: "Finanza.Finanza"
+Name: "{autodesktop}\Finanza"; Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{app}"; IconFilename: "{app}\finanza.ico"; AppUserModelID: "Finanza.Finanza"; Tasks: desktopicon
+Name: "{userstartup}\Finanza"; Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur --arriere-plan"; WorkingDir: "{app}"; IconFilename: "{app}\finanza.ico"; Tasks: startup
 
 [Run]
 Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{app}"; Description: "Ouvrir Finanza"; Flags: nowait postinstall skipifsilent
@@ -95,6 +95,7 @@ Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{a
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -Command ""Get-Process Finanza -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -like '{app}\*' } | Stop-Process -Force"""; Flags: runhidden; RunOnceId: "StopFinanza"
 
 [UninstallDelete]
+Type: filesandordirs; Name: "{app}\__pycache__"
 Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\Lib"
 

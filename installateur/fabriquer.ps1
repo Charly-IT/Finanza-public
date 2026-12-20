@@ -23,8 +23,14 @@ Set-Content -Path (Join-Path $py "python$tag._pth") -Encoding ascii -Value "pyth
 
 # 2. Bibliothèques (roues Windows 64 bits pour ce Python, sans rien compiler)
 $site = Join-Path $py "Lib\site-packages"
-python -m pip install --quiet --disable-pip-version-check --target $site --platform win_amd64 --python-version $PyVer `
+# proxy_tools (utilisé par la fenêtre pywebview) n'existe qu'en sources : on en fait une roue Python pure d'abord
+$roues = Join-Path $build "roues"
+python -m pip wheel --quiet --disable-pip-version-check --no-deps -w $roues proxy_tools
+if ($LASTEXITCODE -ne 0) { throw "pip wheel a échoué." }
+python -m pip install --find-links $roues --quiet --disable-pip-version-check --target $site --platform win_amd64 --python-version $PyVer `
   --implementation cp --only-binary=:all: -r (Join-Path $root "installateur\requirements-app.txt")
+if ($LASTEXITCODE -ne 0) { throw "pip install a échoué." }
+Remove-Item -Recurse -Force $roues
 
 # 3. Le code de Finanza
 Copy-Item -Recurse (Join-Path $root "src\finanza") (Join-Path $build "app\finanza")

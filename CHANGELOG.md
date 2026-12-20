@@ -2,6 +2,15 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 0.3.0
+
+Finanza devient une vraie application.
+
+- Finanza s'ouvre dans sa propre fenêtre, avec son icône dans la barre des tâches : plus de navigateur ni de barre d'adresse.
+- Fermer la fenêtre arrête Finanza.
+- Lancé au démarrage de Windows, Finanza tourne en arrière-plan ; l'icône ouvre la fenêtre.
+- La fenêtre s'adapte à la taille de l'écran.
+
 ## 0.2.2
 
 Version à jour partout.

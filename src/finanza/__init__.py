@@ -1,2 +1,2 @@
 """Finanza : tableau de bord financier personnel, local et entièrement personnalisable."""
-__version__ = "0.2.2"
+__version__ = "0.3.0"

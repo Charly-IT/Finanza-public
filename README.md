@@ -10,7 +10,7 @@ Finanza part d'une base vide : tu choisis tes pages, tes cartes, tes comptes, te
 
 1. Télécharge **Finanza-Setup** sur la page de la [dernière version](https://github.com/Charly-IT/Finanza-public/releases/latest).
 2. Lance-le. Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires**, puis **Exécuter quand même**.
-3. Finanza s'ouvre dans ton navigateur. Crée ton code.
+3. Finanza s'ouvre dans sa propre fenêtre. Crée ton code.
 
 Les mises à jour se font depuis l'app : un bandeau prévient quand une nouvelle version sort. Ce qui change à chaque version : [Nouveautés](CHANGELOG.md).
 
