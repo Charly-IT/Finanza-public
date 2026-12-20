@@ -52,7 +52,7 @@ def test_erreurs(tmp_path):
 
 def test_cartes(tmp_path):
     c = _c(tmp_path)
-    pid = c.get("/api/pages").json()[0]["id"]
+    pid = c.post("/api/pages", json={"name": "Vide", "icon": "grid"}).json()["id"]
     assert c.post(f"/api/cards/{pid}", json={"type": "patrimoine"}).status_code == 200
     k = c.post(f"/api/cards/{pid}", json={"type": "comptes"}).json()
     assert [x["type"] for x in k] == ["patrimoine", "comptes"]

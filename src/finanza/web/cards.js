@@ -58,7 +58,7 @@ async function cdRenderPage(app, p) {
   ]);
   grid.innerHTML = list.map((c, i) => {
     const m = CD_CATALOG[c.type];
-    return `<section class="card cd-card" data-k="${esc(c.id)}" data-w="${m.w}" data-o="${i}" data-type="${c.type}">
+    return `<section class="card cd-card" data-k="${esc(c.id)}" data-w="${c.w || m.w}" data-o="${i}" data-type="${c.type}">
       <div class="card-h"><h2>${esc(m.title)}</h2>
         <button class="icon-btn cd-x" type="button" data-cd-rm="${esc(c.id)}" title="Retirer la carte" aria-label="Retirer la carte ${esc(m.title)}">${shIcon("close")}</button></div>
       <div class="cd-b"></div></section>`;

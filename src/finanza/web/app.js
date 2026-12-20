@@ -174,7 +174,22 @@ function setPages(pane) {
       <button class="icon-btn" data-mv="1" aria-label="Descendre"${i === ps.length - 1 ? " disabled" : ""}>${shIcon("down")}</button>
       <button class="icon-btn" data-del aria-label="Supprimer"${ps.length < 2 ? " disabled" : ""}>${shIcon("trash")}</button></li>`).join("")}</ul>
     <form class="actions" id="pg_add"><input id="pg_new" maxlength="40" placeholder="Nom de la nouvelle page" aria-label="Nom de la nouvelle page">
-      <button class="btn" type="submit">${shIcon("plus")} Ajouter</button></form></section>`;
+      <button class="btn" type="submit">${shIcon("plus")} Ajouter</button></form></section>
+    <section class="card" id="pg_def" hidden><div class="card-h"><h2>Tableaux de bord par défaut</h2></div>
+      <p class="muted">Accueil, Dépenses, Épargne, Placements et Patrimoine, avec leurs cartes. Seules les pages qui manquent sont ajoutées ;
+        une page du même nom restée vide reçoit ses cartes.</p>
+      <div class="actions"><button class="btn" type="button" id="pg_def_go">${shIcon("plus")} <span></span></button></div></section>`;
+  api("/pages/defaults", { fresh: true }).then((d) => {
+    const box = pane.querySelector("#pg_def");
+    if (!box || !d.missing) return;
+    box.hidden = false;
+    box.querySelector("#pg_def_go span").textContent = d.missing > 1 ? `Ajouter les ${d.missing} tableaux de bord` : "Ajouter le tableau de bord";
+    box.querySelector("#pg_def_go").addEventListener("click", act(async () => {
+      const r = await send("/pages/defaults", "POST", {});
+      const n = r.added + r.filled;
+      toast(n > 1 ? `${n} tableaux de bord ajoutés.` : "Tableau de bord ajouté.");
+    }));
+  }).catch(() => {});
   const reload = async () => { state.pages = await api("/pages"); shBuild(); setPages(pane); shHighlight("settings"); };
   const act = (fn) => async (e) => { try { await fn(e); await reload(); } catch (err) { toast(err.message); } };
   pane.querySelectorAll("li[data-id]").forEach((li) => {

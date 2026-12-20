@@ -2,6 +2,14 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 1.2.0
+
+Tableaux de bord prêts dès l'installation.
+
+- Une installation neuve arrive avec cinq pages déjà garnies : Accueil, Dépenses, Épargne, Placements et Patrimoine. Chaque carte se renomme, se déplace, se retire, et chaque page se supprime comme avant.
+- Déjà installé ? Réglages › Pages › « Tableaux de bord par défaut » ajoute ceux qui manquent, sans toucher à tes pages.
+- Grille : les cartes d'une même ligne ont la même hauteur, les lignes restent alignées.
+
 ## 1.1.0
 
 Connexions : tes comptes se mettent à jour seuls.

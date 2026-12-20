@@ -303,6 +303,14 @@ def create_app(db_path: str, lock: bool = True, background: bool = False) -> Fas
     def page_add(body: dict):
         return guard(ws.page_add, body)
 
+    @app.get("/api/pages/defaults")
+    def pages_defaults_state():
+        return {"missing": ws.missing_defaults()}
+
+    @app.post("/api/pages/defaults")
+    def pages_defaults():
+        return ws.add_defaults()
+
     @app.put("/api/pages/order")
     def page_order(body: dict):
         return guard(ws.page_order, body.get("ids") or [])

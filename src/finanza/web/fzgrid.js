@@ -69,20 +69,32 @@ async function fzgApply(root = document.getElementById("app")) {
     g.dataset.cols = cols;
     g.classList.toggle("fzg-on", cols > 1);
     g.style.gridTemplateColumns = cols > 1 ? `repeat(${cols}, minmax(0, 1fr))` : "";
+    const placed = [];
     cards.forEach((c) => {
       const k = c.dataset.fzk, sz = (lay.size || {})[k] || {};
       c.style.order = order.indexOf(k);
       if (cols === 1) { c.style.gridColumn = ""; c.style.gridRow = ""; return; }
       const w12 = Math.max(2, Math.min(FZG_COLS, sz.w || +c.dataset.w || fzgDefaultW(c)));
       c.dataset.w12 = w12;
-      c.style.gridColumn = `span ${Math.max(1, Math.ceil(w12 / f))}`;
+      const span = Math.max(1, Math.ceil(w12 / f));
+      c.style.gridColumn = `span ${span}`;
       let h = sz.h || +c.dataset.h || 0;
-      if (!h) {                                   // hauteur par défaut : ce qu'il faut au contenu, arrondi à la trame
+      const auto = !h;
+      if (auto) {                                 // hauteur par défaut : ce qu'il faut au contenu, arrondi à la trame
         c.style.gridRow = "span 1";
         h = Math.ceil((c.scrollHeight + FZG_GAP) / (FZG_ROW + FZG_GAP));
       }
-      c.style.gridRow = `span ${Math.max(1, Math.min(FZG_MAX_H, h))}`;
+      placed.push({ c, span, auto, o: order.indexOf(k), h: Math.max(1, Math.min(FZG_MAX_H, h)) });
     });
+    placed.sort((a, b) => a.o - b.o);              // cartes d'une même ligne sans hauteur gardée : celle de la plus haute,
+    for (let i = 0; i < placed.length;) {          // pour que les lignes restent alignées
+      let j = i, used = 0;
+      while (j < placed.length && used + placed[j].span <= cols) used += placed[j++].span;
+      if (j === i) j = i + 1;
+      const row = placed.slice(i, j), top = Math.max(...row.map((x) => x.h));
+      row.forEach((x) => { x.c.style.gridRow = `span ${x.auto ? top : x.h}`; });
+      i = j;
+    }
     requestAnimationFrame(() => cards.forEach((c) => c.classList.toggle("fzg-more", cols > 1 && c.scrollHeight - c.clientHeight > 4 && c.scrollTop + c.clientHeight < c.scrollHeight - 4)));
     cards.forEach((c) => { if (!c.dataset.fzgSc) { c.dataset.fzgSc = "1"; c.addEventListener("scroll", () => c.classList.toggle("fzg-more", c.scrollTop + c.clientHeight < c.scrollHeight - 4), { passive: true }); } });
     if (FZG.edit) fzgDecorate(g);

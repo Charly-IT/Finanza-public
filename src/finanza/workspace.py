@@ -1,6 +1,7 @@
 """Espace de l'utilisateur : ses pages (nom, icône, ordre) et la disposition des cartes de chacune.
 
-Rien n'est imposé : une installation neuve n'a qu'une page « Accueil », vide, que l'utilisateur peut renommer ou supprimer."""
+Une installation neuve arrive avec des tableaux de bord prêts (DASHBOARDS) : l'utilisateur les renomme, les range,
+retire ou ajoute des cartes, ou supprime des pages à sa guise."""
 from __future__ import annotations
 
 import re
@@ -11,6 +12,20 @@ from .db import Database
 
 ICONS = ("home", "wallet", "trend", "pie", "coins", "target", "cal", "list", "globe", "grid", "shield", "book")
 MAX_PAGES = 30
+
+# Tableaux de bord par défaut : (id, nom, icône, [(type de carte, largeur sur 12)]). Les largeurs remplissent les lignes.
+DASHBOARDS = (
+    ("accueil", "Accueil", "home", [("patrimoine", 4), ("budget-mois", 4), ("repartition", 4), ("evolution", 8),
+                                    ("a-jour", 4), ("objectifs", 6), ("performance", 6)]),
+    ("depenses", "Dépenses", "wallet", [("budget-mois", 4), ("budget-categories", 4), ("budget-evolution", 4), ("operations", 12)]),
+    ("epargne", "Épargne", "target", [("objectifs", 6), ("projection", 6), ("comptes", 12)]),
+    ("placements", "Placements", "trend", [("performance", 8), ("repartition", 4), ("evolution", 12)]),
+    ("patrimoine", "Patrimoine", "pie", [("patrimoine", 4), ("repartition", 4), ("a-jour", 4), ("evolution", 12), ("comptes", 12)]),
+)
+
+
+def _cards_of(spec: list) -> list[dict]:
+    return [{"id": "k" + secrets.token_hex(3), "type": t, "w": w} for t, w in spec]
 NAME_MAX = 40
 
 
@@ -30,10 +45,44 @@ class Workspace:
     # --- pages ---------------------------------------------------------------------------
     def pages(self) -> list[dict]:
         p = self.db.kv_get("pages", None)
-        if p is None:
-            p = [{"id": "accueil", "name": "Accueil", "icon": "home"}]
+        if p is None:                                     # première ouverture : les tableaux de bord par défaut
+            p = [{"id": i, "name": n, "icon": ic} for i, n, ic, _ in DASHBOARDS]
+            allc = self.db.kv_get("cards", None) or {}
+            for i, _n, _ic, spec in DASHBOARDS:
+                allc.setdefault(i, _cards_of(spec))
+            self.db.kv_set("cards", allc)
             self.db.kv_set("pages", p)
         return p
+
+    def add_defaults(self) -> dict:
+        """Ajoute les tableaux de bord par défaut qui manquent (installations d'avant) : une page absente est créée,
+        une page du même nom restée vide reçoit ses cartes. Rien de ce que l'utilisateur a fait n'est modifié."""
+        pages = self.pages()
+        allc = self.db.kv_get("cards", None) or {}
+        by = {p["name"].lower(): p for p in pages}
+        added = filled = 0
+        for _i, name, icon, spec in DASHBOARDS:
+            page = by.get(name.lower())
+            if page is None:
+                if len(pages) >= MAX_PAGES:
+                    break
+                page = {"id": "p" + secrets.token_hex(4), "name": name, "icon": icon}
+                pages.append(page)
+                added += 1
+            elif allc.get(page["id"]):
+                continue
+            else:
+                filled += 1
+            allc[page["id"]] = _cards_of(spec)
+        self.db.kv_set("cards", allc)
+        self.db.kv_set("pages", pages)
+        return {"added": added, "filled": filled, "pages": pages}
+
+    def missing_defaults(self) -> int:
+        pages = self.pages()
+        allc = self.db.kv_get("cards", None) or {}
+        by = {p["name"].lower(): p for p in pages}
+        return sum(1 for _i, n, _ic, _s in DASHBOARDS if n.lower() not in by or not allc.get(by[n.lower()]["id"]))
 
     def page_add(self, body: dict) -> dict:
         pages = self.pages()

@@ -12,7 +12,7 @@ def test_etat_initial(tmp_path):
     c = _client(tmp_path)
     o = c.get("/api/onboarding").json()
     assert [s["id"] for s in o["steps"]] == ["profil", "securite", "apparence", "pages", "sources", "comptes", "accueil"]
-    assert o["next"] == "profil" and o["done"] == 0 and not o["started"] and not o["finished"]
+    assert o["next"] == "profil" and o["done"] == 2 and not o["started"]           # pages et accueil : déjà prêts and not o["finished"]
     assert len(o["page_ideas"]) >= 4
 
 
