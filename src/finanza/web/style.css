@@ -1998,3 +1998,19 @@ i.in { background: var(--good); } i.out { background: var(--accent); }
 .cd-acct #ca_ed:has(#ca_iv) { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; }
 .sr-pru input { height: 26px; min-height: 0; }
 @media (max-width:760px) { .cd-acct .sr-addpos, .cd-acct .sr-addr, .cd-acct #ca_ed:has(#ca_iv) { grid-template-columns: 1fr; } }
+
+/* alertes */
+.sh-bell { position: relative; }
+.sh-bell em { position: absolute; top: 2px; right: 2px; min-width: 15px; height: 15px; padding: 0 4px; border-radius: 99px; background: var(--accent); color: var(--bg-0);
+  font-style: normal; font-size: .62rem; font-weight: 700; display: grid; place-items: center; }
+.sh-bell em[hidden] { display: none; }
+.al-sw { display: inline-flex; align-items: center; gap: .5rem; font-size: .9rem; margin-right: 1rem; cursor: pointer; }
+.al-sw input { accent-color: var(--accent); width: 16px; height: 16px; }
+.al-rules { margin-top: 1rem; }
+.al-rules li { grid-template-columns: auto minmax(0, 1fr) auto; }
+.al-rules .al-sw { margin: 0; }
+.al-form { grid-template-columns: 200px minmax(0, 1fr) auto; }
+.al-p { display: flex; gap: .6rem; flex-wrap: wrap; align-items: end; }
+.al-p label { display: flex; flex-direction: column; gap: .3rem; flex: 1; min-width: 120px; }
+.al-log li { grid-template-columns: minmax(0, 1fr) auto; }
+@media (max-width:760px) { .al-form { grid-template-columns: 1fr; } }

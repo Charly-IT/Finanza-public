@@ -22,6 +22,7 @@ from .backups import Backups
 from .budget import Budget, KINDS as BUDGET_KINDS
 from .goals import Goals
 from .projection import Projection
+from .alerts import Alerts
 from .updater import Updater
 from .workspace import Workspace
 
@@ -68,10 +69,12 @@ def create_app(db_path: str, lock: bool = True, background: bool = False) -> Fas
     bud = Budget(db)
     goals = Goals(db, acc)
     proj = Projection(db, acc, src)
-    tasks: list = []                                      # tâches de fond, appelées toutes les heures (et au démarrage)
+    alerts = Alerts(db, acc, src, bud, goals, ws)
+    tasks: list = []                                      # tâches de fond, appelées toutes les 15 minutes (et au démarrage)
     app = FastAPI(title="Finanza", version=__version__)
-    app.state.sources, app.state.backups, app.state.tasks = src, bk, tasks
+    app.state.sources, app.state.backups, app.state.tasks, app.state.alerts = src, bk, tasks, alerts
     tasks.append(bk.auto)
+    tasks.append(alerts.check)
 
     if background:
         import threading
@@ -84,7 +87,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False) -> Fas
                         t()
                     except Exception as e:                # noqa: BLE001  une tâche en panne n'arrête pas les autres
                         print("Tâche de fond :", t.__name__, e)
-                _t.sleep(3600)
+                _t.sleep(900)
         threading.Thread(target=loop, name="finanza-fond", daemon=True).start()
     app.state.workspace, app.state.guard = ws, guard_
     app.add_middleware(GZipMiddleware, minimum_size=1000)
@@ -542,6 +545,35 @@ def create_app(db_path: str, lock: bool = True, background: bool = False) -> Fas
     @app.put("/api/projection")
     def projection_save(body: dict):
         return guard(proj.save, body)
+
+    # --- alertes ----------------------------------------------------------------------------------
+    @app.get("/api/alerts")
+    def alerts_state():
+        return alerts.state()
+
+    @app.put("/api/alerts")
+    def alerts_settings(body: dict):
+        return alerts.settings(body)
+
+    @app.post("/api/alerts")
+    def alerts_add(body: dict):
+        return guard(alerts.add, body)
+
+    @app.post("/api/alerts/test")
+    def alerts_test():
+        return alerts.test()
+
+    @app.post("/api/alerts/check")
+    def alerts_check():
+        return {"fired": alerts.check(), **alerts.state()}
+
+    @app.put("/api/alerts/{rid}")
+    def alerts_update(rid: str, body: dict):
+        return guard(alerts.update, rid, body)
+
+    @app.delete("/api/alerts/{rid}")
+    def alerts_delete(rid: str):
+        return guard(alerts.delete, rid)
 
     # --- sauvegardes -------------------------------------------------------------------------------
     @app.get("/api/backups")

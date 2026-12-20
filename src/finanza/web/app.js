@@ -107,6 +107,7 @@ function shBuild() {
       <a class="logo" href="#/"><span class="mark">${shIcon("mark")}</span><span class="logo-t" id="sh-title">Finanza</span></a>
       <span class="spacer"></span>
       <div class="tb-acc" role="group" aria-label="Affichage">
+        <a class="icon-btn sh-bell" id="sh-bell" href="#/reglages/alertes" title="Alertes" aria-label="Alertes">${shIcon("bell")}<em hidden></em></a>
         <button class="icon-btn" id="sh-eye" type="button" title="Masquer les montants" aria-label="Masquer les montants">${shIcon("eye")}</button>
         <button class="icon-btn" id="sh-lock" type="button" title="Verrouiller" aria-label="Verrouiller Finanza" hidden>${shIcon("lock")}</button>
         <a class="icon-btn tb-set" href="#/reglages" data-route="settings" title="Réglages" aria-label="Réglages">${shIcon("gear")}</a></div></div>`;
@@ -140,7 +141,7 @@ function renderPage(app, r) {
 }
 
 /* ---------- réglages ---------- */
-const SET_TABS = [["guide", "Mise en route"], ["pages", "Pages"], ["comptes", "Comptes"], ["sources", "Sources"], ["apparence", "Apparence"], ["profil", "Profil"], ["securite", "Sécurité"], ["sauvegarde", "Sauvegarde"], ["maj", "Mises à jour"]];
+const SET_TABS = [["guide", "Mise en route"], ["pages", "Pages"], ["comptes", "Comptes"], ["sources", "Sources"], ["alertes", "Alertes"], ["apparence", "Apparence"], ["profil", "Profil"], ["securite", "Sécurité"], ["sauvegarde", "Sauvegarde"], ["maj", "Mises à jour"]];
 async function renderSettings(app, r) {
   $("#sh-title").textContent = "Réglages";
   document.title = "Réglages · Finanza";
@@ -155,6 +156,7 @@ async function renderSettings(app, r) {
   if (r.tab === "guide") return setGuide(pane);
   if (r.tab === "comptes") return setAccounts(pane);
   if (r.tab === "sources") return setSources(pane);
+  if (r.tab === "alertes") return setAlerts(pane);
   if (r.tab === "sauvegarde") return setBackup(pane);
   return setPages(pane);
 }
@@ -307,6 +309,7 @@ async function render() {
     if (!state.pages.length) { state.pages = await api("/pages"); shBuild(); }
     const r = route();
     shHighlight(r.name);
+    if (typeof alBell === "function") alBell();
     if (r.name === "settings") await renderSettings(app, r);
     else if (r.tool) await TOOLS[r.tool].render(app, r);
     else renderPage(app, r);

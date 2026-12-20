@@ -2,6 +2,14 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 0.12.0
+
+Alertes et notifications Windows.
+
+- Réglages › Alertes : soldes pas mis à jour depuis N jours, cours d'un titre ou d'une crypto qui passe au-dessus ou en dessous d'un prix, budget d'une catégorie atteint, objectif d'épargne atteint.
+- Finanza vérifie toutes les 15 minutes et prévient par une notification Windows (désactivable), une seule fois par événement.
+- Cloche dans le bandeau avec le nombre de nouvelles alertes, et l'historique des dernières notifications.
+
 ## 0.11.0
 
 Bourse et crypto détaillées : prix de revient et plus-values.
