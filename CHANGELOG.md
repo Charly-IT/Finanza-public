@@ -2,6 +2,14 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 0.5.0
+
+Comptes et premières cartes.
+
+- Réglages › Comptes : ajoute tes comptes (courant, livrets, placements, biens, emprunts) avec leur solde. Chaque nouveau solde est gardé : l'historique se construit tout seul.
+- Cartes : Patrimoine net, Répartition, Évolution du patrimoine, Comptes, Soldes à mettre à jour. Bouton « Ajouter une carte » sur chaque page ; Disposition pour les ranger, les redimensionner ou les retirer.
+- Mise en route : deux nouvelles étapes, Tes comptes et Ton accueil.
+
 ## 0.4.0
 
 Mise en route guidée.

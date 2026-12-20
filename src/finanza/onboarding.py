@@ -17,6 +17,8 @@ STEPS = (
     {"id": "securite", "title": "Sécurité", "desc": "Le code qui protège tes données."},
     {"id": "apparence", "title": "Apparence", "desc": "Le thème de l'application."},
     {"id": "pages", "title": "Tes pages", "desc": "Les pages de ton menu."},
+    {"id": "comptes", "title": "Tes comptes", "desc": "Tes comptes et leurs soldes."},
+    {"id": "accueil", "title": "Ton accueil", "desc": "Les cartes de ta première page."},
 )
 IDS = tuple(s["id"] for s in STEPS)
 JOURNAL_MAX = 60
@@ -33,8 +35,8 @@ PAGE_IDEAS = (
 
 
 class Onboarding:
-    def __init__(self, db: Database, ws: Workspace, pin_set: Callable[[], bool]):
-        self.db, self.ws, self.pin_set = db, ws, pin_set
+    def __init__(self, db: Database, ws: Workspace, pin_set: Callable[[], bool], accounts=None, cards=None):
+        self.db, self.ws, self.pin_set, self.accounts, self.cards = db, ws, pin_set, accounts, cards
 
     def _load(self) -> dict:
         st = self.db.kv_get(KEY, None) or {}
@@ -57,6 +59,10 @@ class Onboarding:
             return bool(self.pin_set())
         if sid == "pages":
             return len(self.ws.pages()) > 1
+        if sid == "comptes" and self.accounts is not None:
+            return bool(self.accounts.list())
+        if sid == "accueil" and self.cards is not None:
+            return bool(self.cards.list(self.ws.pages()[0]["id"]))
         return False
 
     def status(self) -> dict:
@@ -79,6 +85,10 @@ class Onboarding:
         if finished and not st.get("finished_at"):
             st["finished_at"] = int(time.time())
             self._note(st, "", "finished")
+            changed = True
+        elif not finished and st.get("finished_at"):                # de nouvelles étapes sont arrivées avec une mise à jour
+            st.pop("finished_at")
+            self._note(st, "", "new_steps")
             changed = True
         if changed:
             self._save(st)

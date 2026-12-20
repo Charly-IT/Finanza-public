@@ -11,7 +11,7 @@ def _client(tmp_path):
 def test_etat_initial(tmp_path):
     c = _client(tmp_path)
     o = c.get("/api/onboarding").json()
-    assert [s["id"] for s in o["steps"]] == ["profil", "securite", "apparence", "pages"]
+    assert [s["id"] for s in o["steps"]] == ["profil", "securite", "apparence", "pages", "comptes", "accueil"]
     assert o["next"] == "profil" and o["done"] == 0 and not o["started"] and not o["finished"]
     assert len(o["page_ideas"]) >= 4
 
@@ -33,11 +33,11 @@ def test_passer_reprendre_terminer(tmp_path):
     c.post("/api/onboarding/start")
     o = c.post("/api/onboarding/profil", json={"action": "skip"}).json()
     assert o["next"] == "securite"                                        # une étape passée revient à la fin
-    for sid in ("securite", "apparence", "pages"):
+    for sid in ("securite", "apparence", "pages", "comptes", "accueil"):
         o = c.post(f"/api/onboarding/{sid}", json={"action": "done"}).json()
     assert o["next"] == "profil" and not o["finished"]
     o = c.post("/api/onboarding/profil", json={"action": "done"}).json()
-    assert o["finished"] and o["done"] == 4 and o["finished_at"]
+    assert o["finished"] and o["done"] == 6 and o["finished_at"]
     o = c.post("/api/onboarding/apparence", json={"action": "undo"}).json()
     assert not o["finished"] and o["next"] == "apparence"
 

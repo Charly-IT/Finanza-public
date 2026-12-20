@@ -120,7 +120,7 @@ function fzgSave(g) {
 /* ---------- mode Disposition ---------- */
 function fzgBar() {
   let b = document.getElementById("fzg-bar");
-  const has = document.querySelector("#app .fzg");
+  const has = document.querySelector("#app .fzg > [data-fzk]");
   if (!has) { b?.remove(); return; }
   if (!b) {
     b = document.createElement("div");

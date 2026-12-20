@@ -129,15 +129,15 @@ function renderPage(app, r) {
   if (!p) { location.hash = "#/"; return; }
   $("#sh-title").textContent = p.name;
   document.title = `${p.name} · Finanza`;
-  app.innerHTML = `<div class="topline"><h1>${esc(p.name)}</h1></div>
-    <div class="fzg" id="pg_grid"></div>
-    <p class="empty">Aucune carte sur cette page.</p>`;
-  if (typeof fzgApply === "function") fzgApply(app);
+  app.innerHTML = `<div class="topline"><h1>${esc(p.name)}</h1><span class="spacer"></span></div>
+    <div class="dash" id="pg_grid"></div>
+    <div class="cd-none" id="pg_empty" hidden></div>`;
   if (p.id === state.pages[0].id && typeof gdCard === "function") gdCard(app);
+  cdRenderPage(app, p).catch((e) => { $("#pg_grid").innerHTML = `<p class="empty">${esc(e.message)}</p>`; });
 }
 
 /* ---------- réglages ---------- */
-const SET_TABS = [["guide", "Mise en route"], ["pages", "Pages"], ["apparence", "Apparence"], ["profil", "Profil"], ["securite", "Sécurité"], ["maj", "Mises à jour"]];
+const SET_TABS = [["guide", "Mise en route"], ["pages", "Pages"], ["comptes", "Comptes"], ["apparence", "Apparence"], ["profil", "Profil"], ["securite", "Sécurité"], ["maj", "Mises à jour"]];
 async function renderSettings(app, r) {
   $("#sh-title").textContent = "Réglages";
   document.title = "Réglages · Finanza";
@@ -150,6 +150,7 @@ async function renderSettings(app, r) {
   if (r.tab === "securite") return setSecurity(pane);
   if (r.tab === "maj") return setUpdate(pane);
   if (r.tab === "guide") return setGuide(pane);
+  if (r.tab === "comptes") return setAccounts(pane);
   return setPages(pane);
 }
 

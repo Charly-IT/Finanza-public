@@ -7,7 +7,7 @@
 const GD = { st: null, cur: null, el: null };
 const GD_CURRENCIES = [["EUR", "Euro"], ["CHF", "Franc suisse"], ["GBP", "Livre sterling"], ["USD", "Dollar américain"], ["CAD", "Dollar canadien"]];
 const GD_ACTIONS = { done: "terminée", skip: "passée", undo: "rouverte", auto: "faite depuis les réglages",
-  started: "Mise en route commencée", finished: "Mise en route terminée", hidden: "Carte masquée sur l'accueil", shown: "Carte affichée sur l'accueil" };
+  started: "Mise en route commencée", new_steps: "Nouvelles étapes ajoutées", finished: "Mise en route terminée", hidden: "Carte masquée sur l'accueil", shown: "Carte affichée sur l'accueil" };
 
 const gdWhen = (t) => (t ? new Date(t * 1000).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) : "");
 const gdWhenFull = (t) => new Date(t * 1000).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" });
@@ -186,6 +186,47 @@ const GD_STEPS = {
       shBuild();
       if (pick.length) toast(pick.length > 1 ? `${pick.length} pages ajoutées.` : "Page ajoutée.");
     },
+  },
+};
+
+GD_STEPS.comptes = {
+  async draw(p) {
+    const [accs, T] = await Promise.all([api("/accounts"), cdTypes()]);
+    await cdProfile();
+    p.innerHTML = `<p class="gd-lead">Ajoute tes comptes avec leur solde du jour : compte courant, livrets, placements, et même un emprunt.
+        Tu mettras les soldes à jour quand tu veux ; Finanza garde l'historique.</p>
+      ${accs.length ? `<ul class="list gd-accs">${accs.map((a) => `<li><span class="t">${esc(a.name)}<small>${esc(a.type_label)}</small></span>
+        <span class="r"><b>${a.balance == null ? "—" : cdMoney(a.group === "dettes" ? -a.balance : a.balance)}</b></span></li>`).join("")}</ul>` : ""}
+      ${cdAddForm(T, "gc")}`;
+    p.querySelector("#gc_f").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try { await cdAddSubmit(e.target, "gc"); toast("Compte ajouté."); await GD_STEPS.comptes.draw(p); p.querySelector("#gc_n").focus(); }
+      catch (err) { toast(err.message); }
+    });
+  },
+  async save(p) {
+    if (p.querySelector("#gc_n").value.trim()) await cdAddSubmit(p.querySelector("#gc_f"), "gc");    // compte tapé mais pas ajouté
+    if (!(await api("/accounts")).length) throw new Error("Ajoute au moins un compte, ou passe cette étape.");
+  },
+};
+GD_STEPS.accueil = {
+  async draw(p) {
+    state.pages = await api("/pages");
+    const first = state.pages[0];
+    const have = new Set((await api(`/cards/${encodeURIComponent(first.id)}`)).map((c) => c.type));
+    const reco = new Set(["patrimoine", "repartition", "evolution", "a-jour"]);
+    p.innerHTML = `<p class="gd-lead">Choisis les cartes de ta page « ${esc(first.name)} ». Tu pourras en ajouter, en retirer et les ranger ensuite.</p>
+      <div class="gd-pages">${CD_ORDER.map((t) => {
+        const m = CD_CATALOG[t], on = have.has(t);
+        return `<label class="gd-page ${on ? "have" : ""}"><input type="checkbox" value="${t}" ${on ? "checked disabled" : reco.has(t) && !have.size ? "checked" : ""}>
+          <span class="gd-pi">${shIcon(m.icon)}</span><span class="gd-pt"><b>${esc(m.title)}</b><small>${on ? "Déjà sur la page" : esc(m.desc)}</small></span>
+          <span class="gd-tick">${shIcon("check")}</span></label>`;
+      }).join("")}</div>`;
+  },
+  async save(p) {
+    const first = state.pages[0];
+    const pick = [...p.querySelectorAll("input:checked:not([disabled])")].map((c) => c.value);
+    for (const t of pick) await send(`/cards/${encodeURIComponent(first.id)}`, "POST", { type: t });
   },
 };
 

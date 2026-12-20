@@ -1,6 +1,6 @@
 // Service worker : l'interface (jamais les données) s'ouvre depuis une copie locale, instantanément et hors ligne.
 const CACHE = "finanza-shell-__VERSION__";
-const SHELL = ["./", "index.html", "style.css", "fzc.js", "fzgrid.js", "lock.js", "guide.js", "app.js", "fonts/inter-latin.woff2", "manifest.webmanifest"];
+const SHELL = ["./", "index.html", "style.css", "fzc.js", "fzgrid.js", "lock.js", "cards.js", "guide.js", "app.js", "fonts/inter-latin.woff2", "manifest.webmanifest"];
 
 self.addEventListener("install", (e) => {
   e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" })))).then(() => self.skipWaiting()));

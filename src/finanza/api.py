@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from . import security as sec
+from .accounts import Accounts, Cards
 from .db import Database, default_data_dir
 from .onboarding import Onboarding
 from .updater import Updater
@@ -53,7 +54,9 @@ def create_app(db_path: str, lock: bool = True) -> FastAPI:
     ws = Workspace(db)
     guard_ = sec.Guard(db)
     upd = Updater(db)
-    onb = Onboarding(db, ws, guard_.configured)
+    acc = Accounts(db)
+    cards = Cards(db)
+    onb = Onboarding(db, ws, guard_.configured, acc, cards)
     app = FastAPI(title="Finanza", version=__version__)
     app.state.workspace, app.state.guard = ws, guard_
     app.add_middleware(GZipMiddleware, minimum_size=1000)
@@ -265,7 +268,59 @@ def create_app(db_path: str, lock: bool = True) -> FastAPI:
 
     @app.delete("/api/pages/{pid}")
     def page_delete(pid: str):
-        return guard(ws.page_delete, pid)
+        r = guard(ws.page_delete, pid)
+        cards.drop_page(pid)
+        return r
+
+    # --- comptes et soldes ----------------------------------------------------------------------
+    @app.get("/api/accounts")
+    def accounts(archived: bool = False):
+        return acc.list(archived)
+
+    @app.get("/api/accounts/types")
+    def account_types():
+        return acc.types()
+
+    @app.post("/api/accounts")
+    def account_add(body: dict):
+        return guard(acc.add, body)
+
+    @app.get("/api/accounts/{aid}")
+    def account_get(aid: str):
+        return guard(acc.history, aid)
+
+    @app.put("/api/accounts/{aid}")
+    def account_update(aid: str, body: dict):
+        return guard(acc.update, aid, body)
+
+    @app.delete("/api/accounts/{aid}")
+    def account_delete(aid: str):
+        return guard(acc.delete, aid)
+
+    @app.post("/api/accounts/{aid}/balance")
+    def account_balance(aid: str, body: dict):
+        return guard(acc.set_balance, aid, body)
+
+    @app.delete("/api/accounts/{aid}/balance/{date}")
+    def account_balance_delete(aid: str, date: str):
+        return guard(acc.delete_balance, aid, date)
+
+    @app.get("/api/wealth")
+    def wealth():
+        return acc.wealth()
+
+    # --- cartes des pages ---------------------------------------------------------------------
+    @app.get("/api/cards/{pid}")
+    def page_cards(pid: str):
+        return cards.list(pid)
+
+    @app.post("/api/cards/{pid}")
+    def page_card_add(pid: str, body: dict):
+        return guard(cards.add, pid, str(body.get("type", "")), ws.pages())
+
+    @app.delete("/api/cards/{pid}/{cid}")
+    def page_card_remove(pid: str, cid: str):
+        return guard(cards.remove, pid, cid)
 
     @app.get("/api/layouts")
     def layouts():

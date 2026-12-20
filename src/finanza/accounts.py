@@ -1,0 +1,281 @@
+"""Comptes saisis à la main : nom, type, et l'historique de leurs soldes (une valeur par jour).
+
+Le patrimoine net est la somme des derniers soldes connus ; son historique se reconstruit à chaque date où un solde
+a été noté (le solde d'un compte reste valable jusqu'au suivant). Un emprunt se saisit en montant positif : il est
+compté en moins."""
+from __future__ import annotations
+
+import datetime as dt
+import re
+import secrets
+from typing import Optional
+
+from .db import Database
+
+# type -> (libellé, groupe)
+TYPES = {
+    "courant": ("Compte courant", "liquidites"),
+    "livret": ("Livret d'épargne", "epargne"),
+    "epargne": ("Épargne bloquée (PEL, CAT…)", "epargne"),
+    "bourse": ("PEA / compte-titres", "placements"),
+    "assurance_vie": ("Assurance vie", "placements"),
+    "retraite": ("Épargne retraite (PER…)", "placements"),
+    "crypto": ("Crypto", "placements"),
+    "immobilier": ("Immobilier", "biens"),
+    "autre": ("Autre bien", "biens"),
+    "emprunt": ("Emprunt", "dettes"),
+}
+GROUPS = {"liquidites": "Liquidités", "epargne": "Épargne", "placements": "Placements", "biens": "Biens", "dettes": "Dettes"}
+MAX_ACCOUNTS = 100
+MAX_POINTS = 5000
+NAME_MAX = 40
+AMOUNT_MAX = 1e11
+STALE_DAYS = 31
+
+
+def _today() -> str:
+    return dt.date.today().isoformat()
+
+
+def _name(v) -> str:
+    s = re.sub(r"[<>\x00-\x1f]", "", str(v or "")).strip()
+    return re.sub(r"\s+", " ", s)[:NAME_MAX]
+
+
+def _date(v) -> str:
+    s = str(v or "") or _today()
+    try:
+        d = dt.date.fromisoformat(s)
+    except ValueError:
+        raise ValueError("Date invalide (AAAA-MM-JJ).")
+    if d > dt.date.today():
+        raise ValueError("La date ne peut pas être dans le futur.")
+    if d.year < 1970:
+        raise ValueError("Date trop ancienne.")
+    return d.isoformat()
+
+
+def _amount(v) -> float:
+    try:
+        a = float(str(v).replace(" ", "").replace("\u202f", "").replace(",", "."))
+    except (TypeError, ValueError):
+        raise ValueError("Montant invalide.")
+    if a != a or abs(a) > AMOUNT_MAX:
+        raise ValueError("Montant invalide.")
+    return round(a, 2)
+
+
+class Accounts:
+    def __init__(self, db: Database):
+        self.db = db
+
+    # --- stockage -------------------------------------------------------------------------
+    def _list(self) -> list[dict]:
+        return self.db.kv_get("accounts", None) or []
+
+    def _bal(self) -> dict:
+        return self.db.kv_get("balances", None) or {}
+
+    def _find(self, aid: str) -> dict:
+        for a in self._list():
+            if a["id"] == aid:
+                return a
+        raise KeyError(aid)
+
+    @staticmethod
+    def _sign(a: dict) -> int:
+        return -1 if TYPES.get(a["type"], ("", ""))[1] == "dettes" else 1
+
+    def _view(self, a: dict, pts: list) -> dict:
+        last = pts[-1] if pts else None
+        prev30 = None
+        if last:
+            lim = (dt.date.fromisoformat(last[0]) - dt.timedelta(days=30)).isoformat()
+            older = [p for p in pts if p[0] <= lim]
+            prev30 = older[-1][1] if older else None
+        age = (dt.date.today() - dt.date.fromisoformat(last[0])).days if last else None
+        label, group = TYPES.get(a["type"], TYPES["autre"])
+        return {**a, "type_label": label, "group": group, "group_label": GROUPS[group],
+                "balance": last[1] if last else None, "date": last[0] if last else None,
+                "change_30d": round(last[1] - prev30, 2) if last and prev30 is not None else None,
+                "age_days": age, "stale": age is None or age > STALE_DAYS, "points": len(pts)}
+
+    # --- lecture ----------------------------------------------------------------------------
+    def list(self, archived: bool = False) -> list[dict]:
+        bal = self._bal()
+        return [self._view(a, bal.get(a["id"], [])) for a in self._list() if archived or not a.get("archived")]
+
+    def history(self, aid: str) -> dict:
+        a = self._find(aid)
+        pts = self._bal().get(aid, [])
+        return {**self._view(a, pts), "history": [{"date": d, "amount": v} for d, v in reversed(pts)]}
+
+    def types(self) -> dict:
+        return {"types": [{"id": k, "label": v[0], "group": v[1]} for k, v in TYPES.items()], "groups": GROUPS}
+
+    def wealth(self) -> dict:
+        """Patrimoine net aujourd'hui, par groupe, et son historique."""
+        accs = [a for a in self._list() if not a.get("archived")]
+        bal = self._bal()
+        groups = {g: 0.0 for g in GROUPS}
+        total, assets, debts = 0.0, 0.0, 0.0
+        for a in accs:
+            pts = bal.get(a["id"], [])
+            if not pts:
+                continue
+            v = pts[-1][1]
+            g = TYPES.get(a["type"], TYPES["autre"])[1]
+            groups[g] += v
+            if g == "dettes":
+                debts += v
+            else:
+                assets += v
+            total += self._sign(a) * v
+        dates = sorted({d for a in accs for d, _ in bal.get(a["id"], [])})
+        series, cur = [], {}
+        by_date = {}
+        for a in accs:
+            for d, v in bal.get(a["id"], []):
+                by_date.setdefault(d, []).append((a, v))
+        for d in dates:
+            for a, v in by_date[d]:
+                cur[a["id"]] = self._sign(a) * v
+            series.append({"date": d, "value": round(sum(cur.values()), 2)})
+        prev30 = None
+        if series:
+            lim = (dt.date.today() - dt.timedelta(days=30)).isoformat()
+            older = [p for p in series if p["date"] <= lim]
+            prev30 = older[-1]["value"] if older else None
+        return {"total": round(total, 2), "assets": round(assets, 2), "debts": round(debts, 2),
+                "groups": [{"id": g, "label": GROUPS[g], "value": round(v, 2)} for g, v in groups.items() if v],
+                "change_30d": round(total - prev30, 2) if prev30 is not None else None,
+                "series": series, "accounts": len(accs), "with_balance": sum(1 for a in accs if bal.get(a["id"]))}
+
+    # --- écriture ---------------------------------------------------------------------------
+    def add(self, body: dict) -> dict:
+        accs = self._list()
+        if len(accs) >= MAX_ACCOUNTS:
+            raise ValueError(f"{MAX_ACCOUNTS} comptes au plus.")
+        name = _name(body.get("name"))
+        if not name:
+            raise ValueError("Donne un nom au compte.")
+        typ = str(body.get("type") or "courant")
+        if typ not in TYPES:
+            raise ValueError("Type de compte inconnu.")
+        a = {"id": "a" + secrets.token_hex(4), "name": name, "type": typ,
+             "institution": _name(body.get("institution")), "created": _today()}
+        accs.append(a)
+        self.db.kv_set("accounts", accs)
+        if body.get("balance") not in (None, ""):
+            self.set_balance(a["id"], {"amount": body["balance"], "date": body.get("date")})
+        return self.history(a["id"])
+
+    def update(self, aid: str, body: dict) -> dict:
+        accs = self._list()
+        for a in accs:
+            if a["id"] == aid:
+                if "name" in body:
+                    n = _name(body["name"])
+                    if not n:
+                        raise ValueError("Donne un nom au compte.")
+                    a["name"] = n
+                if "type" in body:
+                    if body["type"] not in TYPES:
+                        raise ValueError("Type de compte inconnu.")
+                    a["type"] = body["type"]
+                if "institution" in body:
+                    a["institution"] = _name(body["institution"])
+                if "archived" in body:
+                    a["archived"] = bool(body["archived"])
+                self.db.kv_set("accounts", accs)
+                return self.history(aid)
+        raise KeyError(aid)
+
+    def delete(self, aid: str) -> list[dict]:
+        accs = self._list()
+        rest = [a for a in accs if a["id"] != aid]
+        if len(rest) == len(accs):
+            raise KeyError(aid)
+        self.db.kv_set("accounts", rest)
+        bal = self._bal()
+        bal.pop(aid, None)
+        self.db.kv_set("balances", bal)
+        return self.list()
+
+    def set_balance(self, aid: str, body: dict) -> dict:
+        self._find(aid)
+        d, v = _date(body.get("date")), _amount(body.get("amount"))
+        bal = self._bal()
+        pts = [p for p in bal.get(aid, []) if p[0] != d]
+        if len(pts) >= MAX_POINTS:
+            raise ValueError("Trop de soldes enregistrés pour ce compte.")
+        pts.append([d, v])
+        pts.sort(key=lambda p: p[0])
+        bal[aid] = pts
+        self.db.kv_set("balances", bal)
+        return self.history(aid)
+
+    def delete_balance(self, aid: str, date: str) -> dict:
+        self._find(aid)
+        bal = self._bal()
+        pts = bal.get(aid, [])
+        rest = [p for p in pts if p[0] != date]
+        if len(rest) == len(pts):
+            raise KeyError(date)
+        bal[aid] = rest
+        self.db.kv_set("balances", bal)
+        return self.history(aid)
+
+
+# --- cartes posées sur les pages ---------------------------------------------------------------
+CARD_TYPES = ("patrimoine", "repartition", "evolution", "comptes", "a-jour")
+MAX_CARDS = 24
+
+
+class Cards:
+    """Quelles cartes sont sur quelle page. Leur place et leur taille sont gardées à part (layouts)."""
+
+    def __init__(self, db: Database):
+        self.db = db
+
+    def _all(self) -> dict:
+        return self.db.kv_get("cards", None) or {}
+
+    def list(self, pid: str) -> list[dict]:
+        return self._all().get(pid, [])
+
+    def add(self, pid: str, typ: str, pages: list[dict]) -> list[dict]:
+        if pid not in {p["id"] for p in pages}:
+            raise KeyError(pid)
+        if typ not in CARD_TYPES:
+            raise ValueError("Carte inconnue.")
+        allc = self._all()
+        cur = allc.get(pid, [])
+        if len(cur) >= MAX_CARDS:
+            raise ValueError(f"{MAX_CARDS} cartes au plus par page.")
+        cur.append({"id": "k" + secrets.token_hex(3), "type": typ})
+        allc[pid] = cur
+        self.db.kv_set("cards", allc)
+        return cur
+
+    def remove(self, pid: str, cid: str) -> list[dict]:
+        allc = self._all()
+        cur = allc.get(pid, [])
+        rest = [c for c in cur if c["id"] != cid]
+        if len(rest) == len(cur):
+            raise KeyError(cid)
+        allc[pid] = rest
+        self.db.kv_set("cards", allc)
+        return rest
+
+    def drop_page(self, pid: str) -> None:
+        allc = self._all()
+        if allc.pop(pid, None) is not None:
+            self.db.kv_set("cards", allc)
+
+    def count(self) -> int:
+        return sum(len(v) for v in self._all().values())
+
+    @staticmethod
+    def valid_type(typ: Optional[str]) -> bool:
+        return typ in CARD_TYPES
