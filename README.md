@@ -16,7 +16,7 @@ Les mises à jour se font depuis l'app : un bandeau prévient quand une nouvelle
 
 ## État
 
-En construction. La structure est là : installateur et mises à jour, verrou (code, Face ID / Windows Hello),
+En construction. La structure est là : installateur et mises à jour, mise en route guidée, verrou (code, Face ID / Windows Hello),
 pages à créer, renommer et ranger, thèmes, grille de cartes. Le catalogue de cartes arrive ensuite.
 
 ## Essayer (développeurs)

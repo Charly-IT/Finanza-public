@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from . import __version__
 from . import security as sec
 from .db import Database, default_data_dir
+from .onboarding import Onboarding
 from .updater import Updater
 from .workspace import Workspace
 
@@ -52,6 +53,7 @@ def create_app(db_path: str, lock: bool = True) -> FastAPI:
     ws = Workspace(db)
     guard_ = sec.Guard(db)
     upd = Updater(db)
+    onb = Onboarding(db, ws, guard_.configured)
     app = FastAPI(title="Finanza", version=__version__)
     app.state.workspace, app.state.guard = ws, guard_
     app.add_middleware(GZipMiddleware, minimum_size=1000)
@@ -284,6 +286,23 @@ def create_app(db_path: str, lock: bool = True) -> FastAPI:
     @app.put("/api/profile")
     def profile_save(body: dict):
         return guard(ws.profile_save, body)
+
+    # --- mise en route -------------------------------------------------------------------------
+    @app.get("/api/onboarding")
+    def onboarding():
+        return onb.status()
+
+    @app.post("/api/onboarding/start")
+    def onboarding_start():
+        return onb.start()
+
+    @app.put("/api/onboarding/hidden")
+    def onboarding_hidden(body: dict):
+        return onb.hide(bool(body.get("hidden")))
+
+    @app.post("/api/onboarding/{sid}")
+    def onboarding_act(sid: str, body: dict):
+        return guard(onb.act, sid, str(body.get("action", "")))
 
     # --- mises à jour (GitHub Releases) -------------------------------------------------------
     @app.get("/api/update")

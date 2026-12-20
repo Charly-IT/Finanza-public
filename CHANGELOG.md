@@ -2,6 +2,15 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 0.4.0
+
+Mise en route guidée.
+
+- Au premier lancement, un assistant t'accompagne en 4 étapes : profil, sécurité, apparence, pages.
+- Chaque étape peut être passée et reprise plus tard ; ce qui est déjà fait dans les Réglages est reconnu tout seul.
+- Sur la première page, une carte montre où tu en es et la prochaine étape.
+- Réglages › Mise en route : l'état de chaque étape, sa date, et le suivi de tout ce qui a été fait.
+
 ## 0.3.0
 
 Finanza devient une vraie application.

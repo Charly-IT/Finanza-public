@@ -133,10 +133,11 @@ function renderPage(app, r) {
     <div class="fzg" id="pg_grid"></div>
     <p class="empty">Aucune carte sur cette page.</p>`;
   if (typeof fzgApply === "function") fzgApply(app);
+  if (p.id === state.pages[0].id && typeof gdCard === "function") gdCard(app);
 }
 
 /* ---------- réglages ---------- */
-const SET_TABS = [["pages", "Pages"], ["apparence", "Apparence"], ["profil", "Profil"], ["securite", "Sécurité"], ["maj", "Mises à jour"]];
+const SET_TABS = [["guide", "Mise en route"], ["pages", "Pages"], ["apparence", "Apparence"], ["profil", "Profil"], ["securite", "Sécurité"], ["maj", "Mises à jour"]];
 async function renderSettings(app, r) {
   $("#sh-title").textContent = "Réglages";
   document.title = "Réglages · Finanza";
@@ -148,6 +149,7 @@ async function renderSettings(app, r) {
   if (r.tab === "profil") return setProfile(pane);
   if (r.tab === "securite") return setSecurity(pane);
   if (r.tab === "maj") return setUpdate(pane);
+  if (r.tab === "guide") return setGuide(pane);
   return setPages(pane);
 }
 
@@ -310,7 +312,8 @@ $("#sheet").addEventListener("click", (e) => { if (e.target.closest("a")) shClos
   shSetTheme(shTheme());
   try { state.version = (await (await fetch("/api/health")).json()).version || ""; } catch { /* hors ligne */ }
   if (typeof lkBoot === "function") await lkBoot();
-  render();
+  await render();
+  if (typeof gdBoot === "function") gdBoot();
   updBanner();
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 })();
