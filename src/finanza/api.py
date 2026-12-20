@@ -19,6 +19,7 @@ from .db import Database, default_data_dir
 from .onboarding import Onboarding
 from .sources import Sources, SourceError
 from .backups import Backups
+from .budget import Budget, KINDS as BUDGET_KINDS
 from .updater import Updater
 from .workspace import Workspace
 
@@ -62,6 +63,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False) -> Fas
     cards = Cards(db)
     onb = Onboarding(db, ws, guard_.configured, acc, cards, src)
     bk = Backups(db)
+    bud = Budget(db)
     tasks: list = []                                      # tâches de fond, appelées toutes les heures (et au démarrage)
     app = FastAPI(title="Finanza", version=__version__)
     app.state.sources, app.state.backups, app.state.tasks = src, bk, tasks
@@ -437,6 +439,70 @@ def create_app(db_path: str, lock: bool = True, background: bool = False) -> Fas
         import threading
         threading.Timer(3.0, lambda: os._exit(0)).start()      # l'installateur remplace les fichiers, puis relance Finanza
         return r
+
+    # --- budget ----------------------------------------------------------------------------------
+    @app.get("/api/budget/summary")
+    def budget_summary(month: str = ""):
+        return guard(bud.summary, month)
+
+    @app.get("/api/budget/tx")
+    def budget_tx(month: str = "", cat: str = "", q: str = ""):
+        return {**bud.list(month, cat, q), "months": bud.months()}
+
+    @app.post("/api/budget/tx")
+    def budget_tx_add(body: dict):
+        return guard(bud.add, body)
+
+    @app.put("/api/budget/tx/{tid}")
+    def budget_tx_update(tid: str, body: dict):
+        return guard(bud.update, tid, body)
+
+    @app.delete("/api/budget/tx/{tid}")
+    def budget_tx_delete(tid: str):
+        guard(bud.delete, tid)
+        return {"ok": True}
+
+    @app.post("/api/budget/preview")
+    def budget_preview(body: dict):
+        return guard(bud.preview, body)
+
+    @app.post("/api/budget/import")
+    def budget_import(body: dict):
+        return guard(bud.import_, body)
+
+    @app.get("/api/budget/categories")
+    def budget_cats():
+        return {"items": bud.categories(), "suggested": bud.suggested(), "kinds": BUDGET_KINDS}
+
+    @app.post("/api/budget/categories")
+    def budget_cat_add(body: dict):
+        if isinstance(body.get("names"), list):
+            return guard(bud.cat_add_many, [str(x) for x in body["names"]])
+        return guard(bud.cat_add, body)
+
+    @app.put("/api/budget/categories/{cid}")
+    def budget_cat_update(cid: str, body: dict):
+        return guard(bud.cat_update, cid, body)
+
+    @app.delete("/api/budget/categories/{cid}")
+    def budget_cat_delete(cid: str):
+        return guard(bud.cat_delete, cid)
+
+    @app.get("/api/budget/rules")
+    def budget_rules():
+        return bud.rules()
+
+    @app.post("/api/budget/rules")
+    def budget_rule_add(body: dict):
+        return guard(bud.rule_add, body)
+
+    @app.delete("/api/budget/rules/{rid}")
+    def budget_rule_delete(rid: str):
+        return guard(bud.rule_delete, rid)
+
+    @app.post("/api/budget/rules/apply")
+    def budget_rules_apply(body: dict):
+        return {"applied": bud.apply_rules(not body.get("all"))}
 
     # --- sauvegardes -------------------------------------------------------------------------------
     @app.get("/api/backups")

@@ -89,6 +89,7 @@ function shSetTheme(id) {
 function route() {
   const [a, b] = location.hash.replace(/^#\/?/, "").split("/");
   if (a === "reglages") return { name: "settings", tab: b || "pages" };
+  if (TOOLS[a]) return { name: `t-${a}`, tool: a, tab: b || "" };
   const pid = a === "p" && b ? b : (state.pages[0] || {}).id;
   return { name: `p-${pid}`, pid };
 }
@@ -98,6 +99,7 @@ function shBuild() {
   $("#side").innerHTML = `
     <a class="sd-brand" href="#/" aria-label="Finanza, première page"><span class="mark">${shIcon("mark")}</span><b>Finanza</b></a>
     <nav class="sd-nav" aria-label="Pages">${pages.map((p) => link(p, "sd-sp")).join("")}</nav>
+    <nav class="sd-nav sd-tools" aria-label="Outils"><span class="sd-h">Outils</span>${Object.entries(TOOLS).map(([k, t]) => `<a class="sd-sp" href="#/${k}" data-route="t-${k}">${shIcon(t.icon)}<span>${esc(t.title)}</span></a>`).join("")}</nav>
     <div class="sd-foot">
       <a class="sd-sp" href="#/reglages" data-route="settings">${shIcon("gear")}<span>Réglages</span></a>
       <span class="sd-ver">Finanza ${esc(state.version)}</span></div>`;
@@ -113,6 +115,7 @@ function shBuild() {
     + `<button type="button" id="sh-more" aria-haspopup="dialog">${shIcon("grid")}<span>Menu</span></button>`;
   $("#sheet").innerHTML = `<div class="sh-grip" aria-hidden="true"></div><h4>Pages</h4><div class="grid">${pages.map((p) =>
     `<a href="#/p/${esc(p.id)}" data-route="p-${esc(p.id)}">${shIcon(p.icon)}<span>${esc(p.name)}</span></a>`).join("")}
+    ${Object.entries(TOOLS).map(([k, t]) => `<a href="#/${k}" data-route="t-${k}">${shIcon(t.icon)}<span>${esc(t.title)}</span></a>`).join("")}
     <a href="#/reglages" data-route="settings">${shIcon("gear")}<span>Réglages</span></a></div>`;
   $("#sh-more").addEventListener("click", () => { $("#sheet").classList.add("open"); $("#sheet-back").classList.add("open"); });
   if (typeof lkWireTop === "function") lkWireTop();
@@ -304,7 +307,9 @@ async function render() {
     if (!state.pages.length) { state.pages = await api("/pages"); shBuild(); }
     const r = route();
     shHighlight(r.name);
-    if (r.name === "settings") await renderSettings(app, r); else renderPage(app, r);
+    if (r.name === "settings") await renderSettings(app, r);
+    else if (r.tool) await TOOLS[r.tool].render(app, r);
+    else renderPage(app, r);
     app.focus({ preventScroll: true });
   } catch (e) { app.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
 }

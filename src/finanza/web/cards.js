@@ -4,6 +4,8 @@
    - Réglages › Comptes : comptes saisis à la main et historique de leurs soldes.
    Préfixe cd / CD_. Utilise $, esc, api, send, toast, shIcon, state. */
 
+const TOOLS = {};   /* écrans « outils » (Budget, Objectifs, Projection) : { id: { title, icon, render(app, route) } } */
+
 const CD_CATALOG = {
   patrimoine: { title: "Patrimoine net", desc: "Le total de tes comptes, dettes déduites, et sa variation sur 30 jours.", icon: "wallet", w: 4 },
   repartition: { title: "Répartition", desc: "Liquidités, épargne, placements, biens : la part de chacun.", icon: "pie", w: 4 },
