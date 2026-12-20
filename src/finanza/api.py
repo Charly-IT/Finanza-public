@@ -21,6 +21,7 @@ from .sources import Sources, SourceError
 from .backups import Backups
 from .budget import Budget, KINDS as BUDGET_KINDS
 from .goals import Goals
+from .projection import Projection
 from .updater import Updater
 from .workspace import Workspace
 
@@ -66,6 +67,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False) -> Fas
     bk = Backups(db)
     bud = Budget(db)
     goals = Goals(db, acc)
+    proj = Projection(db, acc, src)
     tasks: list = []                                      # tâches de fond, appelées toutes les heures (et au démarrage)
     app = FastAPI(title="Finanza", version=__version__)
     app.state.sources, app.state.backups, app.state.tasks = src, bk, tasks
@@ -526,6 +528,15 @@ def create_app(db_path: str, lock: bool = True, background: bool = False) -> Fas
     @app.delete("/api/goals/{gid}")
     def goals_delete(gid: str):
         return guard(goals.delete, gid)
+
+    # --- projection et règles de calcul ------------------------------------------------------------
+    @app.get("/api/projection")
+    def projection(years: int = 0):
+        return guard(proj.compute, years if 1 <= years <= 50 else None)
+
+    @app.put("/api/projection")
+    def projection_save(body: dict):
+        return guard(proj.save, body)
 
     # --- sauvegardes -------------------------------------------------------------------------------
     @app.get("/api/backups")

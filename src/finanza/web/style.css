@@ -1960,3 +1960,28 @@ i.in { background: var(--good); } i.out { background: var(--accent); }
 .go-accs .chip input { margin: 0 .3rem 0 0; accent-color: var(--accent); }
 .go-saved { margin-top: .8rem; grid-template-columns: minmax(0, 320px); }
 @media (max-width:760px) { .go-f1 { grid-template-columns: 1fr; } }
+
+/* projection */
+.pj-h { display: flex; align-items: center; gap: .5rem; font-size: .86rem; color: var(--ink-2); }
+.pj-top { margin-top: 1rem; margin-bottom: 1rem; }
+.pj-kpis { display: grid; grid-template-columns: 1.4fr 1fr 1fr 1fr; gap: 1rem; margin-bottom: 1rem; }
+.pj-kpis > div { display: flex; flex-direction: column; gap: .15rem; }
+.pj-kpis small { color: var(--muted); font-size: .78rem; }
+.pj-kpis b { font-size: 1.1rem; }
+.pj-svg { width: 100%; height: auto; display: block; }
+.pj-svg text { font-size: 11px; fill: var(--muted); }
+.pj-grid { stroke: var(--line); stroke-width: 1; }
+.pj-band { fill: color-mix(in srgb, var(--accent) 16%, transparent); }
+.pj-main { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+.pj-inv { fill: none; stroke: var(--muted); stroke-width: 1.5; stroke-dasharray: 5 4; }
+.pj-leg i.pj-l-main { background: var(--accent); } .pj-leg i.pj-l-band { background: color-mix(in srgb, var(--accent) 30%, transparent); } .pj-leg i.pj-l-inv { background: var(--muted); }
+.pj-miles { display: flex; gap: 1.2rem; flex-wrap: wrap; font-size: .88rem; margin: .8rem 0 .4rem; }
+.pj-miles b { color: var(--accent); margin-left: .25rem; }
+.pj-accs li { grid-template-columns: minmax(0, 1fr) 150px 170px; gap: 1rem; }
+.pj-accs label, .pj-rates label, .pj-infl label { display: flex; flex-direction: column; gap: .25rem; font-size: .76rem; color: var(--muted); }
+.pj-in { display: flex; align-items: center; gap: .35rem; }
+.pj-in input { width: 100%; min-width: 0; font-size: .88rem; padding: .35rem .5rem; }
+.pj-in em { font-style: normal; font-size: .76rem; color: var(--muted); white-space: nowrap; }
+.pj-rates { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .8rem; }
+.pj-infl { margin-top: 1rem; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+@media (max-width:760px) { .pj-kpis { grid-template-columns: 1fr 1fr; } .pj-accs li { grid-template-columns: 1fr 1fr; } .pj-accs li .t { grid-column: 1 / -1; } .pj-infl { grid-template-columns: 1fr; } }

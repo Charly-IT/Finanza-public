@@ -2,6 +2,16 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 0.10.0
+
+Projection du patrimoine et règles de calcul.
+
+- Nouvel outil Projection : ton patrimoine dans 5 à 40 ans, en euros courants et en euros d'aujourd'hui, avec ce que tu as versé, les gains, et une fourchette prudente à favorable.
+- Règles de calcul : un rendement annuel par type de compte, que tu peux remplacer compte par compte ; un versement mensuel par compte (la mensualité pour un emprunt).
+- Inflation officielle d'Eurostat si la source est installée, sinon le taux que tu choisis.
+- Paliers : l'année où tu passes 25 000 €, 50 000 €, 100 000 €…
+- Nouvelle carte Projection.
+
 ## 0.9.0
 
 Objectifs d'épargne.
