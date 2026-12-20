@@ -206,11 +206,14 @@ GD_STEPS.comptes = {
   async draw(p) {
     const [accs, T] = await Promise.all([api("/accounts"), cdTypes()]);
     await cdProfile();
-    p.innerHTML = `<p class="gd-lead">Ajoute tes comptes avec leur solde du jour : compte courant, livrets, placements, et même un emprunt.
-        Tu mettras les soldes à jour quand tu veux ; Finanza garde l'historique.</p>
+    p.innerHTML = `<p class="gd-lead">Tout le reste est déjà réglé : il ne manque que tes comptes. Relie ta banque pour que soldes et opérations
+        arrivent tout seuls, ou ajoute un compte avec son solde du jour. Pour un PEA ou un compte crypto, ouvre sa fiche ensuite pour importer
+        l'export du courtier ou relier la plateforme.</p>
+      <details class="gd-bank"><summary>Relier ma banque</summary><div id="gc_bank"></div></details>
       ${accs.length ? `<ul class="list gd-accs">${accs.map((a) => `<li><span class="t">${esc(a.name)}<small>${esc(a.type_label)}</small></span>
         <span class="r"><b>${a.balance == null ? "—" : cdMoney(a.group === "dettes" ? -a.balance : a.balance)}</b></span></li>`).join("")}</ul>` : ""}
       ${cdAddForm(T, "gc")}`;
+    if (typeof bk2Section === "function") bk2Section(p.querySelector("#gc_bank"), () => GD_STEPS.comptes.draw(p));
     p.querySelector("#gc_f").addEventListener("submit", async (e) => {
       e.preventDefault();
       try { await cdAddSubmit(e.target, "gc"); toast("Compte ajouté."); await GD_STEPS.comptes.draw(p); p.querySelector("#gc_n").focus(); }

@@ -2,6 +2,17 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 1.3.0
+
+Tout est prêt dès l'installation : il ne reste qu'à relier ou saisir tes comptes.
+
+- Sources de cours et d'économie branchées d'office (Yahoo Finance, CoinGecko, BCE, Eurostat…) : les cartes Marchés, Cryptos, Inflation, Taux de la BCE et Sentiment s'affichent tout de suite. Chacune se désinstalle dans Réglages › Sources.
+- Budget : catégories créées et plus de 100 mots de libellés déjà classés (Carrefour, SNCF, Netflix, pharmacie…). Tes opérations importées sont rangées toutes seules.
+- Alertes prêtes : soldes à mettre à jour, budget dépassé, objectif atteint.
+- Placements : cartes Marchés, Cryptos, Inflation, Taux de la BCE et Sentiment ajoutées.
+- Mise en route réduite à 3 étapes : ton profil, ton code, tes comptes (avec la connexion bancaire directement dans l'étape).
+- Une installation existante n'est pas modifiée.
+
 ## 1.2.0
 
 Tableaux de bord prêts dès l'installation.

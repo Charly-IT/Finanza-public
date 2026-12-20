@@ -41,7 +41,7 @@ def fake(url, body=None):
 
 
 def _c(tmp_path):
-    app = create_app(tmp_path / "f.db", lock=False)
+    app = create_app(tmp_path / "f.db", lock=False, defaults=False)       # sources à installer une à une
     app.state.sources.get = fake
     return TestClient(app)
 

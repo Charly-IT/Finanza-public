@@ -68,9 +68,9 @@ def test_cartes(tmp_path):
 
 def test_mise_en_route_nouvelles_etapes(tmp_path):
     c = _c(tmp_path)
-    for sid in ("profil", "securite", "apparence", "pages", "sources", "comptes", "accueil"):
+    for sid in ("profil", "securite", "comptes"):
         o = c.post(f"/api/onboarding/{sid}", json={"action": "done"}).json()
-    assert o["finished"] and o["total"] == 7
+    assert o["finished"] and o["total"] == 3
     pid = c.get("/api/pages").json()[0]["id"]
     c2 = _c(tmp_path / "b") if False else c
     o = c2.post("/api/onboarding/comptes", json={"action": "undo"}).json()

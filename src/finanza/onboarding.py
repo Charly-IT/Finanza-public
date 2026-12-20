@@ -15,12 +15,9 @@ KEY = "onboarding"
 STEPS = (
     {"id": "profil", "title": "Ton profil", "desc": "Ton prénom et ta devise."},
     {"id": "securite", "title": "Sécurité", "desc": "Le code qui protège tes données."},
-    {"id": "apparence", "title": "Apparence", "desc": "Le thème de l'application."},
-    {"id": "pages", "title": "Tes pages", "desc": "Les pages de ton menu."},
-    {"id": "sources", "title": "Tes sources", "desc": "Les données à brancher : cours, crypto, économie."},
-    {"id": "comptes", "title": "Tes comptes", "desc": "Tes comptes et leurs soldes."},
-    {"id": "accueil", "title": "Ton accueil", "desc": "Les cartes de ta première page."},
+    {"id": "comptes", "title": "Tes comptes", "desc": "Relie ta banque ou saisis tes soldes."},
 )
+# Pages, cartes, sources, catégories et alertes sont réglées d'office (defaults.py) : elles se changent dans Réglages.
 IDS = tuple(s["id"] for s in STEPS)
 JOURNAL_MAX = 60
 

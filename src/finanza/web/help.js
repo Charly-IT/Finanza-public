@@ -19,7 +19,7 @@ const HP = [
         Une clé qui permet d'acheter ou de retirer est refusée quand la plateforme permet de le vérifier.</li>
     </ul>`],
   ["Sources de données", `<p><a href="#/reglages/sources">Réglages › Sources</a> liste des services gratuits, sans compte : cours de bourse et de crypto, taux de change,
-    adresses publiques, inflation, taux de la BCE. Rien n'est contacté tant qu'une source n'est pas installée, et tes montants ne sont jamais envoyés.</p>`],
+    adresses publiques, inflation, taux de la BCE. Elles sont branchées d'office ; tu peux désinstaller celles dont tu ne veux pas. Tes montants ne sont jamais envoyés.</p>`],
   ["Budget", `<p>Dans l'espace client de ta banque, télécharge tes opérations au format <b>CSV</b> (parfois « Excel » ou « tableur »), puis
     <a href="#/budget/importer">Budget › Importer</a>. Les colonnes sont reconnues toutes seules et une opération n'est jamais importée deux fois.
     Avec l'<b>import automatique</b>, Finanza surveille ton dossier Téléchargements et importe chaque nouveau relevé tout seul.</p>
@@ -35,7 +35,7 @@ const HP = [
   ["Sauvegarde et changement de PC", `<p>Une copie est faite chaque jour ; les 30 dernières sont gardées. Pour changer de PC : <a href="#/reglages/sauvegarde">Réglages › Sauvegarde</a>,
     <b>Exporter mes données</b>, puis <b>Importer un export</b> sur l'autre PC. Ton code et tes appareils de déverrouillage restent propres à chaque PC.</p>`],
   ["Confidentialité et sécurité", `<p>Tout reste sur ton ordinateur, dans le dossier de données indiqué plus bas. Finanza n'a pas de compte en ligne, pas de publicité, pas de mesure d'audience.
-    Les seules connexions sont celles des sources que tu installes, et la vérification des mises à jour sur GitHub.</p>
+    Les seules connexions sont celles des sources de données (désinstallables), de tes comptes reliés, et la vérification des mises à jour sur GitHub.</p>
     <p>Finanza ne demande jamais tes identifiants de banque, et refuse les phrases de récupération et les clés privées des portefeuilles crypto.
     Le code de verrouillage se règle dans <a href="#/reglages/securite">Réglages › Sécurité</a>.</p>`],
   ["Mises à jour", `<p>Finanza vérifie les nouvelles versions et te les propose ; l'installation prend moins d'une minute et Finanza se relance tout seul.

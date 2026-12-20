@@ -19,7 +19,8 @@ DASHBOARDS = (
                                     ("a-jour", 4), ("objectifs", 6), ("performance", 6)]),
     ("depenses", "Dépenses", "wallet", [("budget-mois", 4), ("budget-categories", 4), ("budget-evolution", 4), ("operations", 12)]),
     ("epargne", "Épargne", "target", [("objectifs", 6), ("projection", 6), ("comptes", 12)]),
-    ("placements", "Placements", "trend", [("performance", 8), ("repartition", 4), ("evolution", 12)]),
+    ("placements", "Placements", "trend", [("performance", 8), ("repartition", 4), ("marches", 6), ("cryptos", 6),
+                                           ("inflation", 4), ("bce", 4), ("sentiment", 4), ("evolution", 12)]),
     ("patrimoine", "Patrimoine", "pie", [("patrimoine", 4), ("repartition", 4), ("a-jour", 4), ("evolution", 12), ("comptes", 12)]),
 )
 

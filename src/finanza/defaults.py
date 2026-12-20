@@ -1,0 +1,50 @@
+"""Réglages d'une installation neuve : tout est prêt, l'utilisateur n'a plus qu'à relier ou saisir ses comptes.
+
+Appliqué une seule fois, à la toute première ouverture (base vide). Une installation existante n'est jamais modifiée.
+Tout se change ensuite dans Réglages : sources, catégories, règles, alertes, pages et cartes."""
+from __future__ import annotations
+
+import secrets
+import time
+
+from .budget import SUGGESTED, norm
+from .db import Database
+
+# Sources gratuites, sans compte ni clé : branchées d'office (désinstallables dans Réglages › Sources)
+SOURCES = ("yahoo", "coingecko", "frankfurter", "mempool", "blockscout", "solana", "feargreed", "eurostat", "bce")
+
+# Mots des libellés bancaires → catégorie. La première règle qui correspond l'emporte : les plus précises d'abord.
+RULES = (
+    ("Restaurants", ("uber eats", "deliveroo", "just eat", "mcdonald", "burger king", "kfc", "starbucks", "restaurant", "brasserie")),
+    ("Abonnements", ("amazon prime", "netflix", "spotify", "deezer", "disney plus", "disney+", "canal+", "youtube", "apple.com",
+                     "free mobile", "freebox", "sfr", "bouygues", "sosh", "orange")),
+    ("Courses", ("carrefour", "leclerc", "auchan", "intermarche", "lidl", "aldi", "monoprix", "franprix", "casino", "super u",
+                 "hyper u", "picard", "biocoop", "grand frais", "boulangerie")),
+    ("Transports", ("sncf", "ratp", "navigo", "uber", "blablacar", "bolt", "esso", "shell", "station", "carburant", "peage",
+                    "autoroute", "vinci", "parking")),
+    ("Logement", ("loyer", "edf", "engie", "veolia", "syndic", "assurance habitation")),
+    ("Santé", ("pharmacie", "doctolib", "mutuelle", "cpam", "ameli", "medecin", "dentiste", "opticien")),
+    ("Shopping", ("amazon", "fnac", "darty", "decathlon", "ikea", "zara", "cdiscount", "leroy merlin", "boulanger", "action ")),
+    ("Loisirs", ("cinema", "ugc", "pathe", "steam", "playstation", "nintendo", "ticketmaster")),
+    ("Impôts et taxes", ("dgfip", "impot", "tresor public", "amende")),
+    ("Salaire", ("salaire", "paie ")),
+)
+
+ALERTS = ({"kind": "soldes", "days": 31}, {"kind": "budget", "pct": 100}, {"kind": "objectif"})
+
+
+def is_fresh(db: Database) -> bool:
+    return db.kv_get("pages", None) is None and db.kv_get("accounts", None) is None
+
+
+def seed(db: Database, alerts=None) -> None:
+    now = int(time.time())
+    db.kv_set("sources", {sid: {"installed": now} for sid in SOURCES})
+    cats = [{"id": "c" + secrets.token_hex(4), "name": n, "kind": k, "icon": i, "budget": None} for n, k, i in SUGGESTED]
+    db.kv_set("categories", cats)
+    by = {norm(c["name"]): c["id"] for c in cats}
+    rules = [{"id": "r" + secrets.token_hex(4), "contains": w, "cat": by[norm(cat)]} for cat, words in RULES for w in words]
+    db.kv_set("rules", rules)
+    if alerts is not None:
+        for a in ALERTS:
+            alerts.add(dict(a))

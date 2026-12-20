@@ -4,7 +4,8 @@
 
 Tableau de bord financier personnel, installé sur ton ordinateur. Tes données restent chez toi.
 
-Finanza part d'une base vide : tu choisis tes pages, tes cartes, tes comptes, tes règles de calcul et ton apparence.
+Tout est prêt dès l'installation : tableaux de bord, sources de cours, catégories et règles de budget, alertes. Tu relies ou saisis tes comptes,
+puis tu modifies ce que tu veux : pages, cartes, règles de calcul, apparence.
 
 ## Installer (Windows)
 
@@ -41,7 +42,7 @@ Les mises à jour se font depuis l'app : un bandeau prévient quand une nouvelle
 
 ### Sources de données
 
-Toutes gratuites et sans compte, installées seulement si tu le choisis : Yahoo Finance (bourse), CoinGecko (crypto), Frankfurter (taux de change),
+Toutes gratuites et sans compte, branchées d'office et désinstallables dans Réglages › Sources : Yahoo Finance (bourse), CoinGecko (crypto), Frankfurter (taux de change),
 mempool.space, Blockscout et Solana (adresses publiques), Alternative.me (sentiment crypto), Eurostat (inflation), BCE (taux directeurs).
 Tes montants ne sont jamais envoyés.
 

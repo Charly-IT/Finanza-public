@@ -62,8 +62,11 @@ def host_allowed(h: str, extra: set[str], lan: bool) -> bool:
     return False
 
 
-def create_app(db_path: str, lock: bool = True, background: bool = False) -> FastAPI:
+def create_app(db_path: str, lock: bool = True, background: bool = False, defaults: bool = True) -> FastAPI:
     db = Database(db_path)
+    defaults_on = defaults
+    from . import defaults
+    fresh = defaults_on and defaults.is_fresh(db)
     ws = Workspace(db)
     guard_ = sec.Guard(db)
     upd = Updater(db)
@@ -77,6 +80,9 @@ def create_app(db_path: str, lock: bool = True, background: bool = False) -> Fas
     proj = Projection(db, acc, src)
     alerts = Alerts(db, acc, src, bud, goals, ws)
     watch = Watch(db, bud, acc)
+    if fresh:                                            # première ouverture : tout est réglé d'office
+        defaults.seed(db, alerts)
+        ws.pages()
     bank = Bank(db, acc, bud)
     tasks: list = []                                      # tâches de fond : (fonction, toutes les n secondes), lancées aussi au démarrage
     app = FastAPI(title="Finanza", version=__version__)

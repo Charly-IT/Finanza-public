@@ -41,7 +41,7 @@ def test_lecture_banques():
 
 
 def test_import_categories_regles(tmp_path):
-    c = TestClient(create_app(str(tmp_path / "f.db"), lock=False))
+    c = TestClient(create_app(str(tmp_path / "f.db"), lock=False, defaults=False))
     assert c.post("/api/budget/categories", json={"names": ["Courses", "Transports", "Salaire", "Épargne"]}).status_code == 200
     cats = {x["name"]: x["id"] for x in c.get("/api/budget/categories").json()["items"]}
     assert c.post("/api/budget/rules", json={"contains": "carrefour", "cat": cats["Courses"]}).status_code == 200

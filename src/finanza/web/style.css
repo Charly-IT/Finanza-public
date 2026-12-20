@@ -2056,3 +2056,5 @@ i.in { background: var(--good); } i.out { background: var(--accent); }
 .bk2-ses .r { display: flex; align-items: center; gap: .4rem; }
 @media (max-width:760px) { .bk2-f, .bk2-add, .bk2-paste { grid-template-columns: 1fr; } }
 .hp-b ul { margin: 0 0 .6rem; padding-left: 1.2rem; }
+.gd-bank { margin: 0 0 1rem; } .gd-bank > summary { cursor: pointer; font-weight: 600; padding: .4rem 0; }
+.gd-bank .card-h { display: none; }
