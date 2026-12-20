@@ -22,7 +22,7 @@ $tmp = Join-Path ([IO.Path]::GetTempPath()) "finanza-publier-$PID"
 & $py -m pytest -q -p no:cacheprovider --basetemp $tmp tests; if ($LASTEXITCODE) { throw "Tests en échec : rien n'est publié." }
 
 git add -A
-git commit -q -m "$Version : $((Get-Content "notes\$Version.md" -TotalCount 1).Trim())"
+git commit -q -m "$Version : $((Get-Content "notes\$Version.md" -TotalCount 1 -Encoding UTF8).Trim())"
 if ($LASTEXITCODE) { throw "Commit" }
 git push -q; if ($LASTEXITCODE) { throw "Push" }
 git tag "v$Version"; git push -q origin "v$Version"; if ($LASTEXITCODE) { throw "Étiquette" }
