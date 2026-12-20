@@ -15,17 +15,24 @@ DefaultDirName={autopf}\Finanza
 DefaultGroupName=Finanza
 DisableDirPage=no
 DisableProgramGroupPage=yes
+DisableReadyPage=yes
+DisableWelcomePage=no
 UsePreviousAppDir=yes
-; Installation pour soi seul (sans droits administrateur) ou pour tout le PC : au choix
+; Installation pour soi seul : aucune demande de droits administrateur
 PrivilegesRequired=lowest
-PrivilegesRequiredOverridesAllowed=dialog
 OutputDir=..\dist
 OutputBaseFilename=Finanza-Setup-{#AppVersion}
 SetupIconFile=finanza.ico
 UninstallDisplayIcon={app}\Finanza.exe
 Compression=lzma2/max
 SolidCompression=yes
-WizardStyle=modern
+; Habillage aux couleurs de Finanza (thème Améthyste), toujours en sombre
+WizardStyle=modern dark windows11 hidebevels
+WizardBackColor=#0e0d11
+WizardBackImageFile=images\fond.png
+WizardImageFile=images\panneau.png
+WizardSmallImageFile=images\logo.png
+WizardSizePercent=110
 CloseApplications=force
 RestartApplications=no
 ArchitecturesAllowed=x64compatible
@@ -34,9 +41,34 @@ ArchitecturesInstallIn64BitMode=x64compatible
 [Languages]
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 
+[Messages]
+SetupWindowTitle=Installer Finanza
+WelcomeLabel1=Bienvenue
+WelcomeLabel2=Finanza {#AppVersion} va s'installer sur ce PC.%n%nTes données restent sur ton ordinateur. Rien n'est envoyé ailleurs.
+WizardSelectDir=Emplacement
+SelectDirDesc=
+SelectDirLabel3=Finanza sera installé dans ce dossier.
+SelectDirBrowseLabel=Pour choisir un autre dossier, clique sur Parcourir.
+DiskSpaceMBLabel=Place nécessaire : [mb] Mo.
+WizardSelectTasks=Options
+SelectTasksDesc=
+SelectTasksLabel2=
+WizardInstalling=Installation
+InstallingLabel=
+FinishedHeadingLabel=C'est prêt
+FinishedLabelNoIcons=Finanza est installé.
+FinishedLabel=Finanza est installé. Il s'ouvre dans ton navigateur.
+ClickFinish=
+ClickNext=
+ButtonNext=&Suivant
+ButtonInstall=&Installer
+ButtonFinish=&Terminer
+ButtonCancel=Annuler
+ButtonBack=< &Retour
+
 [Tasks]
-Name: "desktopicon"; Description: "Créer une icône sur le Bureau"; GroupDescription: "Raccourcis :"
-Name: "startup"; Description: "Démarrer Finanza avec Windows (en arrière-plan)"; GroupDescription: "Démarrage :"; Flags: unchecked
+Name: "desktopicon"; Description: "Icône sur le Bureau"
+Name: "startup"; Description: "Lancer Finanza au démarrage de Windows"; Flags: unchecked
 
 [InstallDelete]
 ; le code est remplacé en entier à chaque mise à jour (les données, elles, sont ailleurs et ne sont jamais touchées)
@@ -65,3 +97,11 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 [UninstallDelete]
 Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\Lib"
+
+[Code]
+// La page Options est la dernière avant l'installation : son bouton dit « Installer »
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = wpSelectTasks then
+    WizardForm.NextButton.Caption := SetupMessage(msgButtonInstall);
+end;
