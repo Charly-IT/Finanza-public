@@ -148,15 +148,19 @@ async function srLinkSection(a, box, redraw) {
         <button class="btn secondary small" type="button" id="sl_inst">Installer ${esc(srName(srcId))}</button></div>` : `
       <p class="muted small">${a.linked ? auto.error ? `<span class="neg">${esc(auto.error)}</span>` : auto.at ? `Solde calculé ${srAgo(auto.at)}.` : "Calcul au prochain affichage."
         : `Ajoute tes ${kind === "crypto" ? "cryptos" : "titres"} : le solde se calculera tout seul et s'ajoutera à l'historique.`}</p>
-      ${pos.length || lines.length ? `<ul class="list sr-pos">${(lines.length ? lines : pos).map((p, i) => `<li><span class="t">${esc(p.name || p.symbol)}<small>${esc(p.symbol)} · ${srNum(p.qty, p.qty % 1 ? 6 : 0)}${p.price != null ? ` × ${srNum(p.price)} ${esc(p.currency)}` : ""}</small></span>
-        <span class="r">${p.value != null ? `<b>${cdMoney(p.value)}</b>` : ""}${p.kind && pos.some((x) => x.symbol === p.symbol) ? `<button class="icon-btn" type="button" data-rmpos="${esc(p.symbol)}" aria-label="Retirer ${esc(p.symbol)}">${shIcon("trash")}</button>` : ""}</span></li>`).join("")}</ul>` : ""}
+      ${pos.length || lines.length ? `<ul class="list sr-pos">${(lines.length ? lines : pos).map((p) => { const own = p.kind && pos.find((x) => x.symbol === p.symbol); return `<li><span class="t">${esc(p.name || p.symbol)}<small>${esc(p.symbol)} · ${srNum(p.qty, p.qty % 1 ? 6 : 0)}${p.price != null ? ` × ${srNum(p.price)} ${esc(p.currency)}` : ""}</small>
+          ${own ? `<label class="sr-pru">PRU <input data-pru="${esc(p.symbol)}" inputmode="decimal" value="${own.pru != null ? srNum(own.pru).replace(/\s/g, "") : ""}" placeholder="—" aria-label="Prix de revient unitaire de ${esc(p.symbol)}"> ${esc(p.kind === "crypto" ? (state.profile || {}).currency || "EUR" : p.currency || "")}</label>` : ""}</span>
+        <span class="r">${p.value != null ? `<b>${cdMoney(p.value)}</b>` : ""}${p.gain != null ? `<small class="${p.gain >= 0 ? "pos" : "neg"}">${p.gain >= 0 ? "+" : "−"}${cdMoney(Math.abs(p.gain))}${p.gain_pct != null ? ` (${p.gain >= 0 ? "+" : "−"}${srNum(Math.abs(p.gain_pct))} %)` : ""}</small>` : ""}</span>
+        ${own ? `<button class="icon-btn" type="button" data-rmpos="${esc(p.symbol)}" aria-label="Retirer ${esc(p.symbol)}">${shIcon("trash")}</button>` : "<span></span>"}</li>`; }).join("")}</ul>` : ""}
       <form class="cd-form sr-addpos" id="sl_f" autocomplete="off">
         <label>${kind === "crypto" ? "Crypto" : "Titre (nom ou code)"}<input id="sl_q" list="sl_dl" placeholder="${kind === "crypto" ? "Ex. bitcoin" : "Ex. MSCI World, CW8.PA"}" required><datalist id="sl_dl"></datalist></label>
         <label>Quantité<input id="sl_n" inputmode="decimal" placeholder="0" required></label>
+        <label>Prix de revient (facultatif)<input id="sl_p" inputmode="decimal" placeholder="Prix moyen d'achat"></label>
         <button class="btn" type="submit">Ajouter</button></form>
       ${kind === "crypto" ? `<form class="cd-form sr-addr" id="sl_a" autocomplete="off">
         <label>Réseau<select id="sl_ch">${[["btc", "Bitcoin"], ["eth", "Ethereum"], ["sol", "Solana"]].map(([k, l]) => `<option value="${k}" ${(a.address || {}).chain === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         <label>Adresse publique suivie<input id="sl_ad" value="${esc((a.address || {}).addr || "")}" placeholder="Ton adresse de réception" spellcheck="false"></label>
+        <label>Prix de revient<input id="sl_ap" inputmode="decimal" value="${(a.address || {}).pru != null ? a.address.pru : ""}" placeholder="Facultatif"></label>
         <button class="btn secondary" type="submit">${a.address ? "Modifier" : "Suivre"}</button></form>
         <p class="muted small">Lecture seule. N'indique jamais ta phrase de récupération ni ta clé privée : Finanza les refuse.</p>` : ""}
       ${a.linked ? `<div class="actions"><button class="btn secondary small" type="button" id="sl_r">${shIcon("sync")}<span>Actualiser maintenant</span></button></div>` : ""}`}`;
@@ -177,11 +181,15 @@ async function srLinkSection(a, box, redraw) {
     });
     box.querySelector("#sl_f").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const next = [...pos, { kind, symbol: q.value.trim(), qty: box.querySelector("#sl_n").value }];
+      const next = [...pos, { kind, symbol: q.value.trim(), qty: box.querySelector("#sl_n").value, pru: box.querySelector("#sl_p").value }];
       try { await send(`/accounts/${a.id}`, "PUT", { positions: next }); await send("/accounts/refresh", "POST", { id: a.id }); toast("Position ajoutée."); redraw(); }
       catch (err) { toast(err.message); }
     });
   }
+  box.querySelectorAll("[data-pru]").forEach((inp) => inp.addEventListener("change", async () => {
+    const next = pos.map((p) => (p.symbol === inp.dataset.pru ? { ...p, pru: inp.value } : p));
+    try { await send(`/accounts/${a.id}`, "PUT", { positions: next }); await send("/accounts/refresh", "POST", { id: a.id }); redraw(); } catch (err) { toast(err.message); }
+  }));
   box.querySelectorAll("[data-rmpos]").forEach((b) => b.addEventListener("click", async () => {
     try { await send(`/accounts/${a.id}`, "PUT", { positions: pos.filter((p) => p.symbol !== b.dataset.rmpos) }); redraw(); } catch (err) { toast(err.message); }
   }));
@@ -193,7 +201,7 @@ async function srLinkSection(a, box, redraw) {
     const need = { btc: "mempool", eth: "blockscout", sol: "solana" }[ch];
     try {
       if (v && !srOn(need) && !(await srInstall(need))) return;
-      await send(`/accounts/${a.id}`, "PUT", { address: v ? { chain: ch, addr: v } : null });
+      await send(`/accounts/${a.id}`, "PUT", { address: v ? { chain: ch, addr: v, pru: box.querySelector("#sl_ap").value } : null });
       if (v) await send("/accounts/refresh", "POST", { id: a.id });
       toast(v ? "Adresse suivie." : "Adresse retirée."); redraw();
     } catch (err) { toast(err.message); }
@@ -204,3 +212,23 @@ async function srLinkSection(a, box, redraw) {
     try { await send("/accounts/refresh", "POST", { id: a.id }); redraw(); } catch (err) { toast(err.message); r.disabled = false; }
   });
 }
+
+/* ---------- carte Performance : plus-values ---------- */
+CD_CATALOG.performance = { title: "Performance", desc: "Plus-values de tes placements : ce que tu as investi, ce que ça vaut, ligne par ligne.", icon: "trend", w: 6 };
+CD_ORDER.push("performance");
+CD_DRAW.performance = async (b) => {
+  const p = await api("/performance");
+  const sgn = (v) => `${v >= 0 ? "+" : "−"}${cdMoney(Math.abs(v))}`;
+  if (!p.accounts.length) {
+    b.innerHTML = `<div class="cd-empty"><p>Note le prix de revient de tes titres et cryptos (fiche du compte), ou le montant versé sur une assurance vie : Finanza calcule tes plus-values.</p>
+      <a class="btn secondary small" href="#/reglages/comptes">Mes comptes</a></div>`;
+    return;
+  }
+  const lines = p.accounts.flatMap((a) => a.lines.map((l) => ({ ...l, acc: a.name }))).filter((l) => l.gain != null).sort((x, y) => Math.abs(y.gain) - Math.abs(x.gain)).slice(0, 5);
+  b.innerHTML = `<div class="cd-big ${p.gain >= 0 ? "pos" : "neg"}" data-pub>${sgn(p.gain)}</div>
+    <p class="cd-sub">${p.gain_pct != null ? `${p.gain_pct >= 0 ? "+" : "−"}${srNum(Math.abs(p.gain_pct))} % · ` : ""}${cdMoney(p.value)} pour ${cdMoney(p.cost)} investis</p>
+    <ul class="list sr-q">${p.accounts.map((a) => `<li><span class="t">${esc(a.name)}<small>${esc(a.type_label)}${a.partial ? " · lignes sans prix de revient exclues" : ""}</small></span>
+      <span class="r"><b data-pub>${cdMoney(a.value)}</b><span class="${a.gain >= 0 ? "pos" : "neg"}">${sgn(a.gain)}${a.gain_pct != null ? ` (${srNum(Math.abs(a.gain_pct))} %)` : ""}</span></span></li>`).join("")}</ul>
+    ${lines.length ? `<h3 class="cd-h3">Lignes qui comptent le plus</h3><ul class="list sr-q">${lines.map((l) => `<li><span class="t">${esc(l.name || l.symbol)}<small>${esc(l.acc)}</small></span>
+      <span class="r"><span class="${l.gain >= 0 ? "pos" : "neg"}">${sgn(l.gain)}</span><small class="muted">${l.gain_pct != null ? `${l.gain_pct >= 0 ? "+" : "−"}${srNum(Math.abs(l.gain_pct))} %` : ""}</small></span></li>`).join("")}</ul>` : ""}`;
+};

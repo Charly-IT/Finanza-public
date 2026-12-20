@@ -127,3 +127,26 @@ def test_economie(tmp_path):
     assert c.get("/api/data/inflation").json()["last"] == {"month": "2026-11", "value": 0.9}
     b = c.get("/api/data/bce").json()
     assert b["rate"] == 2.0 and b["next"] == {"date": "2099-12-01", "value": 1.75}
+
+
+def test_plus_values(tmp_path):
+    c = _c(tmp_path)
+    for s in ("yahoo", "frankfurter", "coingecko", "mempool"):
+        c.post(f"/api/sources/{s}")
+    pea = c.post("/api/accounts", json={"name": "PEA", "type": "bourse"}).json()
+    c.put(f"/api/accounts/{pea['id']}", json={"positions": [{"kind": "bourse", "symbol": "CW8.PA", "qty": 10, "pru": "80"},
+                                                            {"kind": "bourse", "symbol": "AAPL", "qty": 2, "pru": 100},
+                                                            {"kind": "bourse", "symbol": "AI.PA", "qty": 1}]})
+    btc = c.post("/api/accounts", json={"name": "BTC", "type": "crypto"}).json()
+    c.put(f"/api/accounts/{btc['id']}", json={"address": {"chain": "btc", "addr": "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa", "pru": 40000}})
+    av = c.post("/api/accounts", json={"name": "Assurance vie", "type": "assurance_vie", "balance": 11000}).json()
+    c.put(f"/api/accounts/{av['id']}", json={"invested": "10 000"})
+    c.post("/api/accounts", json={"name": "Courant", "type": "courant", "balance": 500})
+    c.post("/api/accounts/refresh", json={})
+    p = c.get("/api/performance").json()
+    by = {a["name"]: a for a in p["accounts"]}
+    assert set(by) == {"PEA", "BTC", "Assurance vie"}
+    assert by["PEA"]["cost"] == 800 + 160 and by["PEA"]["value"] == 1000 + 160 and by["PEA"]["partial"]   # AAPL : 2 × 100 $ / 1,25
+    assert by["BTC"]["gain"] == 10000 and by["Assurance vie"]["gain_pct"] == 10.0
+    assert p["gain"] == 200 + 10000 + 1000
+    assert c.put(f"/api/accounts/{pea['id']}", json={"positions": [{"kind": "bourse", "symbol": "X", "qty": 1, "pru": -2}]}).status_code == 422

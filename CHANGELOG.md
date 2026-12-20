@@ -2,6 +2,14 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 0.11.0
+
+Bourse et crypto détaillées : prix de revient et plus-values.
+
+- Fiche d'un compte relié : note le prix de revient (prix moyen d'achat) de chaque titre ou crypto, et d'une adresse suivie. Finanza affiche la plus-value de chaque ligne, en euros et en %.
+- Assurance vie, PER ou compte non relié : note le montant versé pour suivre la plus-value du compte.
+- Nouvelle carte Performance : plus-value totale, par compte, et les lignes qui comptent le plus.
+
 ## 0.10.0
 
 Projection du patrimoine et règles de calcul.

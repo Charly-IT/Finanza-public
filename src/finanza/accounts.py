@@ -99,8 +99,22 @@ def _positions(v) -> list[dict]:
         qty = _amount(p.get("qty"))
         if qty <= 0:
             raise ValueError("La quantité doit être positive.")
-        out.append({"kind": kind, "symbol": sym, "qty": qty, "name": _name(p.get("name"))})
+        q = {"kind": kind, "symbol": sym, "qty": qty, "name": _name(p.get("name"))}
+        pru = _pru(p.get("pru"))
+        if pru is not None:
+            q["pru"] = pru
+        out.append(q)
     return out
+
+
+def _pru(v) -> Optional[float]:
+    """Prix de revient unitaire (facultatif) : prix moyen d'achat, frais compris."""
+    if v in (None, ""):
+        return None
+    x = _amount(v)
+    if x < 0:
+        raise ValueError("Le prix de revient doit être positif.")
+    return round(x, 6)
 
 
 def _address(v) -> Optional[dict]:
@@ -113,7 +127,10 @@ def _address(v) -> Optional[dict]:
     checks = {"btc": BTC_RE, "eth": ETH_RE, "sol": SOL_RE}
     if chain in checks:
         if checks[chain].fullmatch(addr):
-            return {"chain": chain, "addr": addr}
+            out = {"chain": chain, "addr": addr}
+            if _pru(v.get("pru")) is not None:
+                out["pru"] = _pru(v.get("pru"))
+            return out
         raise ValueError({"btc": "Adresse Bitcoin invalide.", "eth": "Adresse Ethereum invalide.", "sol": "Adresse Solana invalide."}[chain])
     for c in ("eth", "btc", "sol"):                     # sans réseau précisé : on devine
         if checks[c].fullmatch(addr):
@@ -245,6 +262,15 @@ class Accounts:
                     a["institution"] = _name(body["institution"])
                 if "archived" in body:
                     a["archived"] = bool(body["archived"])
+                if "invested" in body:
+                    iv = body["invested"]
+                    if iv in (None, ""):
+                        a.pop("invested", None)
+                    else:
+                        iv = _amount(iv)
+                        if iv < 0:
+                            raise ValueError("Le montant versé doit être positif.")
+                        a["invested"] = round(iv, 2)
                 if "positions" in body:
                     a["positions"] = _positions(body["positions"])
                     a.pop("auto", None)
@@ -279,6 +305,31 @@ class Accounts:
             self.set_balance(aid, {"amount": value, "date": _today()})
         n = len(todo)
         return n
+
+    def performance(self) -> dict:
+        """Plus-values : par ligne (prix de revient noté) ou par compte (montant versé noté)."""
+        out, tv, tc = [], 0.0, 0.0
+        for a in self.list():
+            if a["group"] == "dettes" or a["balance"] is None:
+                continue
+            lines = [l for l in ((a.get("auto") or {}).get("lines") or [])]
+            costed = [l for l in lines if l.get("cost") is not None]
+            if costed:
+                value = sum(l["value"] for l in costed)
+                cost = sum(l["cost"] for l in costed)
+                partial = len(costed) < len(lines)
+            elif a.get("invested") is not None:
+                value, cost, partial = a["balance"], a["invested"], False
+            else:
+                continue
+            gain = value - cost
+            out.append({"id": a["id"], "name": a["name"], "type_label": a["type_label"], "value": round(value, 2), "cost": round(cost, 2),
+                        "gain": round(gain, 2), "gain_pct": round(gain / cost * 100, 2) if cost else None, "partial": partial,
+                        "lines": [{k: l.get(k) for k in ("symbol", "name", "qty", "pru", "price", "currency", "value", "cost", "gain", "gain_pct")} for l in costed]})
+            tv, tc = tv + value, tc + cost
+        out.sort(key=lambda x: -x["value"])
+        return {"accounts": out, "value": round(tv, 2), "cost": round(tc, 2), "gain": round(tv - tc, 2),
+                "gain_pct": round((tv - tc) / tc * 100, 2) if tc else None}
 
     def delete(self, aid: str) -> list[dict]:
         accs = self._list()
@@ -317,7 +368,7 @@ class Accounts:
 
 
 # --- cartes posées sur les pages ---------------------------------------------------------------
-CARD_TYPES = ("patrimoine", "repartition", "evolution", "comptes", "a-jour", "marches", "cryptos", "devises", "inflation", "bce", "sentiment", "budget-mois", "budget-categories", "budget-evolution", "operations", "objectifs", "projection")
+CARD_TYPES = ("patrimoine", "repartition", "evolution", "comptes", "a-jour", "marches", "cryptos", "devises", "inflation", "bce", "sentiment", "budget-mois", "budget-categories", "budget-evolution", "operations", "objectifs", "projection", "performance")
 MAX_CARDS = 24
 
 

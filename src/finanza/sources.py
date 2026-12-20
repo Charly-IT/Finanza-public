@@ -366,6 +366,12 @@ class Sources:
         return {"rate": past[-1]["value"], "since": past[-1]["date"], "next": nxt, "series": pts}
 
     # --- valeur d'un compte relié ----------------------------------------------------------------------
+    @staticmethod
+    def _gain(line: dict, cost: float) -> None:
+        line["cost"] = round(cost, 2)
+        line["gain"] = round(line["value"] - cost, 2)
+        line["gain_pct"] = round((line["value"] - cost) / cost * 100, 2) if cost else None
+
     def value_account(self, a: dict, cur: str) -> tuple[float, list[dict]]:
         """Valeur actuelle d'un compte relié (positions ou adresse), dans la devise du profil, et le détail ligne par ligne."""
         lines, total = [], 0.0
@@ -375,21 +381,29 @@ class Sources:
         for p in stocks:
             q = self.quote(p["symbol"])
             v = self.convert(q["price"] * p["qty"], q["currency"], cur)
-            lines.append({**p, "price": q["price"], "currency": q["currency"], "value": round(v, 2), "change_pct": q["change_pct"], "name": p.get("name") or q["name"]})
+            line = {**p, "price": q["price"], "currency": q["currency"], "value": round(v, 2), "change_pct": q["change_pct"], "name": p.get("name") or q["name"]}
+            if p.get("pru") is not None:
+                self._gain(line, self.convert(p["pru"] * p["qty"], q["currency"], cur))
+            lines.append(line)
             total += v
         addr = a.get("address") or {}
         if addr.get("chain") == "btc":
-            cryptos = cryptos + [{"kind": "crypto", "symbol": "bitcoin", "qty": self.btc_balance(addr["addr"]), "name": "Bitcoin (adresse suivie)"}]
+            cryptos = cryptos + [{"kind": "crypto", "symbol": "bitcoin", "qty": self.btc_balance(addr["addr"]), "name": "Bitcoin (adresse suivie)", "pru": addr.get("pru")}]
         elif addr.get("chain") == "eth":
-            cryptos = cryptos + [{"kind": "crypto", "symbol": "ethereum", "qty": self.eth_balance(addr["addr"]), "name": "Ethereum (adresse suivie)"}]
+            cryptos = cryptos + [{"kind": "crypto", "symbol": "ethereum", "qty": self.eth_balance(addr["addr"]), "name": "Ethereum (adresse suivie)", "pru": addr.get("pru")}]
         elif addr.get("chain") == "sol":
-            cryptos = cryptos + [{"kind": "crypto", "symbol": "solana", "qty": self.sol_balance(addr["addr"]), "name": "Solana (adresse suivie)"}]
+            cryptos = cryptos + [{"kind": "crypto", "symbol": "solana", "qty": self.sol_balance(addr["addr"]), "name": "Solana (adresse suivie)", "pru": addr.get("pru")}]
         if cryptos:
             prices = self.coins([p["symbol"] for p in cryptos], cur)
             for p in cryptos:
                 if p["symbol"] not in prices:
                     raise SourceError(f"Crypto introuvable : {p['symbol']}.")
                 v = prices[p["symbol"]]["price"] * p["qty"]
-                lines.append({**p, "price": prices[p["symbol"]]["price"], "currency": cur, "value": round(v, 2), "change_pct": prices[p["symbol"]]["change_pct"]})
+                line = {**p, "name": p.get("name") or p["symbol"].replace("-", " ").title(), "price": prices[p["symbol"]]["price"], "currency": cur, "value": round(v, 2), "change_pct": prices[p["symbol"]]["change_pct"]}
+                if p.get("pru") is not None:
+                    self._gain(line, p["pru"] * p["qty"])
+                else:
+                    line.pop("pru", None)
+                lines.append(line)
                 total += v
         return round(total, 2), lines

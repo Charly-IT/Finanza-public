@@ -222,6 +222,7 @@ async function cdAccount(id, done) {
         <form class="cd-form" id="ca_ed"><label>Nom<input id="ca_n" maxlength="40" value="${esc(a.name)}" required></label>
           <label>Type${cdTypeSelect("ca_t", a.type, T)}</label>
           <label>Banque<input id="ca_i" maxlength="40" value="${esc(a.institution || "")}" placeholder="Facultatif"></label>
+          ${a.group !== "dettes" && a.group !== "liquidites" && !a.linked ? `<label>Montant versé<input id="ca_iv" inputmode="decimal" value="${a.invested ?? ""}" placeholder="Pour la plus-value"></label>` : ""}
           <button class="btn secondary" type="submit">Enregistrer</button></form>
         <div class="actions"><button class="btn secondary" type="button" id="ca_arch">${a.archived ? "Désarchiver" : "Archiver"}</button>
           <button class="btn danger" type="button" id="ca_rm">Supprimer le compte</button></div>
@@ -237,7 +238,8 @@ async function cdAccount(id, done) {
     }));
     back.querySelector("#ca_ed").addEventListener("submit", async (e) => {
       e.preventDefault();
-      try { await send(`/accounts/${encodeURIComponent(id)}`, "PUT", { name: back.querySelector("#ca_n").value, type: back.querySelector("#ca_t").value, institution: back.querySelector("#ca_i").value }); toast("Compte enregistré."); draw(); }
+      try { await send(`/accounts/${encodeURIComponent(id)}`, "PUT", { name: back.querySelector("#ca_n").value, type: back.querySelector("#ca_t").value, institution: back.querySelector("#ca_i").value,
+        ...(back.querySelector("#ca_iv") ? { invested: back.querySelector("#ca_iv").value } : {}) }); toast("Compte enregistré."); draw(); }
       catch (err) { toast(err.message); }
     });
     back.querySelector("#ca_arch").addEventListener("click", async () => {

@@ -345,6 +345,11 @@ def create_app(db_path: str, lock: bool = True, background: bool = False) -> Fas
     def account_balance_delete(aid: str, date: str):
         return guard(acc.delete_balance, aid, date)
 
+    @app.get("/api/performance")
+    def performance():
+        _auto()
+        return acc.performance()
+
     @app.get("/api/wealth")
     def wealth():
         _auto()
