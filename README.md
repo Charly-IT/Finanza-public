@@ -14,10 +14,33 @@ Finanza part d'une base vide : tu choisis tes pages, tes cartes, tes comptes, te
 
 Les mises à jour se font depuis l'app : un bandeau prévient quand une nouvelle version sort. Ce qui change à chaque version : [Nouveautés](CHANGELOG.md).
 
-## État
+![Accueil](docs/accueil.png)
 
-En construction. La structure est là : installateur et mises à jour, mise en route guidée, verrou (code, Face ID / Windows Hello),
-pages à créer, renommer et ranger, thèmes, comptes saisis à la main, cartes (patrimoine, répartition, évolution, marchés, cryptos, devises, inflation…), catalogue de sources de données gratuites à installer au choix (cours de bourse et crypto, taux de change, adresses publiques Bitcoin, Ethereum et Solana, Eurostat, BCE).
+## Ce que fait Finanza
+
+- **Patrimoine** : tes comptes (courant, livrets, assurance vie, PEA, crypto, emprunts…), leur évolution et leur répartition.
+- **Bourse et crypto** : note tes titres et leur prix de revient, ou une adresse publique Bitcoin, Ethereum ou Solana : la valeur et les plus-values se calculent seules.
+- **Budget** : importe le relevé CSV de ta banque, classe tes dépenses par catégorie avec des règles automatiques, fixe un budget par catégorie.
+- **Objectifs** : un montant, une date, les comptes qui y servent ; Finanza calcule l'effort mensuel.
+- **Projection** : ton patrimoine dans 5 à 40 ans, avec tes versements, tes rendements et l'inflation.
+- **Alertes** : notifications Windows quand un solde est à mettre à jour, qu'un cours franchit un prix, qu'un budget ou un objectif est atteint.
+- **Sauvegarde** : copie automatique chaque jour, export et import pour changer de PC.
+- **Personnalisable de A à Z** : pages, cartes déplaçables et redimensionnables, thèmes, règles de calcul, sources de données au choix.
+- **Partout** : la même interface sur ordinateur et sur téléphone, avec un verrou (code, Windows Hello).
+
+| Budget | Projection |
+| --- | --- |
+| ![Budget](docs/budget.png) | ![Projection](docs/projection.png) |
+
+| Sources de données | Sur téléphone |
+| --- | --- |
+| ![Sources](docs/sources.png) | <img src="docs/mobile.png" alt="Sur téléphone" width="260"> |
+
+### Sources de données
+
+Toutes gratuites et sans compte, installées seulement si tu le choisis : Yahoo Finance (bourse), CoinGecko (crypto), Frankfurter (taux de change),
+mempool.space, Blockscout et Solana (adresses publiques), Alternative.me (sentiment crypto), Eurostat (inflation), BCE (taux directeurs).
+Tes montants ne sont jamais envoyés.
 
 ## Essayer (développeurs)
 

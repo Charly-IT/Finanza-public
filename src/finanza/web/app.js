@@ -141,7 +141,7 @@ function renderPage(app, r) {
 }
 
 /* ---------- réglages ---------- */
-const SET_TABS = [["guide", "Mise en route"], ["pages", "Pages"], ["comptes", "Comptes"], ["sources", "Sources"], ["alertes", "Alertes"], ["apparence", "Apparence"], ["profil", "Profil"], ["securite", "Sécurité"], ["sauvegarde", "Sauvegarde"], ["maj", "Mises à jour"]];
+const SET_TABS = [["guide", "Mise en route"], ["pages", "Pages"], ["comptes", "Comptes"], ["sources", "Sources"], ["alertes", "Alertes"], ["apparence", "Apparence"], ["profil", "Profil"], ["securite", "Sécurité"], ["sauvegarde", "Sauvegarde"], ["maj", "Mises à jour"], ["aide", "Aide"]];
 async function renderSettings(app, r) {
   $("#sh-title").textContent = "Réglages";
   document.title = "Réglages · Finanza";
@@ -157,6 +157,7 @@ async function renderSettings(app, r) {
   if (r.tab === "comptes") return setAccounts(pane);
   if (r.tab === "sources") return setSources(pane);
   if (r.tab === "alertes") return setAlerts(pane);
+  if (r.tab === "aide") return setHelp(pane);
   if (r.tab === "sauvegarde") return setBackup(pane);
   return setPages(pane);
 }

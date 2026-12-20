@@ -65,3 +65,27 @@ def test_import_categories_regles(tmp_path):
     assert c.get("/api/budget/tx?cat=none").json()["count"] == 1
     assert c.post("/api/budget/preview", json={"data": b64(b"rien")}).status_code == 422
     assert c.post("/api/cards/" + c.get("/api/pages").json()[0]["id"], json={"type": "budget-mois"}).status_code == 200
+
+
+def test_autres_banques():
+    sg = """="0001234567";"Compte courant"
+Date de l'opération;Libellé;Détail de l'écriture;Montant de l'opération;Devise
+15/12/2026;CARTE X1234;CARTE X1234 14/12 FNAC;-49,99;EUR
+""".encode("cp1252")
+    bourso = """dateOp;dateVal;label;category;categoryParent;supplierFound;amount;comment;accountNum;accountLabel;accountbalance
+2026-12-14;2026-12-14;"CARTE 13/12/26 PICARD";"Alimentation";"Vie quotidienne";"picard";-23,10;;0001;"BoursoBank";1200,00
+""".encode("utf-8")
+    lbp = """Numéro Compte   ;0123456X020
+Type ;CCP
+Date;Libellé;Montant(EUROS)
+12/12/2026;"ACHAT CB BOULANGERIE 11.12.26";-3,50
+""".encode("cp1252")
+    n26 = """"Date","Payee","Account number","Transaction type","Payment reference","Amount (EUR)","Amount (Foreign Currency)","Type Foreign Currency","Exchange Rate"
+"2026-12-10","Spotify","","MasterCard Payment","","-10.99","","",""
+""".encode("utf-8")
+    lcl = "11/12/2026;-42,00;Carte;;CB MONOP 10/12;;\n10/12/2026;-8,50;Carte;;CB CINEMA 09/12;;\n".encode("cp1252")
+    assert read_statement(sg)["rows"] == [{"date": "2026-12-15", "label": "CARTE X1234", "amount": -49.99}]
+    assert read_statement(bourso)["rows"] == [{"date": "2026-12-14", "label": "CARTE 13/12/26 PICARD", "amount": -23.1}]
+    assert read_statement(lbp)["rows"] == [{"date": "2026-12-12", "label": "ACHAT CB BOULANGERIE 11.12.26", "amount": -3.5}]
+    assert read_statement(n26)["rows"] == [{"date": "2026-12-10", "label": "Spotify", "amount": -10.99}]
+    assert read_statement(lcl)["rows"][0] == {"date": "2026-12-11", "label": "CB MONOP 10/12", "amount": -42.0}

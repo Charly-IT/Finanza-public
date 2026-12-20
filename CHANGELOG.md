@@ -2,6 +2,15 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 1.0.0
+
+Finanza 1.0.
+
+- Réglages › Aide : comment tout fonctionne, en quelques paragraphes (comptes, sources, budget, objectifs, projection, alertes, sauvegarde, confidentialité), et l'emplacement de tes données.
+- Budget : relevés de Société Générale, LCL, Boursorama, La Banque Postale et N26 vérifiés, en plus de BNP, Crédit Agricole et Revolut.
+- Projection : le graphique garde un texte net sur grand écran.
+- Page du projet : captures d'écran et présentation complète.
+
 ## 0.12.0
 
 Alertes et notifications Windows.

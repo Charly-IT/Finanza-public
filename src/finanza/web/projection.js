@@ -5,8 +5,23 @@ const pjNum = (v) => (v == null ? "" : String(v).replace(".", ","));
 const pjK = (v) => (Math.abs(v) >= 1e6 ? `${(v / 1e6).toFixed(1).replace(".", ",")} M€` : Math.abs(v) >= 1e3 ? `${Math.round(v / 1e3)} k€` : `${Math.round(v)} €`);
 
 /* graphique : fourchette prudent / favorable, scénario central, montant versé */
+/* Le graphique est dessiné à la largeur réelle de son cadre (texte net, pas étiré), et redessiné quand elle change. */
+const PJ_PENDING = new Map();
+let pjSeq = 0;
 function pjSvg(series, h = 240) {
-  const W = 640, H = h, L = 52, R = 10, T = 10, B = 24;
+  const id = ++pjSeq;
+  PJ_PENDING.set(id, { series, h });
+  queueMicrotask(() => {
+    const d = PJ_PENDING.get(id), el = document.querySelector(`[data-pj="${id}"]`);
+    PJ_PENDING.delete(id);
+    if (!el) return;
+    let w0 = 0;
+    new ResizeObserver(() => { const w = Math.round(el.clientWidth); if (w && w !== w0) { w0 = w; el.innerHTML = pjDraw(d.series, d.h, w); } }).observe(el);
+  });
+  return `<div class="pj-chart" data-pj="${id}" style="height:${h}px"></div>`;
+}
+function pjDraw(series, h, W) {
+  const H = h, L = 52, R = 10, T = 10, B = 24;
   const max = Math.max(...series.map((p) => p.high), 1), min = Math.min(0, ...series.map((p) => p.low));
   const x = (i) => L + (i / Math.max(1, series.length - 1)) * (W - L - R);
   const y = (v) => T + (1 - (v - min) / (max - min || 1)) * (H - T - B);
@@ -14,7 +29,7 @@ function pjSvg(series, h = 240) {
   const band = `${line("high")}${series.slice().reverse().map((p, i) => `L${x(series.length - 1 - i).toFixed(1)},${y(p.low).toFixed(1)}`).join("")}Z`;
   const ticks = [0, 0.25, 0.5, 0.75, 1].map((f) => min + (max - min) * f);
   const step = Math.max(1, Math.ceil(series.length / 6));
-  return `<svg class="pj-svg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" role="img" aria-label="Projection du patrimoine">
+  return `<svg class="pj-svg" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="Projection du patrimoine">
     ${ticks.map((t) => `<line x1="${L}" x2="${W - R}" y1="${y(t)}" y2="${y(t)}" class="pj-grid"/><text x="${L - 6}" y="${y(t) + 4}" text-anchor="end">${pjK(t)}</text>`).join("")}
     ${series.map((p, i) => (i % step === 0 || i === series.length - 1 ? `<text x="${x(i)}" y="${H - 6}" text-anchor="${i === series.length - 1 ? "end" : i === 0 ? "start" : "middle"}">${p.year}</text>` : "")).join("")}
     <path d="${band}" class="pj-band"/><path d="${line("invested")}" class="pj-inv"/><path d="${line("nominal")}" class="pj-main"/>

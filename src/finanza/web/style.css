@@ -1968,7 +1968,8 @@ i.in { background: var(--good); } i.out { background: var(--accent); }
 .pj-kpis > div { display: flex; flex-direction: column; gap: .15rem; }
 .pj-kpis small { color: var(--muted); font-size: .78rem; }
 .pj-kpis b { font-size: 1.1rem; }
-.pj-svg { width: 100%; height: auto; display: block; }
+.pj-chart { width: 100%; }
+.pj-svg { display: block; }
 .pj-svg text { font-size: 11px; fill: var(--muted); }
 .pj-grid { stroke: var(--line); stroke-width: 1; }
 .pj-band { fill: color-mix(in srgb, var(--accent) 16%, transparent); }
@@ -2014,3 +2015,14 @@ i.in { background: var(--good); } i.out { background: var(--accent); }
 .al-p label { display: flex; flex-direction: column; gap: .3rem; flex: 1; min-width: 120px; }
 .al-log li { grid-template-columns: minmax(0, 1fr) auto; }
 @media (max-width:760px) { .al-form { grid-template-columns: 1fr; } }
+
+/* aide */
+.hp { margin-bottom: 1rem; }
+.hp details { border-top: 1px solid var(--line); }
+.hp details:first-child { border-top: 0; }
+.hp summary { cursor: pointer; padding: .85rem 0; font-weight: 600; list-style-position: inside; }
+.hp-b { padding: 0 0 .9rem; font-size: .9rem; line-height: 1.6; color: var(--ink-2); }
+.hp-b p { margin: 0 0 .6rem; }
+.hp-b a, .hp-about a { color: var(--accent); }
+.hp-about { line-height: 1.8; }
+.hp-about code { font-size: .78rem; word-break: break-all; }
