@@ -17,7 +17,7 @@ cd src
 python -m finanza
 ```
 
-Puis ouvre http://127.0.0.1:8765. Les données vont dans `~/.finanza` (ou dans le dossier `FINANZA_DATA`).
+Puis ouvre http://127.0.0.1:8780. Les données vont dans `~/.finanza` (ou dans le dossier `FINANZA_DATA`).
 
 ## Principes
 

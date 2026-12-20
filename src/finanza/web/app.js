@@ -136,7 +136,7 @@ function renderPage(app, r) {
 }
 
 /* ---------- réglages ---------- */
-const SET_TABS = [["pages", "Pages"], ["apparence", "Apparence"], ["profil", "Profil"], ["securite", "Sécurité"]];
+const SET_TABS = [["pages", "Pages"], ["apparence", "Apparence"], ["profil", "Profil"], ["securite", "Sécurité"], ["maj", "Mises à jour"]];
 async function renderSettings(app, r) {
   $("#sh-title").textContent = "Réglages";
   document.title = "Réglages · Finanza";
@@ -147,6 +147,7 @@ async function renderSettings(app, r) {
   if (r.tab === "apparence") return setTheme(pane);
   if (r.tab === "profil") return setProfile(pane);
   if (r.tab === "securite") return setSecurity(pane);
+  if (r.tab === "maj") return setUpdate(pane);
   return setPages(pane);
 }
 
@@ -250,6 +251,46 @@ async function setSecurity(pane) {
   });
 }
 
+/* ---------- mises à jour ---------- */
+async function updInstall(btn) {
+  btn.disabled = true; btn.textContent = "Téléchargement…";
+  try {
+    const r = await send("/update/install", "POST");
+    toast(`Installation de la version ${r.to}. Finanza va redémarrer.`);
+    setTimeout(() => location.reload(), 25000);
+  } catch (e) { toast(e.message); btn.disabled = false; btn.textContent = "Mettre à jour"; }
+}
+async function updBanner() {
+  let u;
+  try { u = await api("/update", { bg: true }); } catch { return; }
+  let b = $("#upd");
+  if (!u.available) { if (b) b.remove(); return; }
+  try { if (sessionStorage.getItem("fzUpdLater") === u.latest) return; } catch { /* rien */ }
+  if (!b) { b = document.createElement("div"); b.id = "upd"; b.className = "upd-banner"; b.setAttribute("role", "status"); document.body.appendChild(b); }
+  b.innerHTML = `<span>Version <b>${esc(u.latest)}</b> disponible</span>
+    ${u.can_install ? `<button class="btn" id="upd_go">Mettre à jour</button>` : `<a class="btn" href="${esc(u.url)}" target="_blank" rel="noopener noreferrer">Télécharger</a>`}
+    <a class="btn secondary" href="#/reglages/maj">Nouveautés</a>
+    <button class="icon-btn" id="upd_x" aria-label="Plus tard">${shIcon("close")}</button>`;
+  const go = $("#upd_go");
+  if (go) go.addEventListener("click", () => updInstall(go));
+  $("#upd_x").addEventListener("click", () => { try { sessionStorage.setItem("fzUpdLater", u.latest); } catch { /* rien */ } b.remove(); });
+}
+async function setUpdate(pane, force = false) {
+  pane.innerHTML = `<section class="card"><div class="card-h"><h2>Mises à jour</h2></div><p class="muted">Vérification…</p></section>`;
+  let u;
+  try { u = await api(`/update${force ? "?force=true" : ""}`); } catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  pane.innerHTML = `<section class="card"><div class="card-h"><h2>Mises à jour</h2><span class="more">version ${esc(u.current)}</span></div>
+    <p>${u.available ? `Version <b>${esc(u.latest)}</b> disponible.` : u.error ? esc(u.error) : "Tu as la dernière version."}</p>
+    ${u.available && u.notes ? `<pre class="upd-notes">${esc(u.notes)}</pre>` : ""}
+    <div class="actions">${u.available ? (u.can_install ? `<button class="btn" id="um_go">Mettre à jour</button>`
+      : `<a class="btn" href="${esc(u.url)}" target="_blank" rel="noopener noreferrer">Télécharger</a>`) : ""}
+      <button class="btn secondary" id="um_chk">Vérifier maintenant</button></div></section>`;
+  const go = $("#um_go");
+  if (go) go.addEventListener("click", () => updInstall(go));
+  $("#um_chk").addEventListener("click", () => setUpdate(pane, true));
+}
+setInterval(updBanner, 6 * 3600 * 1000);
+
 /* ---------- démarrage ---------- */
 async function render() {
   const app = $("#app");
@@ -270,5 +311,6 @@ $("#sheet").addEventListener("click", (e) => { if (e.target.closest("a")) shClos
   try { state.version = (await (await fetch("/api/health")).json()).version || ""; } catch { /* hors ligne */ }
   if (typeof lkBoot === "function") await lkBoot();
   render();
+  updBanner();
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 })();

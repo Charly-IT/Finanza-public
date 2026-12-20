@@ -14,6 +14,7 @@ from fastapi.staticfiles import StaticFiles
 from . import __version__
 from . import security as sec
 from .db import Database, default_data_dir
+from .updater import Updater
 from .workspace import Workspace
 
 WEB_DIR = Path(__file__).parent / "web"
@@ -50,6 +51,7 @@ def create_app(db_path: str, lock: bool = True) -> FastAPI:
     db = Database(db_path)
     ws = Workspace(db)
     guard_ = sec.Guard(db)
+    upd = Updater(db)
     app = FastAPI(title="Finanza", version=__version__)
     app.state.workspace, app.state.guard = ws, guard_
     app.add_middleware(GZipMiddleware, minimum_size=1000)
@@ -282,6 +284,18 @@ def create_app(db_path: str, lock: bool = True) -> FastAPI:
     @app.put("/api/profile")
     def profile_save(body: dict):
         return guard(ws.profile_save, body)
+
+    # --- mises à jour (GitHub Releases) -------------------------------------------------------
+    @app.get("/api/update")
+    def update_status(force: bool = False):
+        return upd.status(force)
+
+    @app.post("/api/update/install")
+    def update_install():
+        r = guard(upd.install)
+        import threading
+        threading.Timer(3.0, lambda: os._exit(0)).start()      # l'installateur remplace les fichiers, puis relance Finanza
+        return r
 
     # --- fichiers de l'interface ---------------------------------------------------------------
     @app.get("/", include_in_schema=False)

@@ -1,6 +1,6 @@
-# Lance Finanza sur ce PC (Windows). Usage : powershell -ExecutionPolicy Bypass -File outils\lancer.ps1 [-Port 8790]
+﻿# Lance Finanza sur ce PC (Windows). Usage : powershell -ExecutionPolicy Bypass -File outils\lancer.ps1 [-Port 8790]
 # Crée l'environnement Python au premier lancement. Données : dossier FINANZA_DATA, sinon %USERPROFILE%\.finanza
-param([int]$Port = 8765)
+param([int]$Port = 8780)
 $root = Split-Path -Parent $PSScriptRoot
 $py = Join-Path $root ".venv\Scripts\python.exe"
 if (-not (Test-Path $py)) {
