@@ -237,7 +237,7 @@ async function setProfile(pane) {
     <form class="set-form" id="pf"><label for="pf_n">Prénom</label><input id="pf_n" maxlength="30" value="${esc(p.name)}">
       <label for="pf_p">Pays</label><select id="pf_p" class="bu-sel">${(await api("/pays")).map((c) => `<option value="${c.code}" ${c.code === p.country ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
       <label for="pf_c">Devise</label><input id="pf_c" maxlength="3" value="${esc(p.currency)}">
-      <label for="pf_l">Langue</label><select id="pf_l" class="bu-sel"><option value="fr" ${p.lang === "fr" ? "selected" : ""}>Français</option><option value="en" ${p.lang === "en" ? "selected" : ""}>English</option></select>
+      <label for="pf_l">Langue</label><select id="pf_l" class="bu-sel">${Object.entries(I18N_NAMES).map(([k, n]) => `<option value="${k}" ${p.lang === k ? "selected" : ""}>${n}</option>`).join("")}</select>
       <div class="actions"><button class="btn" type="submit">Enregistrer</button></div></form></section>`;
   $("#pf_p").addEventListener("change", async () => { const c = (await api("/pays")).find((x) => x.code === $("#pf_p").value); if (c) $("#pf_c").value = c.currency; });
   $("#pf").addEventListener("submit", async (e) => {

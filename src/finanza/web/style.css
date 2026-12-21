@@ -2182,3 +2182,66 @@ body.fzg-edit .cd-card[data-own] > .card-h h2 { display: none; }
 .pj-tax li { display: flex; align-items: flex-start; gap: .75rem; }
 .pj-tax li .t { flex: 1; min-width: 0; }
 .pj-tax li .r { flex: 0 0 auto; white-space: nowrap; }
+
+/* ---------- mouvements (motion.js) : doux, courts, à la manière d'iOS ---------- */
+:root { --fx-out: cubic-bezier(.22, 1, .36, 1); --fx-spring: cubic-bezier(.34, 1.36, .64, 1); }
+html { scroll-behavior: smooth; }
+/* page qui arrive */
+.app.fx-page > * { animation: fxPage .42s var(--fx-out) both; }
+@keyframes fxPage { from { opacity: 0; transform: translateY(10px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+/* cartes en cascade */
+.fx-in { animation: fxCard .55s var(--fx-out) both; animation-delay: calc(var(--fx-i, 0) * 38ms); }
+.fx-in-late { opacity: 0; }
+@keyframes fxCard { from { opacity: 0; transform: translateY(14px) scale(.985); } to { opacity: 1; transform: none; } }
+/* cartes : légère élévation au survol (souris seulement) */
+@media (hover: hover) and (pointer: fine) {
+  .dash > .card { transition: transform .35s var(--fx-out), box-shadow .35s var(--fx-out), border-color .25s var(--fx-out); }
+  .dash > .card:hover { transform: translateY(-2px); box-shadow: 0 10px 30px -12px rgba(0, 0, 0, .45); }
+  .fzg-edit .dash > .card:hover, .fzg-edit .dash > .card { transform: none !important; }
+}
+/* appui : les boutons s'enfoncent puis rebondissent */
+.btn, .icon-btn, .seg a, .seg button, .sheet .grid a, .tabbar a, .tabbar button, .side a, .nav a {
+  transition: transform .35s var(--fx-spring), background .2s var(--fx-out), color .2s var(--fx-out), box-shadow .2s var(--fx-out); }
+.btn:active, .icon-btn:active, .sheet .grid a:active, .tabbar a:active, .tabbar button:active { transform: scale(.94); transition-duration: .08s; }
+.seg a:active, .seg button:active, .side a:active, .nav a:active { transform: scale(.97); transition-duration: .08s; }
+/* onglets : une pastille qui glisse */
+.seg.fx-seg { position: relative; isolation: isolate; }
+.seg .fx-pill { position: absolute; top: 0; left: 0; z-index: -1; border-radius: 7px; background: var(--card-hi);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, .25); pointer-events: none; opacity: 0;
+  transition: transform .45s var(--fx-spring), width .45s var(--fx-spring), height .3s var(--fx-out), opacity .2s; }
+.seg.fx-seg a[aria-selected="true"], .seg.fx-seg a.on, .seg.fx-seg button[aria-pressed="true"] { background: transparent !important; box-shadow: none !important; }
+.seg.fx-seg > a, .seg.fx-seg > button { position: relative; transition: color .3s var(--fx-out), transform .35s var(--fx-spring); }
+/* menu du téléphone : ressort, fond flouté, icônes en cascade */
+.sheet-back.open { backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); animation: fade .3s var(--fx-out); }
+.sheet { transition: transform .5s var(--fx-spring), visibility 0s linear .5s !important; }
+.sheet.open { transition: transform .5s var(--fx-spring) !important; }
+.sheet.open .grid a { animation: fxPop .45s var(--fx-spring) both; }
+.sheet.open .grid a:nth-child(n) { animation-delay: calc(min(var(--n, 0), 12) * 25ms); }
+@keyframes fxPop { from { opacity: 0; transform: translateY(10px) scale(.92); } to { opacity: 1; transform: none; } }
+/* fenêtres (mise en route, confirmations) */
+.gd-back { animation: fade .3s var(--fx-out); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.gd-back > * { animation: fxDlg .45s var(--fx-spring) both; }
+@keyframes fxDlg { from { opacity: 0; transform: translateY(12px) scale(.96); } to { opacity: 1; transform: none; } }
+/* message en bas */
+.toast.fx-toast { animation: fxToast .45s var(--fx-spring) both; }
+@keyframes fxToast { from { opacity: 0; transform: translate(-50%, 16px) scale(.96); } to { opacity: 1; transform: translate(-50%, 0); } }
+/* sections repliables : ouverture fluide quand le navigateur sait le faire */
+@supports (interpolate-size: allow-keywords) {
+  :root { interpolate-size: allow-keywords; }
+  details::details-content { height: 0; overflow: clip; transition: height .35s var(--fx-out), content-visibility .35s allow-discrete; }
+  details[open]::details-content { height: auto; }
+}
+details > summary::after { transition: transform .35s var(--fx-spring) !important; }
+/* logos : fondu quand l'image arrive */
+.lg img { opacity: 0; transition: opacity .4s var(--fx-out); }
+.lg img.on { opacity: 1; }
+/* listes : survol doux */
+.list li { transition: background .2s var(--fx-out); }
+/* menus déroulants et champs */
+select, input, textarea { transition: border-color .2s var(--fx-out), box-shadow .25s var(--fx-out), background .2s var(--fx-out); }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .fx-in-late { opacity: 1; }
+  .lg img { opacity: 1; }
+  .seg .fx-pill { transition: none; }
+}

@@ -59,6 +59,10 @@ CATALOG = (
      "desc": "Solde d'une adresse Cardano publique (Eternl, Lace, Yoroi…), en lecture seule.",
      "gives": ["Solde d'un portefeuille Cardano suivi automatiquement"], "needs": ["coingecko"],
      "sends": "L'adresse publique suivie. Jamais de clé privée ni de phrase de récupération."},
+    {"id": "logos", "name": "Logos", "category": "Logos", "site": "financialmodelingprep.com · coingecko.com · parqet.com",
+     "desc": "Logos des actions, ETF et cryptos, récupérés une fois puis gardés sur ce PC.",
+     "gives": ["Logo à côté de chaque ligne, marché et crypto"],
+     "sends": "Le code du titre, son ISIN ou le nom de la crypto. Jamais de montant."},
     {"id": "feargreed", "name": "Alternative.me", "category": "Crypto", "site": "alternative.me",
      "desc": "Indice de peur et d'avidité du marché crypto, mis à jour chaque jour.",
      "gives": ["Carte Sentiment crypto"], "sends": "Rien de personnel."},
@@ -231,6 +235,8 @@ class Sources:
             self._call("litecoinspace", "https://litecoinspace.org/api/blocks/tip/height", 60)
         elif sid == "koios":
             self._call("koios", "https://api.koios.rest/api/v1/tip", 60)
+        elif sid == "logos":
+            pass                                            # testé à la première image demandée
         elif sid == "feargreed":
             self.fear_greed()
         elif sid == "eurostat":

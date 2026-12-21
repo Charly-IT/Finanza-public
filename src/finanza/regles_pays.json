@@ -1,0 +1,116 @@
+{
+  "version": "2026-12-21",
+  "countries": {
+    "FR": {
+      "regulated": [
+        {"name": "Livret A", "rate": 1.7, "since": "2026-08-01", "next": "2027-02-01", "source": "arrêté du 28 juillet 2026"},
+        {"name": "LDDS", "rate": 1.7, "since": "2026-08-01", "next": "2027-02-01", "source": "arrêté du 28 juillet 2026"},
+        {"name": "LEP", "rate": 2.5, "since": "2026-08-01", "next": "2027-02-01", "source": "arrêté du 28 juillet 2026"}
+      ],
+      "taxes": {
+        "livret": {"rate": 0, "note": "Livret A, LDDS, LEP : intérêts exonérés d'impôt et de prélèvements sociaux."},
+        "epargne": {"rate": 30, "note": "PEL, CAT : flat tax de 30 % (12,8 % d'impôt + 17,2 % de prélèvements sociaux)."},
+        "bourse": {"rate": 31.4, "note": "Compte-titres : flat tax de 31,4 % depuis 2026. PEA de plus de 5 ans : 18,6 % de prélèvements sociaux seulement."},
+        "assurance_vie": {"rate": 30, "note": "Assurance vie : 30 % avant 8 ans ; après 8 ans, abattement de 4 600 € par an (9 200 € pour un couple)."},
+        "retraite": {"rate": 31.4, "note": "PER, sortie en capital : flat tax de 31,4 % sur les gains."},
+        "crypto": {"rate": 31.4, "note": "Cryptos : flat tax de 31,4 % sur les plus-values, à partir de 305 € de cessions par an."},
+        "immobilier": {"rate": 36.2, "note": "Plus-value immobilière : 19 % + 17,2 %, avec abattements selon la durée ; résidence principale exonérée."}
+      },
+      "envelopes": [
+        {"name": "Livret A", "note": "plafond 22 950 €, intérêts nets d'impôt"},
+        {"name": "LDDS", "note": "plafond 12 000 €"},
+        {"name": "PEA", "note": "versements jusqu'à 150 000 € ; après 5 ans, seuls les prélèvements sociaux s'appliquent"}
+      ],
+      "upcoming": [{"date": "2027-02-01", "text": "Révision du taux du Livret A, du LDDS et du LEP."}],
+      "source": "Loi de financement de la Sécurité sociale pour 2026 (article 12) ; arrêté du 28 juillet 2026."
+    },
+    "BE": {
+      "taxes": {
+        "bourse": {"rate": 10, "note": "Taxe de 10 % sur les plus-values d'actions, ETF et fonds depuis 2026, avec 10 000 € exonérés par an. Dividendes : précompte de 30 %."},
+        "crypto": {"rate": 10, "note": "Cryptos : même taxe de 10 % sur les plus-values depuis 2026 (10 000 € exonérés par an)."},
+        "epargne": {"rate": 30, "note": "Intérêts des dépôts à terme : précompte mobilier de 30 %."}
+      },
+      "envelopes": [{"name": "Exonération des plus-values", "note": "10 000 € par an et par personne, reportable jusqu'à 15 000 €"}],
+      "source": "Loi du 6 avril 2026 (taxe sur les plus-values d'actifs financiers) ; circulaire 2026/C/94."
+    },
+    "DE": {
+      "taxes": {
+        "livret": {"rate": 26.375, "note": "Intérêts : Abgeltungsteuer de 25 % + 5,5 % de solidarité, soit 26,375 %. 1 000 € exonérés par an (Sparer-Pauschbetrag)."},
+        "epargne": {"rate": 26.375, "note": "Intérêts : 26,375 % au-delà de 1 000 € par an."},
+        "bourse": {"rate": 26.375, "note": "Plus-values et dividendes : 26,375 % (hors impôt d'Église), 1 000 € exonérés par an (2 000 € pour un couple)."},
+        "crypto": {"rate": 0, "note": "Cryptos gardées plus d'un an : exonérées. Vendues avant un an : imposées comme un revenu."}
+      },
+      "envelopes": [{"name": "Sparer-Pauschbetrag", "note": "1 000 € de revenus du capital exonérés par an et par personne"}],
+      "source": "Abgeltungsteuer (§ 32d EStG) ; § 23 EStG pour les cryptos."
+    },
+    "ES": {
+      "taxes": {
+        "livret": {"rate": 19, "from": true, "note": "Intérêts : barème de l'épargne, de 19 % à 30 % selon le montant."},
+        "epargne": {"rate": 19, "from": true, "note": "Barème de l'épargne : 19 % jusqu'à 6 000 €, puis 21 %, 23 %, 27 %, et 30 % au-delà de 300 000 €."},
+        "bourse": {"rate": 19, "from": true, "note": "Plus-values et dividendes : barème de l'épargne, de 19 % à 30 %."},
+        "crypto": {"rate": 19, "from": true, "note": "Cryptos : barème de l'épargne, de 19 % à 30 %."}
+      },
+      "source": "Base imponible del ahorro (IRPF), barème en vigueur depuis 2025."
+    },
+    "IT": {
+      "taxes": {
+        "livret": {"rate": 26, "note": "Intérêts des comptes de dépôt : 26 %."},
+        "epargne": {"rate": 26, "note": "Intérêts : 26 % ; titres d'État : 12,5 %."},
+        "bourse": {"rate": 26, "note": "Plus-values, dividendes, ETF : imposta sostitutiva de 26 % (12,5 % sur les titres d'État)."},
+        "crypto": {"rate": 33, "note": "Cryptos : 33 % sur les plus-values depuis le 1er janvier 2026, dès le premier euro."}
+      },
+      "source": "Imposta sostitutiva ; loi de budget (cryptos à 33 % depuis 2026)."
+    },
+    "PT": {
+      "taxes": {
+        "livret": {"rate": 28, "note": "Intérêts : taux libératoire de 28 %."},
+        "epargne": {"rate": 28, "note": "Intérêts : 28 %."},
+        "bourse": {"rate": 28, "note": "Plus-values et dividendes : taux autonome de 28 %."},
+        "crypto": {"rate": 0, "note": "Cryptos gardées plus d'un an : exonérées. Avant un an : 28 %."}
+      },
+      "source": "Código do IRS, revenus de capitaux et mais-valias."
+    },
+    "NL": {
+      "taxes": {
+        "livret": {"rate": 0, "note": "Pas d'impôt sur les intérêts réels : la box 3 taxe chaque année un rendement forfaitaire de 1,28 % de l'épargne, à 36 %."},
+        "bourse": {"rate": 0, "note": "Pas d'impôt sur les plus-values : la box 3 taxe chaque année un rendement forfaitaire de 6 % des placements, à 36 % (environ 2,16 % de leur valeur)."},
+        "crypto": {"rate": 0, "note": "Cryptos : comptées dans la box 3 comme les autres placements (6 % forfaitaire, taxé à 36 %)."}
+      },
+      "drag": {"bourse": 2.16, "crypto": 2.16},
+      "upcoming": [{"date": "2028-01-01", "text": "Box 3 : passage prévu à l'imposition du rendement réel."}],
+      "source": "Box 3, pourcentages forfaitaires 2026."
+    },
+    "CH": {
+      "taxes": {
+        "bourse": {"rate": 0, "note": "Plus-values privées : exonérées. Les dividendes s'ajoutent au revenu imposable ; la fortune est imposée par le canton."},
+        "crypto": {"rate": 0, "note": "Cryptos détenues à titre privé : plus-values exonérées, valeur comptée dans la fortune."},
+        "retraite": {"rate": 0, "note": "Pilier 3a : versements déductibles, rendement non imposé ; impôt réduit au retrait."}
+      },
+      "envelopes": [{"name": "Pilier 3a", "note": "jusqu'à 7 258 CHF par an pour un salarié affilié à une caisse de pension"}],
+      "source": "Impôt fédéral direct ; plafonds 3a 2026."
+    },
+    "GB": {
+      "taxes": {
+        "bourse": {"rate": 18, "from": true, "note": "Plus-values : 18 % (taux de base) ou 24 %, au-delà de 3 000 £ exonérés par an. Rien dans un ISA."},
+        "crypto": {"rate": 18, "from": true, "note": "Cryptos : même impôt sur les plus-values, 18 % ou 24 %."}
+      },
+      "envelopes": [{"name": "ISA", "note": "20 000 £ par an, intérêts et plus-values non imposés"}],
+      "source": "HMRC, année fiscale 2026/27."
+    },
+    "US": {
+      "taxes": {
+        "bourse": {"rate": 15, "from": true, "note": "Plus-values à long terme (plus d'un an) : 0 %, 15 % ou 20 % selon le revenu, + 3,8 % au-delà de 200 000 $. Avant un an : comme un revenu."},
+        "crypto": {"rate": 15, "from": true, "note": "Cryptos : mêmes règles que les actions (0 %, 15 % ou 20 % après un an)."}
+      },
+      "source": "IRS, barèmes 2026 des plus-values à long terme."
+    },
+    "CA": {
+      "taxes": {
+        "bourse": {"note": "Plus-values : la moitié du gain s'ajoute au revenu imposable. Rien dans un CELI."},
+        "crypto": {"note": "Cryptos : la moitié du gain s'ajoute au revenu imposable."}
+      },
+      "envelopes": [{"name": "CELI", "note": "7 000 $ de droits de cotisation en 2026, gains non imposés"}],
+      "source": "Agence du revenu du Canada, taux d'inclusion de 50 %."
+    }
+  }
+}

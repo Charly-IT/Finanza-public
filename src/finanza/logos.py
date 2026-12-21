@@ -1,6 +1,7 @@
-"""Logos des actions, ETF et cryptos : récupérés une fois sur un service gratuit, puis gardés sur ce PC.
+"""Logos des actions, ETF et cryptos (source « Logos » du catalogue) : récupérés une fois sur un service gratuit, gardés sur ce PC.
 
 - actions et ETF : Financial Modeling Prep (image publique par symbole, sans clé) ;
+- par ISIN : Parqet (image publique, sans clé) ;
 - cryptos : image fournie par CoinGecko pour chaque identifiant.
 Seul le symbole part (comme pour les cours) ; aucun montant. Un logo introuvable est retenu une semaine,
 et l'interface affiche alors l'initiale."""
@@ -19,6 +20,7 @@ from .db import Database
 
 STOCK_RE = re.compile(r"[A-Z0-9][A-Z0-9.\-]{0,14}")
 COIN_RE = re.compile(r"[a-z0-9][a-z0-9\-]{0,59}")
+ISIN_RE = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
 KEEP_S = 60 * 86400          # un logo trouvé est gardé deux mois
 MISS_S = 7 * 86400           # un logo absent est redemandé une semaine plus tard
 MAX_BYTES = 200_000
@@ -33,13 +35,16 @@ def _fetch(url: str) -> tuple[bytes, str]:
 
 
 class Logos:
-    def __init__(self, db: Database, fetch: Optional[Callable[[str], tuple[bytes, str]]] = None):
+    def __init__(self, db: Database, fetch: Optional[Callable[[str], tuple[bytes, str]]] = None, enabled: Optional[Callable[[], bool]] = None):
         self.db = db
         self.fetch = fetch or _fetch            # remplaçable dans les tests
+        self.enabled = enabled or (lambda: True)
 
     def _url(self, kind: str, ident: str) -> Optional[str]:
         if kind == "stock" and STOCK_RE.fullmatch(ident):
             return f"https://financialmodelingprep.com/image-stock/{urllib.parse.quote(ident)}.png"
+        if kind == "isin" and ISIN_RE.fullmatch(ident):
+            return f"https://assets.parqet.com/logos/isin/{ident}?format=png"
         if kind == "crypto" and COIN_RE.fullmatch(ident):
             data, _ = self.fetch("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=" + urllib.parse.quote(ident))
             rows = json.loads(data.decode("utf-8"))
@@ -50,6 +55,8 @@ class Logos:
     def get(self, kind: str, ident: str) -> Optional[tuple[bytes, str]]:
         """(image, type) ou None si pas de logo."""
         ident = ident.strip()
+        if not self.enabled():                  # source désinstallée : rien n'est demandé, l'initiale s'affiche
+            return None
         key = f"logo:{kind}:{ident}"
         hit = self.db.cache_get(key, KEEP_S)
         if hit is not None:

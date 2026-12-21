@@ -107,6 +107,8 @@ class Projection:
             rows.append({"id": a["id"], "name": a["name"], "type": a["type"], "type_label": a["type_label"], "debt": a["group"] == "dettes",
                          "balance": a["balance"] or 0.0, "rate": rate, "own_rate": o.get("rate") is not None, "monthly": o.get("monthly", 0.0)})
 
+        final: dict = {}
+
         def run(delta: float) -> list[dict]:
             vals = {r["id"]: r["balance"] for r in rows}
             invested = sum(-r["balance"] if r["debt"] else r["balance"] for r in rows)
@@ -126,6 +128,8 @@ class Projection:
                 if m % 12 == 0:
                     tot = sum(-v if r["debt"] else v for r, v in ((r, vals[r["id"]]) for r in rows))
                     out.append({"year": m // 12, "nominal": round(tot, 2), "invested": round(invested, 2)})
+            if delta == 0.0:
+                final.update(vals)
             return out
 
         central, low, high = run(0.0), run(-SPREAD), run(SPREAD)
@@ -146,6 +150,17 @@ class Projection:
             if len(miles) >= 3:
                 break
         end = series[-1]
+        # Impôt dû si tout était vendu au bout de la projection : taux du pays, appliqué aux gains de chaque compte
+        code, tax, taxed = self.country(), 0.0, False
+        for r in rows:
+            t = pays.tax_rate(code, r["type"])
+            if r["debt"] or t is None:
+                continue
+            gain = final.get(r["id"], 0.0) - r["balance"] - r["monthly"] * years * 12
+            if gain > 0:
+                tax += gain * t / 100
+                taxed = True
         return {"settings": s, "years": years, "inflation": infl, "accounts": rows, "series": series, "milestones": miles,
-                "end": end, "gains": round(end["nominal"] - end["invested"], 2), "monthly_total": round(sum(r["monthly"] for r in rows if not r["debt"]), 2),
+                "end": end, "gains": round(end["nominal"] - end["invested"], 2),
+                "tax": round(tax, 2) if taxed else None, "after_tax": round(end["nominal"] - tax, 2) if taxed else None, "monthly_total": round(sum(r["monthly"] for r in rows if not r["debt"]), 2),
                 "types": [{"id": k, "label": v[0]} for k, v in TYPES.items()]}

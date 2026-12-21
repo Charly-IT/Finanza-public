@@ -82,10 +82,10 @@ async function fzgApply(root = document.getElementById("app")) {
       const auto = !h, base = h;
       if (auto) {                                 // hauteur par défaut : ce qu'il faut au contenu, arrondi à la trame
         c.style.gridRow = "span 1";
-        h = Math.ceil((c.scrollHeight + FZG_GAP) / (FZG_ROW + FZG_GAP));
+        h = Math.ceil((c.scrollHeight + (c.offsetHeight - c.clientHeight) + 2 + FZG_GAP) / (FZG_ROW + FZG_GAP));
       } else {                                    // une carte n'est jamais plus petite que son contenu : rien ne défile dedans
         c.style.gridRow = `span ${h}`;
-        h = Math.max(h, Math.ceil((c.scrollHeight + FZG_GAP) / (FZG_ROW + FZG_GAP)));
+        h = Math.max(h, Math.ceil((c.scrollHeight + (c.offsetHeight - c.clientHeight) + 2 + FZG_GAP) / (FZG_ROW + FZG_GAP)));
       }
       placed.push({ c, span, auto, base, o: order.indexOf(k), h: Math.max(1, Math.min(FZG_MAX_H, h)) });
     });

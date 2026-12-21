@@ -1,12 +1,17 @@
-"""Pays de l'utilisateur : devise, épargne réglementée, fiscalité des gains et sources des taux automatiques.
+"""Pays de l'utilisateur : devise, épargne réglementée, fiscalité des gains, enveloppes avantageuses, changements annoncés.
 
-Les règles d'un pays sont livrées avec Finanza et mises à jour avec lui (chaque version reprend les annonces
-officielles). Ce qui se mesure se lit en direct, sans rien saisir : inflation du pays (Eurostat), taux de la BCE,
-rendement passé des actions mondiales (Yahoo Finance). Seule la France a, pour l'instant, sa fiscalité détaillée :
-ailleurs, les gains restent affichés avant impôt."""
+Les règles sont dans regles_pays.json, livré avec Finanza. Pour suivre les lois sans attendre une nouvelle version, Finanza
+relit chaque jour la dernière copie publiée sur GitHub (dépôt public de Finanza, gratuit) : elle n'est retenue que si elle
+est plus récente et que chaque valeur est plausible. Rien de personnel n'est envoyé. Ce qui se mesure se lit en direct :
+inflation du pays (Eurostat), taux de la BCE, rendement passé des actions mondiales (Yahoo Finance)."""
 from __future__ import annotations
 
 import datetime as dt
+import json
+import re
+import ssl
+import urllib.request
+from pathlib import Path
 from typing import Optional
 
 EURO = {"FR", "BE", "LU", "DE", "ES", "IT", "PT", "NL", "AT", "IE", "FI", "GR"}
@@ -20,34 +25,79 @@ COUNTRIES = {
     "PL": ("Pologne", "PLN"), "CZ": ("Tchéquie", "CZK"), "GB": ("Royaume-Uni", "GBP"), "US": ("États-Unis", "USD"),
     "CA": ("Canada", "CAD"), "MA": ("Maroc", "MAD"), "SN": ("Sénégal", "XOF"), "CI": ("Côte d'Ivoire", "XOF"),
 }
-
-# Épargne réglementée : (nom, taux %, depuis, prochaine révision, texte officiel)
-REGULATED = {
-    "FR": [
-        ("Livret A", 1.7, "2026-08-01", "2027-02-01", "arrêté du 28 juillet 2026"),
-        ("LDDS", 1.7, "2026-08-01", "2027-02-01", "arrêté du 28 juillet 2026"),
-        ("LEP", 2.5, "2026-08-01", "2027-02-01", "arrêté du 28 juillet 2026"),
-    ],
-}
-
-# Fiscalité des gains, par type de compte : (taux % appliqué aux gains, explication)
-TAXES = {
-    "FR": {
-        "courant": (0.0, "Pas d'intérêts."),
-        "livret": (0.0, "Livret A, LDDS, LEP : intérêts exonérés d'impôt et de prélèvements sociaux."),
-        "epargne": (30.0, "PEL, CAT : flat tax de 30 % (12,8 % d'impôt + 17,2 % de prélèvements sociaux)."),
-        "bourse": (31.4, "Compte-titres : flat tax de 31,4 % depuis 2026. PEA de plus de 5 ans : 18,6 % de prélèvements sociaux seulement."),
-        "assurance_vie": (30.0, "Assurance vie : 30 % avant 8 ans ; après 8 ans, abattement de 4 600 € par an (9 200 € pour un couple)."),
-        "retraite": (31.4, "PER, sortie en capital : flat tax de 31,4 % sur les gains."),
-        "crypto": (31.4, "Cryptos : flat tax de 31,4 % sur les plus-values de cession, à partir de 305 € de cessions par an."),
-        "immobilier": (36.2, "Plus-value immobilière : 19 % + 17,2 %, avec abattements selon la durée ; résidence principale exonérée."),
-        "autre": (0.0, ""),
-        "emprunt": (0.0, ""),
-    },
-}
-TAX_SOURCE = {"FR": "Loi de financement de la Sécurité sociale pour 2026 (article 12)."}
+TYPES = ("courant", "livret", "epargne", "bourse", "assurance_vie", "retraite", "crypto", "immobilier", "autre", "emprunt")
+REMOTE = "https://raw.githubusercontent.com/Charly-IT/Finanza-public/main/src/finanza/regles_pays.json"
 EQUITY_CAP = 7.0              # rendement long terme des actions mondiales retenu au plus (prudence)
 MSCI_WORLD = "IWDA.AS"         # ETF MSCI World coté en euros depuis 2009 : sert à estimer le rendement des actions
+_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+
+_BUNDLED = json.loads((Path(__file__).with_name("regles_pays.json")).read_text(encoding="utf-8"))
+_LIVE: Optional[dict] = None   # copie plus récente lue sur GitHub
+
+
+def _txt(v, n=400) -> str:
+    if not isinstance(v, str) or len(v) > n:
+        raise ValueError("Texte invalide.")
+    return v
+
+
+def validate(doc: dict) -> dict:
+    """Vérifie un fichier de règles ; lève une erreur au moindre doute."""
+    if not isinstance(doc, dict) or not _DATE.fullmatch(_txt(doc.get("version"), 10)) or not isinstance(doc.get("countries"), dict):
+        raise ValueError("Règles illisibles.")
+    for code, c in doc["countries"].items():
+        if code not in COUNTRIES or not isinstance(c, dict):
+            raise ValueError(code)
+        for r in c.get("regulated", []):
+            _txt(r["name"], 40)
+            _txt(r.get("source", ""), 200)
+            if not 0 <= float(r["rate"]) <= 20 or not _DATE.fullmatch(r["since"]) or (r.get("next") and not _DATE.fullmatch(r["next"])):
+                raise ValueError(code)
+        for t, x in (c.get("taxes") or {}).items():
+            if t not in TYPES or ("rate" in x and not 0 <= float(x["rate"]) <= 60):
+                raise ValueError(code)
+            _txt(x.get("note", ""))
+        for t, v in (c.get("drag") or {}).items():
+            if t not in TYPES or not 0 <= float(v) <= 5:
+                raise ValueError(code)
+        for e in c.get("envelopes", []):
+            _txt(e["name"], 60)
+            _txt(e.get("note", ""), 200)
+        for u in c.get("upcoming", []):
+            if not _DATE.fullmatch(u["date"]):
+                raise ValueError(code)
+            _txt(u["text"], 300)
+        _txt(c.get("source", ""), 300)
+    return doc
+
+
+def rules() -> dict:
+    return _LIVE if _LIVE and _LIVE["version"] > _BUNDLED["version"] else _BUNDLED
+
+
+def refresh(db, fetch=None) -> str:
+    """Relit les règles publiées (une fois par jour au plus). Renvoie la version retenue."""
+    global _LIVE
+    hit = db.cache_get("pays:regles", 86400)
+    if hit is None:
+        try:
+            if fetch:
+                raw = fetch(REMOTE)
+            else:
+                req = urllib.request.Request(REMOTE, headers={"User-Agent": "Finanza"})
+                with urllib.request.urlopen(req, timeout=8, context=ssl.create_default_context()) as r:
+                    raw = r.read(300_000).decode("utf-8")
+            hit = validate(json.loads(raw))
+        except Exception:                                       # noqa: BLE001  hors ligne ou fichier douteux : on garde ce qu'on a
+            hit = {}
+        db.cache_set("pays:regles", hit)
+    _LIVE = None
+    if hit:
+        try:
+            _LIVE = validate(hit)
+        except Exception:                                       # noqa: BLE001
+            _LIVE = None
+    return rules()["version"]
 
 
 def country(code: Optional[str]) -> dict:
@@ -55,21 +105,26 @@ def country(code: Optional[str]) -> dict:
     if code not in COUNTRIES:
         code = "FR"
     name, cur = COUNTRIES[code]
+    doc = rules()
+    c = doc["countries"].get(code, {})
     today = dt.date.today().isoformat()
-    reg = [{"name": n, "rate": r, "since": s, "next": nx, "source": src} for n, r, s, nx, src in REGULATED.get(code, [])]
-    tx = TAXES.get(code)
+    reg = [dict(r) for r in c.get("regulated", [])]
     return {"code": code, "name": name, "currency": cur, "euro": code in EURO, "eurostat": code in EUROSTAT,
-            "regulated": reg, "review_due": any(r["next"] and r["next"] <= today for r in reg),
-            "taxes": {k: {"rate": v[0], "note": v[1]} for k, v in tx.items()} if tx else None,
-            "tax_source": TAX_SOURCE.get(code)}
+            "regulated": reg, "review_due": any(r.get("next") and r["next"] <= today for r in reg),
+            "taxes": c.get("taxes") or None, "drag": c.get("drag") or {}, "envelopes": c.get("envelopes", []),
+            "upcoming": [u for u in c.get("upcoming", []) if u["date"] >= today],
+            "tax_source": c.get("source"), "rules_version": doc["version"], "detailed": bool(c.get("taxes"))}
 
 
 def countries() -> list[dict]:
-    return [{"code": k, "name": v[0], "currency": v[1]} for k, v in sorted(COUNTRIES.items(), key=lambda x: x[1][0])]
+    det = rules()["countries"]
+    return [{"code": k, "name": v[0], "currency": v[1], "detailed": k in det}
+            for k, v in sorted(COUNTRIES.items(), key=lambda x: x[1][0])]
 
 
 def auto_rates(code: str, src=None, defaults: Optional[dict] = None) -> dict:
-    """Taux annuels automatiques par type de compte : {type: {"rate", "source"}}."""
+    """Taux annuels automatiques par type de compte : {type: {"rate", "source"}}. Un impôt annuel sur la valeur
+    (box 3 aux Pays-Bas) est retiré du rendement."""
     c, out = country(code), {k: {"rate": v, "source": "valeur par défaut"} for k, v in (defaults or {}).items()}
     out["courant"] = {"rate": 0.0, "source": "pas d'intérêts"}
     out["autre"] = {"rate": 0.0, "source": "pas de rendement"}
@@ -90,7 +145,15 @@ def auto_rates(code: str, src=None, defaults: Optional[dict] = None) -> dict:
             out["retraite"] = {"rate": round(max(0.0, k - 1), 2), "source": f"{seen}, moins 1 point de frais"}
         except Exception:                                   # noqa: BLE001
             pass
+    for t, d in c["drag"].items():
+        if t in out:
+            out[t] = {"rate": round(out[t]["rate"] - d, 2), "source": f"{out[t]['source']}, moins {d:g} % d'impôt annuel".replace(".", ",")}
     return out
+
+
+def tax_rate(code: str, typ: str) -> Optional[float]:
+    t = (country(code)["taxes"] or {}).get(typ)
+    return float(t["rate"]) if t and "rate" in t else None
 
 
 def _fr(d: str) -> str:

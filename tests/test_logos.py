@@ -22,3 +22,16 @@ def test_logo_garde_et_absent(tmp_path):
     assert lg.get("stock", "ZZZ") is None and lg.get("stock", "ZZZ") is None
     assert sum("ZZZ" in c for c in calls) == 1                                           # absence retenue
     assert lg.get("stock", "../etc") is None and lg.get("crypto", "Bad Id") is None       # symboles refusés
+
+
+def test_source_logos_et_mise_a_niveau(tmp_path):
+    from finanza import defaults
+    db = Database(str(tmp_path / "g.db"))
+    lg = Logos(db, lambda url: (b"PNG", "image/png"), enabled=lambda: False)
+    assert lg.get("stock", "AAPL") is None                                              # source désinstallée : rien n'est demandé
+    lg2 = Logos(db, lambda url: (b"PNG", "image/png"))
+    assert lg2.get("isin", "IE00B4L5Y983") == (b"PNG", "image/png")
+    db.kv_set("sources", {"yahoo": {"installed": 1}, "koios": {}})
+    defaults.upgrade(db)
+    st = db.kv_get("sources")
+    assert st["logos"]["installed"] and "installed" not in st["koios"]                   # désinstallée reste désinstallée

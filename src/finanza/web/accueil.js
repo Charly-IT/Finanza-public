@@ -287,10 +287,10 @@ Object.assign(CD_DRAW, {
     const rows = accs.flatMap((a) => {
       const ls = (a.auto && a.auto.lines) || [];
       const kind = dmDom(a) === "crypto" ? "crypto" : "stock";
-      return ls.length ? ls.map((l) => ({ name: l.name || l.symbol, sub: a.name, value: l.value, pct: l.gain_pct, gain: l.gain, kind, sym: l.symbol }))
+      return ls.length ? ls.map((l) => ({ name: l.name || l.symbol, sub: a.name, value: l.value, pct: l.gain_pct, gain: l.gain, kind, sym: l.symbol, isin: l.isin }))
         : [{ name: a.name, sub: a.type_label, value: a.balance, pct: null, gain: null, kind, sym: null }];
     }).sort((x, y) => (y.value || 0) - (x.value || 0));
-    b.innerHTML = `<ul class="list dm-lines">${rows.map((r) => `<li>${lgIcon(r.kind, r.sym, r.name)}<span class="t">${esc(r.name)}<small>${esc(r.sub)}</small></span>
+    b.innerHTML = `<ul class="list dm-lines">${rows.map((r) => `<li>${lgIcon(r.kind, r.sym, r.name, r.isin)}<span class="t">${esc(r.name)}<small>${esc(r.sub)}</small></span>
       <span class="r"><b>${cdMoney(r.value)}</b><small class="${dmCls(r.gain)}">${r.pct != null ? dmPct(r.pct) : ""}</small></span></li>`).join("")}</ul>`;
   },
 

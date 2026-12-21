@@ -43,6 +43,11 @@ LanguageDetectionMethod=uilanguage
 [Languages]
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
+Name: "es"; MessagesFile: "compiler:Languages\Spanish.isl"
+Name: "de"; MessagesFile: "compiler:Languages\German.isl"
+Name: "it"; MessagesFile: "compiler:Languages\Italian.isl"
+Name: "pt"; MessagesFile: "compiler:Languages\Portuguese.isl"
+Name: "nl"; MessagesFile: "compiler:Languages\Dutch.isl"
 
 [Messages]
 fr.SetupWindowTitle=Installer Finanza
@@ -91,6 +96,121 @@ en.ButtonInstall=&Install
 en.ButtonFinish=&Finish
 en.ButtonCancel=Cancel
 en.ButtonBack=< &Back
+es.SetupWindowTitle=Instalar Finanza
+es.WelcomeLabel1=Bienvenido
+es.WelcomeLabel2=Finanza {#AppVersion} se instalará en este PC.%n%nTus datos se quedan en tu ordenador. No se envía nada a ningún sitio.
+es.WizardSelectDir=Ubicación
+es.SelectDirLabel3=Finanza se instalará en esta carpeta.
+es.SelectDirBrowseLabel=Para elegir otra carpeta, haz clic en Examinar.
+es.DiskSpaceMBLabel=Espacio necesario: [mb] MB.
+es.WizardSelectTasks=Opciones
+es.WizardInstalling=Instalando
+es.FinishedHeadingLabel=Todo listo
+es.FinishedLabelNoIcons=Finanza está instalado.
+es.FinishedLabel=Finanza está instalado.
+es.ButtonNext=&Siguiente
+es.ButtonInstall=&Instalar
+es.ButtonFinish=&Terminar
+es.ButtonCancel=Cancelar
+es.ButtonBack=< &Atrás
+es.SelectDirDesc=
+es.SelectTasksDesc=
+es.SelectTasksLabel2=
+es.InstallingLabel=
+es.ClickFinish=
+es.ClickNext=
+de.SetupWindowTitle=Finanza installieren
+de.WelcomeLabel1=Willkommen
+de.WelcomeLabel2=Finanza {#AppVersion} wird auf diesem PC installiert.%n%nDeine Daten bleiben auf deinem Computer. Nichts wird irgendwohin gesendet.
+de.WizardSelectDir=Speicherort
+de.SelectDirLabel3=Finanza wird in diesem Ordner installiert.
+de.SelectDirBrowseLabel=Klicke auf Durchsuchen, um einen anderen Ordner zu wählen.
+de.DiskSpaceMBLabel=Benötigter Platz: [mb] MB.
+de.WizardSelectTasks=Optionen
+de.WizardInstalling=Installation
+de.FinishedHeadingLabel=Fertig
+de.FinishedLabelNoIcons=Finanza ist installiert.
+de.FinishedLabel=Finanza ist installiert.
+de.ButtonNext=&Weiter
+de.ButtonInstall=&Installieren
+de.ButtonFinish=&Fertigstellen
+de.ButtonCancel=Abbrechen
+de.ButtonBack=< &Zurück
+de.SelectDirDesc=
+de.SelectTasksDesc=
+de.SelectTasksLabel2=
+de.InstallingLabel=
+de.ClickFinish=
+de.ClickNext=
+it.SetupWindowTitle=Installa Finanza
+it.WelcomeLabel1=Benvenuto
+it.WelcomeLabel2=Finanza {#AppVersion} verrà installato su questo PC.%n%nI tuoi dati restano sul tuo computer. Niente viene inviato altrove.
+it.WizardSelectDir=Posizione
+it.SelectDirLabel3=Finanza verrà installato in questa cartella.
+it.SelectDirBrowseLabel=Per scegliere un'altra cartella, fai clic su Sfoglia.
+it.DiskSpaceMBLabel=Spazio richiesto: [mb] MB.
+it.WizardSelectTasks=Opzioni
+it.WizardInstalling=Installazione
+it.FinishedHeadingLabel=Tutto pronto
+it.FinishedLabelNoIcons=Finanza è installato.
+it.FinishedLabel=Finanza è installato.
+it.ButtonNext=&Avanti
+it.ButtonInstall=&Installa
+it.ButtonFinish=&Fine
+it.ButtonCancel=Annulla
+it.ButtonBack=< &Indietro
+it.SelectDirDesc=
+it.SelectTasksDesc=
+it.SelectTasksLabel2=
+it.InstallingLabel=
+it.ClickFinish=
+it.ClickNext=
+pt.SetupWindowTitle=Instalar o Finanza
+pt.WelcomeLabel1=Bem-vindo
+pt.WelcomeLabel2=O Finanza {#AppVersion} vai ser instalado neste PC.%n%nOs teus dados ficam no teu computador. Nada é enviado para lado nenhum.
+pt.WizardSelectDir=Localização
+pt.SelectDirLabel3=O Finanza será instalado nesta pasta.
+pt.SelectDirBrowseLabel=Para escolher outra pasta, clica em Procurar.
+pt.DiskSpaceMBLabel=Espaço necessário: [mb] MB.
+pt.WizardSelectTasks=Opções
+pt.WizardInstalling=A instalar
+pt.FinishedHeadingLabel=Está pronto
+pt.FinishedLabelNoIcons=O Finanza está instalado.
+pt.FinishedLabel=O Finanza está instalado.
+pt.ButtonNext=&Seguinte
+pt.ButtonInstall=&Instalar
+pt.ButtonFinish=&Concluir
+pt.ButtonCancel=Cancelar
+pt.ButtonBack=< &Anterior
+pt.SelectDirDesc=
+pt.SelectTasksDesc=
+pt.SelectTasksLabel2=
+pt.InstallingLabel=
+pt.ClickFinish=
+pt.ClickNext=
+nl.SetupWindowTitle=Finanza installeren
+nl.WelcomeLabel1=Welkom
+nl.WelcomeLabel2=Finanza {#AppVersion} wordt op deze pc geïnstalleerd.%n%nJe gegevens blijven op je computer. Er wordt niets verstuurd.
+nl.WizardSelectDir=Locatie
+nl.SelectDirLabel3=Finanza wordt in deze map geïnstalleerd.
+nl.SelectDirBrowseLabel=Klik op Bladeren om een andere map te kiezen.
+nl.DiskSpaceMBLabel=Benodigde ruimte: [mb] MB.
+nl.WizardSelectTasks=Opties
+nl.WizardInstalling=Installeren
+nl.FinishedHeadingLabel=Klaar
+nl.FinishedLabelNoIcons=Finanza is geïnstalleerd.
+nl.FinishedLabel=Finanza is geïnstalleerd.
+nl.ButtonNext=&Volgende
+nl.ButtonInstall=&Installeren
+nl.ButtonFinish=&Voltooien
+nl.ButtonCancel=Annuleren
+nl.ButtonBack=< &Vorige
+nl.SelectDirDesc=
+nl.SelectTasksDesc=
+nl.SelectTasksLabel2=
+nl.InstallingLabel=
+nl.ClickFinish=
+nl.ClickNext=
 
 [CustomMessages]
 fr.Desktop=Icône sur le Bureau
@@ -99,6 +219,21 @@ fr.Startup=Lancer Finanza au démarrage de Windows
 en.Startup=Start Finanza with Windows
 fr.Open=Ouvrir Finanza
 en.Open=Open Finanza
+es.Desktop=Icono en el escritorio
+es.Startup=Iniciar Finanza con Windows
+es.Open=Abrir Finanza
+de.Desktop=Symbol auf dem Desktop
+de.Startup=Finanza mit Windows starten
+de.Open=Finanza öffnen
+it.Desktop=Icona sul desktop
+it.Startup=Avvia Finanza con Windows
+it.Open=Apri Finanza
+pt.Desktop=Ícone no ambiente de trabalho
+pt.Startup=Iniciar o Finanza com o Windows
+pt.Open=Abrir o Finanza
+nl.Desktop=Pictogram op het bureaublad
+nl.Startup=Finanza starten met Windows
+nl.Open=Finanza openen
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:Desktop}"

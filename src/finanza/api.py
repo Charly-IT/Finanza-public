@@ -83,6 +83,8 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     if fresh:                                            # première ouverture : tout est réglé d'office
         defaults.seed(db, alerts)
         ws.pages()
+    elif defaults_on:
+        defaults.upgrade(db)
     bank = Bank(db, acc, bud)
     tasks: list = []                                      # tâches de fond : (fonction, toutes les n secondes), lancées aussi au démarrage
     app = FastAPI(title="Finanza", version=__version__)
@@ -90,7 +92,12 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     tasks.append((bk.auto, 900))
     tasks.append((alerts.check, 900))
     tasks.append((watch.scan, 120))
-    tasks.append((bank.sync, 900))                       # se limite elle-même à une lecture toutes les 6 heures
+    tasks.append((bank.sync, 900))
+    from . import pays as _pays
+
+    def regles_pays():                                   # lois et taux du pays : dernière version publiée, une fois par jour
+        _pays.refresh(db)
+    tasks.append((regles_pays, 3600))                       # se limite elle-même à une lecture toutes les 6 heures
 
     if background:
         import threading
@@ -469,11 +476,11 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     # --- logos (actions, ETF, cryptos), gardés sur ce PC ------------------------------------------
     from .logos import Logos
-    logos = Logos(db)
+    logos = Logos(db, enabled=lambda: src.installed("logos"))
 
     @app.get("/api/logo/{kind}/{ident}")
     def logo(kind: str, ident: str):
-        r = logos.get(kind, ident.upper() if kind == "stock" else ident.lower())
+        r = logos.get(kind, ident.upper() if kind in ("stock", "isin") else ident.lower())
         if not r:
             raise HTTPException(404, "Pas de logo.")
         return Response(content=r[0], media_type=r[1], headers={"Cache-Control": "private, max-age=604800"})

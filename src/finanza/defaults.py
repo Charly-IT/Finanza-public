@@ -11,7 +11,7 @@ from .budget import SUGGESTED, norm
 from .db import Database
 
 # Sources gratuites, sans compte ni clé : branchées d'office (désinstallables dans Réglages › Sources)
-SOURCES = ("yahoo", "coingecko", "frankfurter", "mempool", "blockscout", "solana", "evm", "litecoinspace", "koios", "feargreed", "eurostat", "bce")
+SOURCES = ("yahoo", "coingecko", "frankfurter", "mempool", "blockscout", "solana", "evm", "litecoinspace", "koios", "logos", "feargreed", "eurostat", "bce")
 
 # Mots des libellés bancaires → catégorie. La première règle qui correspond l'emporte : les plus précises d'abord.
 RULES = (
@@ -35,6 +35,21 @@ ALERTS = ({"kind": "soldes", "days": 31}, {"kind": "budget", "pct": 100}, {"kind
 
 def is_fresh(db: Database) -> bool:
     return db.kv_get("pages", None) is None and db.kv_get("accounts", None) is None
+
+
+NEW_SOURCES = ("evm", "litecoinspace", "koios", "logos")     # arrivées après l'installation : branchées une fois, d'office
+
+
+def upgrade(db: Database) -> None:
+    """Installation existante : branche les sources nouvelles qu'elle n'a jamais vues (une source désinstallée reste désinstallée)."""
+    st = db.kv_get("sources", None)
+    if st is None:
+        return
+    new = [sid for sid in NEW_SOURCES if sid not in st]
+    if new:
+        now = int(time.time())
+        st.update({sid: {"installed": now} for sid in new})
+        db.kv_set("sources", st)
 
 
 def seed(db: Database, alerts=None) -> None:

@@ -57,6 +57,7 @@ async function pjRender(app, r, years) {
           <span class="muted small">soit ${cdMoney(e.real, { dec: 0 })} d'aujourd'hui</span></div>
         <div><small>Versé</small><b>${cdMoney(e.invested, { dec: 0 })}</b><span class="muted small">dont ${cdMoney(p.monthly_total, { dec: 0 })} / mois</span></div>
         <div><small>Gains</small><b class="${p.gains >= 0 ? "pos" : "neg"}">${cdMoney(p.gains, { dec: 0 })}</b><span class="muted small">rendements composés</span></div>
+        ${p.tax != null ? `<div><small>Après impôts</small><b>${cdMoney(p.after_tax, { dec: 0 })}</b><span class="muted small">${cdMoney(p.tax, { dec: 0 })} d'impôt si tout est vendu</span></div>` : ""}
         <div><small>Fourchette</small><b>${pjK(e.low)} – ${pjK(e.high)}</b><span class="muted small">prudent – favorable</span></div>
       </div>
       ${pjSvg(p.series)}
@@ -70,10 +71,14 @@ async function pjRender(app, r, years) {
         <label>Rendement<span class="pj-in"><input data-k="rate" inputmode="decimal" value="${a.own_rate ? pjNum(a.rate) : ""}" placeholder="${pjNum(s.rates[a.type])}"><em>% / an</em></span></label>
         <label>${a.debt ? "Mensualité" : "Versement"}<span class="pj-in"><input data-k="monthly" inputmode="decimal" value="${a.monthly ? pjNum(a.monthly) : ""}" placeholder="0"><em>€ / mois</em></span></label></li>`).join("")}</ul>
     </section>
-    ${s.country.taxes || s.country.regulated.length ? `<section class="card" data-k="pj-pays" data-w="4" data-h="4"><div class="card-h"><h2>Fiscalité</h2><span class="more">${esc(s.country.name)}</span></div>
-      <ul class="list pj-tax">${s.country.regulated.map((r) => `<li><span class="t">${esc(r.name)}<small>depuis le ${new Date(r.since + "T12:00:00").toLocaleDateString("fr-FR")}</small></span><span class="r"><b>${pjNum(r.rate)} %</b></span></li>`).join("")}
-      ${s.country.taxes ? p.types.filter((t) => s.country.taxes[t.id] && s.country.taxes[t.id].note).map((t) => `<li title="${esc(s.country.taxes[t.id].note)}"><span class="t">${esc(t.label)}<small>${esc(s.country.taxes[t.id].note)}</small></span><span class="r"><b>${pjNum(s.country.taxes[t.id].rate)} %</b></span></li>`).join("") : ""}</ul>
-      ${s.country.tax_source ? `<p class="muted small sr-foot">${esc(s.country.tax_source)}</p>` : ""}</section>` : ""}
+    <section class="card" data-k="pj-pays" data-w="4" data-h="4"><div class="card-h"><h2>Fiscalité</h2><a class="more" href="#/reglages/profil">${esc(s.country.name)}</a></div>
+      ${s.country.detailed || s.country.regulated.length ? `<ul class="list pj-tax">${s.country.regulated.map((r) => `<li><span class="t">${esc(r.name)}<small>depuis le ${new Date(r.since + "T12:00:00").toLocaleDateString("fr-FR")}</small></span><span class="r"><b>${pjNum(r.rate)} %</b></span></li>`).join("")}
+      ${p.types.filter((t) => (s.country.taxes || {})[t.id]).map((t) => { const x = s.country.taxes[t.id];
+        return `<li><span class="t">${esc(t.label)}<small>${esc(x.note || "")}</small></span><span class="r"><b>${x.rate == null ? "—" : `${x.from ? "dès " : ""}${pjNum(x.rate)} %`}</b></span></li>`; }).join("")}</ul>
+      ${s.country.envelopes.length ? `<h3 class="cd-h3">Comptes avantageux</h3><ul class="list pj-tax">${s.country.envelopes.map((e) => `<li><span class="t">${esc(e.name)}<small>${esc(e.note)}</small></span></li>`).join("")}</ul>` : ""}
+      ${s.country.upcoming.length ? `<h3 class="cd-h3">À venir</h3><ul class="list pj-tax">${s.country.upcoming.map((u) => `<li><span class="t">${esc(u.text)}<small>${new Date(u.date + "T12:00:00").toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" })}</small></span></li>`).join("")}</ul>` : ""}
+      <p class="muted small sr-foot">${esc(s.country.tax_source || "")} Règles du ${new Date(s.country.rules_version + "T12:00:00").toLocaleDateString("fr-FR")}, relues chaque jour.</p>`
+      : `<div class="cd-empty"><p>La fiscalité détaillée de ce pays n'est pas encore disponible : les gains sont affichés avant impôt.</p></div>`}</section>
     <section class="card" data-k="pj-rules" data-w="8" data-h="4"><div class="card-h"><h2>Règles de calcul</h2><span class="more">${esc(s.country.name)}</span></div>
       <p class="muted small bu-intro">Taux automatiques : épargne réglementée de ton pays, rendement réel des marchés. Écris un taux pour le remplacer ; efface-le pour revenir à l'automatique.</p>
       <div class="pj-rates">${p.types.map((t) => { const own = s.own_rates.includes(t.id), a = s.auto[t.id];

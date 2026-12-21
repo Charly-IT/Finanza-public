@@ -5,7 +5,7 @@ const SR = { list: null };
 const SR_CHAINS = [["btc", "Bitcoin", "mempool"], ["eth", "Ethereum", "blockscout"], ["sol", "Solana", "solana"], ["base", "Base", "evm"],
   ["arbitrum", "Arbitrum", "evm"], ["optimism", "Optimism", "evm"], ["bsc", "BNB Chain", "evm"], ["polygon", "Polygon", "evm"],
   ["avalanche", "Avalanche", "evm"], ["gnosis", "Gnosis", "evm"], ["ltc", "Litecoin", "litecoinspace"], ["ada", "Cardano", "koios"]];
-const SR_ICON = { Bourse: "trend", Crypto: "coins", Devises: "globe", Blockchain: "shield", "Économie": "bars" };
+const SR_ICON = { Logos: "grid", Bourse: "trend", Crypto: "coins", Devises: "globe", Blockchain: "shield", "Économie": "bars" };
 const srAgo = (t) => {
   if (!t) return "jamais";
   const s = Math.max(0, Date.now() / 1000 - t);
@@ -262,7 +262,7 @@ CD_DRAW.performance = async (b) => {
     <p class="cd-sub">${p.gain_pct != null ? `${p.gain_pct >= 0 ? "+" : "−"}${srNum(Math.abs(p.gain_pct))} % · ` : ""}${cdMoney(p.value)} pour ${cdMoney(p.cost)} investis</p>
     <ul class="list sr-q">${p.accounts.map((a) => `<li><span class="t">${esc(a.name)}<small>${esc(a.type_label)}${a.partial ? " · lignes sans prix de revient exclues" : ""}</small></span>
       <span class="r"><b>${cdMoney(a.value)}</b><span class="${a.gain >= 0 ? "pos" : "neg"}">${sgn(a.gain)}${a.gain_pct != null ? ` (${srNum(Math.abs(a.gain_pct))} %)` : ""}</span></span></li>`).join("")}</ul>
-    ${lines.length ? `<h3 class="cd-h3">Lignes qui comptent le plus</h3><ul class="list sr-q">${lines.map((l) => `<li>${lgIcon(l.crypto ? "crypto" : "stock", l.symbol, l.name || l.symbol)}<span class="t">${esc(l.name || l.symbol)}<small>${esc(l.acc)}</small></span>
+    ${lines.length ? `<h3 class="cd-h3">Lignes qui comptent le plus</h3><ul class="list sr-q">${lines.map((l) => `<li>${lgIcon(l.crypto ? "crypto" : "stock", l.symbol, l.name || l.symbol, l.isin)}<span class="t">${esc(l.name || l.symbol)}<small>${esc(l.acc)}</small></span>
       <span class="r"><span class="${l.gain >= 0 ? "pos" : "neg"}">${sgn(l.gain)}</span><small class="muted">${l.gain_pct != null ? `${l.gain_pct >= 0 ? "+" : "−"}${srNum(Math.abs(l.gain_pct))} %` : ""}</small></span></li>`).join("")}</ul>` : ""}`;
 };
 

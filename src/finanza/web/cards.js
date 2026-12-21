@@ -53,10 +53,14 @@ function cdWireCur() {
   });
 }
 /* Logo d'une action, d'un ETF ou d'une crypto (gardé sur ce PC) ; à défaut, son initiale sur une pastille colorée */
-function lgIcon(kind, id, name) {
+function lgIcon(kind, id, name, isin) {
   const t = String(name || id || "?").replace(/^[^A-Za-zÀ-ÿ0-9]+/, "");
   const hue = [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-  const img = id && /^[A-Za-z0-9.\-]+$/.test(id) ? `<img src="/api/logo/${kind}/${encodeURIComponent(id)}" alt="" loading="lazy" onerror="this.remove()">` : "";
+  const ok = (x) => x && /^[A-Za-z0-9.\-]+$/.test(x);
+  const first = ok(id) ? `/api/logo/${kind}/${encodeURIComponent(id)}` : ok(isin) ? `/api/logo/isin/${encodeURIComponent(isin)}` : "";
+  const alt = ok(id) && ok(isin) ? `/api/logo/isin/${encodeURIComponent(isin)}` : "";
+  const img = first ? `<img src="${first}" alt="" loading="lazy" ${alt ? `data-alt="${alt}"` : ""} onload="this.classList.add('on')"
+    onerror="if(this.dataset.alt){this.src=this.dataset.alt;this.removeAttribute('data-alt')}else this.remove()">` : "";
   return `<span class="lg" style="--lg-h:${hue}" aria-hidden="true"><b>${esc(t.slice(0, 1).toUpperCase())}</b>${img}</span>`;
 }
 function cdMoney(v, opts = {}) {

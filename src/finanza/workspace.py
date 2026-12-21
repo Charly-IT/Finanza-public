@@ -43,6 +43,9 @@ def _layout_key(page: str) -> str:
 
 
 
+LANGS = ("fr", "en", "es", "de", "it", "pt", "nl")
+
+
 def _install_lang() -> str:
     """Langue choisie dans l'installateur (fichier langue.txt à côté de Finanza.exe), français sinon."""
     import sys
@@ -51,7 +54,7 @@ def _install_lang() -> str:
         v = (Path(sys.executable).parent / "langue.txt").read_text(encoding="utf-8", errors="ignore").strip().lower()
     except OSError:
         return "fr"
-    return v if v in ("fr", "en") else "fr"
+    return v if v in LANGS else "fr"
 
 class Workspace:
     def __init__(self, db: Database):
@@ -201,7 +204,7 @@ class Workspace:
             if "currency" not in body:
                 pr["currency"] = COUNTRIES[c][1]
         if "lang" in body:
-            if body["lang"] not in ("fr", "en"):
+            if body["lang"] not in LANGS:
                 raise ValueError("Langue non prise en charge.")
             pr["lang"] = body["lang"]
         self.db.kv_set("profile", pr)

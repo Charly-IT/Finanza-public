@@ -2,6 +2,18 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 1.8.0
+
+Règles par pays, 7 langues, logos en source, animations.
+
+- Fiscalité par pays : France, Belgique, Allemagne, Espagne, Italie, Portugal, Pays-Bas, Suisse, Royaume-Uni, États-Unis, Canada. Taux des gains, épargne réglementée, comptes avantageux (PEA, ISA, CELI, pilier 3a…) et changements annoncés.
+- Les règles se relisent chaque jour depuis GitHub : une nouvelle loi ou un nouveau taux s'applique sans attendre une mise à jour de Finanza. Une valeur douteuse est refusée.
+- Projection : le patrimoine « après impôts » si tout était vendu, selon les règles du pays. Aux Pays-Bas, l'impôt annuel de la box 3 est retiré du rendement.
+- Langues : français, anglais, espagnol, allemand, italien, portugais, néerlandais, à l'installation et dans Réglages › Profil.
+- Logos : nouvelle source « Logos » dans Réglages › Sources (Financial Modeling Prep, CoinGecko, Parqet par ISIN).
+- Animations : pages et cartes qui arrivent en douceur, pastille qui glisse sous l'onglet choisi, chiffres qui se déroulent, menus et fenêtres avec effet ressort et fond flouté. Coupées si Windows demande moins d'animations.
+- Les cartes ne montrent plus d'ascenseur d'un pixel.
+
 ## 1.7.0
 
 Pays, langue, logos et nouveaux connecteurs.
