@@ -37,38 +37,72 @@ CloseApplications=force
 RestartApplications=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
+ShowLanguageDialog=yes
+LanguageDetectionMethod=uilanguage
 
 [Languages]
 Name: "fr"; MessagesFile: "compiler:Languages\French.isl"
+Name: "en"; MessagesFile: "compiler:Default.isl"
 
 [Messages]
-SetupWindowTitle=Installer Finanza
-WelcomeLabel1=Bienvenue
-WelcomeLabel2=Finanza {#AppVersion} va s'installer sur ce PC.%n%nTes données restent sur ton ordinateur. Rien n'est envoyé ailleurs.
-WizardSelectDir=Emplacement
-SelectDirDesc=
-SelectDirLabel3=Finanza sera installé dans ce dossier.
-SelectDirBrowseLabel=Pour choisir un autre dossier, clique sur Parcourir.
-DiskSpaceMBLabel=Place nécessaire : [mb] Mo.
-WizardSelectTasks=Options
-SelectTasksDesc=
-SelectTasksLabel2=
-WizardInstalling=Installation
-InstallingLabel=
-FinishedHeadingLabel=C'est prêt
-FinishedLabelNoIcons=Finanza est installé.
-FinishedLabel=Finanza est installé.
-ClickFinish=
-ClickNext=
-ButtonNext=&Suivant
-ButtonInstall=&Installer
-ButtonFinish=&Terminer
-ButtonCancel=Annuler
-ButtonBack=< &Retour
+fr.SetupWindowTitle=Installer Finanza
+fr.WelcomeLabel1=Bienvenue
+fr.WelcomeLabel2=Finanza {#AppVersion} va s'installer sur ce PC.%n%nTes données restent sur ton ordinateur. Rien n'est envoyé ailleurs.
+fr.WizardSelectDir=Emplacement
+fr.SelectDirDesc=
+fr.SelectDirLabel3=Finanza sera installé dans ce dossier.
+fr.SelectDirBrowseLabel=Pour choisir un autre dossier, clique sur Parcourir.
+fr.DiskSpaceMBLabel=Place nécessaire : [mb] Mo.
+fr.WizardSelectTasks=Options
+fr.SelectTasksDesc=
+fr.SelectTasksLabel2=
+fr.WizardInstalling=Installation
+fr.InstallingLabel=
+fr.FinishedHeadingLabel=C'est prêt
+fr.FinishedLabelNoIcons=Finanza est installé.
+fr.FinishedLabel=Finanza est installé.
+fr.ClickFinish=
+fr.ClickNext=
+fr.ButtonNext=&Suivant
+fr.ButtonInstall=&Installer
+fr.ButtonFinish=&Terminer
+fr.ButtonCancel=Annuler
+fr.ButtonBack=< &Retour
+en.SetupWindowTitle=Install Finanza
+en.WelcomeLabel1=Welcome
+en.WelcomeLabel2=Finanza {#AppVersion} will be installed on this PC.%n%nYour data stays on your computer. Nothing is sent anywhere.
+en.WizardSelectDir=Location
+en.SelectDirDesc=
+en.SelectDirLabel3=Finanza will be installed in this folder.
+en.SelectDirBrowseLabel=To choose another folder, click Browse.
+en.DiskSpaceMBLabel=Space required: [mb] MB.
+en.WizardSelectTasks=Options
+en.SelectTasksDesc=
+en.SelectTasksLabel2=
+en.WizardInstalling=Installing
+en.InstallingLabel=
+en.FinishedHeadingLabel=All set
+en.FinishedLabelNoIcons=Finanza is installed.
+en.FinishedLabel=Finanza is installed.
+en.ClickFinish=
+en.ClickNext=
+en.ButtonNext=&Next
+en.ButtonInstall=&Install
+en.ButtonFinish=&Finish
+en.ButtonCancel=Cancel
+en.ButtonBack=< &Back
+
+[CustomMessages]
+fr.Desktop=Icône sur le Bureau
+en.Desktop=Desktop icon
+fr.Startup=Lancer Finanza au démarrage de Windows
+en.Startup=Start Finanza with Windows
+fr.Open=Ouvrir Finanza
+en.Open=Open Finanza
 
 [Tasks]
-Name: "desktopicon"; Description: "Icône sur le Bureau"
-Name: "startup"; Description: "Lancer Finanza au démarrage de Windows"; Flags: unchecked
+Name: "desktopicon"; Description: "{cm:Desktop}"
+Name: "startup"; Description: "{cm:Startup}"; Flags: unchecked
 
 [InstallDelete]
 ; le code est remplacé en entier à chaque mise à jour (les données, elles, sont ailleurs et ne sont jamais touchées)
@@ -86,7 +120,7 @@ Name: "{autodesktop}\Finanza"; Filename: "{app}\Finanza.exe"; Parameters: "-m fi
 Name: "{userstartup}\Finanza"; Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur --arriere-plan"; WorkingDir: "{app}"; IconFilename: "{app}\finanza.ico"; Tasks: startup
 
 [Run]
-Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{app}"; Description: "Ouvrir Finanza"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{app}"; Description: "{cm:Open}"; Flags: nowait postinstall skipifsilent
 ; après une mise à jour lancée depuis l'app (installation silencieuse), Finanza redémarre tout seul
 Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{app}"; Flags: nowait; Check: WizardSilent
 
@@ -95,11 +129,19 @@ Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{a
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -Command ""Get-Process Finanza -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -like '{app}\*' } | Stop-Process -Force"""; Flags: runhidden; RunOnceId: "StopFinanza"
 
 [UninstallDelete]
+Type: files; Name: "{app}\langue.txt"
 Type: filesandordirs; Name: "{app}\__pycache__"
 Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\Lib"
 
 [Code]
+// La langue choisie à l'installation est celle de l'app au premier lancement
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+    SaveStringToFile(ExpandConstant('{app}\langue.txt'), ActiveLanguage, False);
+end;
+
 // La page Options est la dernière avant l'installation : son bouton dit « Installer »
 procedure CurPageChanged(CurPageID: Integer);
 begin

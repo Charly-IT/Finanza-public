@@ -21,12 +21,14 @@ Les mises à jour se font depuis l'app : un bandeau prévient quand une nouvelle
 
 - **Patrimoine** : tes comptes (courant, livrets, assurance vie, PEA, crypto, emprunts…), leur évolution et leur répartition.
 - **Connexions** : banque (Enable Banking, accès agréé DSP2, gratuit pour tes propres comptes), export du courtier, plateformes crypto
-  (Binance, Coinbase, Kraken, Bitpanda) avec une clé en lecture seule, relevés importés tout seuls depuis ton dossier Téléchargements.
+  (Binance, Coinbase, Kraken, Bitpanda, OKX, KuCoin, Bitstamp) avec une clé en lecture seule, relevés importés tout seuls depuis ton dossier Téléchargements.
   Jamais d'identifiant de banque, jamais d'ordre ni de virement.
-- **Bourse et crypto** : note tes titres et leur prix de revient, ou une adresse publique Bitcoin, Ethereum ou Solana : la valeur et les plus-values se calculent seules.
+- **Bourse et crypto** : note tes titres et leur prix de revient, ou une adresse publique (Bitcoin, Ethereum, Solana, Base, Arbitrum, Polygon, BNB Chain, Litecoin, Cardano…) : la valeur et les plus-values se calculent seules.
 - **Budget** : importe le relevé CSV de ta banque, classe tes dépenses par catégorie avec des règles automatiques, fixe un budget par catégorie.
 - **Objectifs** : un montant, une date, les comptes qui y servent ; Finanza calcule l'effort mensuel.
 - **Projection** : ton patrimoine dans 5 à 40 ans, avec tes versements, tes rendements et l'inflation.
+- **Ton pays** : taux de l'épargne réglementée, fiscalité des gains et inflation de ton pays ; rendements calculés automatiquement d'après les marchés.
+- **Français ou anglais**, choisi à l'installation ; affichage en euros ou en dollars d'un clic.
 - **Alertes** : notifications Windows quand un solde est à mettre à jour, qu'un cours franchit un prix, qu'un budget ou un objectif est atteint.
 - **Sauvegarde** : copie automatique chaque jour, export et import pour changer de PC.
 - **Personnalisable de A à Z** : pages, cartes déplaçables et redimensionnables, thèmes, règles de calcul, sources de données au choix.

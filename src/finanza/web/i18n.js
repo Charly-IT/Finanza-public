@@ -1,0 +1,241 @@
+/* Langue de l'interface. Le français est la langue d'origine ; en anglais, les textes connus sont traduits à l'affichage.
+   La langue vient du profil (choisie à l'installation, modifiable dans Réglages › Profil). */
+const I18N_LANG = localStorage.getItem("fzLang") || "fr";
+const I18N_EN = {
+  // navigation et pages
+  "Accueil": "Home", "Dépenses": "Spending", "Épargne": "Savings", "Placements": "Investments", "Patrimoine": "Net worth",
+  "Outils": "Tools", "Budget": "Budget", "Objectifs": "Goals", "Projection": "Projection", "Réglages": "Settings",
+  "Masquer": "Hide", "Afficher": "Show", "Verrouiller": "Lock", "Notifications": "Notifications", "Modifier la page": "Edit page",
+  "Terminé": "Done", "Ajouter une carte": "Add a card", "Réinitialiser la page": "Reset page",
+  // onglets des réglages
+  "Mise en route": "Getting started", "Pages": "Pages", "Comptes": "Accounts", "Sources": "Sources", "Alertes": "Alerts",
+  "Apparence": "Appearance", "Profil": "Profile", "Sécurité": "Security", "Sauvegarde": "Backup", "Mises à jour": "Updates", "Aide": "Help",
+  // cartes
+  "Patrimoine total": "Total net worth", "À venir": "Coming up", "Banque": "Bank", "Crypto": "Crypto", "Cryptos": "Crypto",
+  "Biens": "Assets", "Dettes": "Debts", "Investi": "Invested", "Lignes": "Holdings", "Mes lignes": "My holdings",
+  "Coussin de sécurité": "Safety cushion", "Dépensé ce mois": "Spent this month", "Effort par mois": "Monthly effort",
+  "Mis de côté ce mois": "Saved this month", "Mois par mois": "Month by month", "Part en crypto": "Crypto share",
+  "Placements · vue d'ensemble": "Investments overview", "Épargne · vue d'ensemble": "Savings overview",
+  "Plus-values latentes": "Unrealised gains", "Reste du mois": "Left this month", "Revenus du mois": "Income this month",
+  "Solde à mettre à jour": "Balance to update", "Soldes à mettre à jour": "Balances to update", "À classer": "To sort",
+  "Ajouter un compte": "Add an account", "Archivés": "Archived", "Mes comptes": "My accounts", "Patrimoine net": "Net worth",
+  "Répartition": "Allocation", "Évolution du patrimoine": "Net worth history", "Appareils connectés": "Connected devices",
+  "Changer le code": "Change PIN", "Journal des connexions": "Sign-in log", "Tableaux de bord par défaut": "Default dashboards",
+  "Thème": "Theme", "Devises": "Currencies", "Inflation": "Inflation", "Marchés": "Markets", "Performance": "Performance",
+  "Sentiment crypto": "Crypto sentiment", "Sources de données": "Data sources", "Taux de la BCE": "ECB rate",
+  "Budget du mois": "This month's budget", "Catégories": "Categories", "Crédit": "Credit", "Débit": "Debit",
+  "Dernières opérations": "Latest transactions", "Dépenses par catégorie": "Spending by category", "Import automatique": "Automatic import",
+  "Importer un relevé": "Import a statement", "Libellé": "Label", "Montant": "Amount", "Opérations": "Transactions",
+  "Par catégorie": "By category", "Pour commencer": "Getting started", "Revenus et dépenses": "Income and spending",
+  "Règles de classement": "Sorting rules", "Vue d'ensemble": "Overview", "Fiscalité": "Taxes", "Patrimoine projeté": "Projected net worth",
+  "Règles de calcul": "Calculation rules", "Tes comptes": "Your accounts", "Connexion bancaire": "Bank connection",
+  "Progression": "Progress", "Sauvegardes": "Backups", "Applications": "Apps", "Suivi": "Tracking",
+  // types de comptes
+  "Compte courant": "Current account", "Livret d'épargne": "Savings account", "Épargne bloquée (PEL, CAT…)": "Locked savings",
+  "PEA / compte-titres": "Brokerage account", "Assurance vie": "Life insurance", "Épargne retraite (PER…)": "Retirement savings",
+  "Immobilier": "Real estate", "Autre bien": "Other asset", "Emprunt": "Loan",
+  // formulaires et boutons
+  "Ajouter": "Add", "Annuler": "Cancel", "Enregistrer": "Save", "Supprimer": "Delete", "Modifier": "Edit", "Valider": "Confirm",
+  "Confirmer": "Confirm", "Retour": "Back", "Passer": "Skip", "Commencer": "Start", "Changer": "Change", "Copier": "Copy",
+  "Installer": "Install", "Désinstaller": "Uninstall", "Importer": "Import", "Télécharger": "Download", "Restaurer": "Restore",
+  "Relier": "Connect", "Retirer": "Remove", "Activer": "Enable", "Renouveler": "Renew", "Se connecter": "Sign in",
+  "Déconnecter": "Sign out", "Mettre à jour": "Update", "Vérifier maintenant": "Check now", "Voir les opérations": "See transactions",
+  "Gérer les comptes": "Manage accounts", "Ajouter des comptes": "Add accounts", "Créer un objectif": "Create a goal",
+  "Ajuster la projection": "Adjust projection", "Supprimer le compte": "Delete account", "Afficher sur l'accueil": "Show on home",
+  "Nom": "Name", "Type": "Type", "Date": "Date", "Prénom": "First name", "Devise": "Currency", "Pays": "Country", "Langue": "Language",
+  "Solde actuel": "Current balance", "Nouveau solde": "New balance", "Code actuel": "Current PIN", "Nouveau code (6 chiffres)": "New PIN (6 digits)",
+  "Montant à atteindre": "Target amount", "Date (facultatif)": "Date (optional)", "Quantité": "Quantity", "Prix": "Price",
+  "Prix de revient": "Cost basis", "Prix de revient (facultatif)": "Cost basis (optional)", "Rendement": "Return", "Horizon": "Horizon",
+  "Taux choisi": "Chosen rate", "Ne pas en tenir compte": "Ignore", "Officielle (Eurostat), sinon le taux choisi": "Official (Eurostat), else the chosen rate",
+  "Sans catégorie": "Uncategorised", "Toutes les catégories": "All categories", "Tous les mois": "All months",
+  "Nouvelle catégorie": "New category", "Créer la règle": "Create rule", "Toutes les opérations": "All transactions",
+  "Profil enregistré.": "Profile saved.", "Compte ajouté.": "Account added.", "Compte enregistré.": "Account saved.",
+  "Compte supprimé.": "Account deleted.", "Solde enregistré.": "Balance saved.", "Sauvegarde faite.": "Backup done.",
+  "Code changé.": "PIN changed.", "Carte ajoutée.": "Card added.", "Opération ajoutée.": "Transaction added.",
+  "Ajouter un compte bancaire": "Add a bank account", "Aucun compte pour l'instant.": "No account yet.",
+  "Euro": "Euro", "Franc suisse": "Swiss franc", "Livre sterling": "Pound sterling", "Dollar américain": "US dollar", "Dollar canadien": "Canadian dollar",
+  "Clair": "Light", "Sombre": "Dark", "Automatique": "Automatic",
+  // pays
+  "France": "France", "Belgique": "Belgium", "Suisse": "Switzerland", "Allemagne": "Germany", "Espagne": "Spain", "Italie": "Italy",
+  "Pays-Bas": "Netherlands", "Autriche": "Austria", "Irlande": "Ireland", "Finlande": "Finland", "Grèce": "Greece",
+  "Danemark": "Denmark", "Suède": "Sweden", "Norvège": "Norway", "Pologne": "Poland", "Tchéquie": "Czechia",
+  "Royaume-Uni": "United Kingdom", "États-Unis": "United States", "Maroc": "Morocco", "Sénégal": "Senegal", "Côte d'Ivoire": "Ivory Coast",
+  // textes des pages
+  "Prochaine étape": "Next step",
+  "Ton profil": "Your profile",
+  "Continuer": "Continue",
+  "La courbe apparaît dès que tu notes un deuxième solde, à une autre date.": "The chart appears once you record a second balance on another date.",
+  "Rien de prévu.": "Nothing planned.",
+  "Fixer un objectif": "Set a goal",
+  "Importe le relevé CSV de ta banque pour suivre ton budget.": "Import your bank's CSV statement to track your budget.",
+  "Fixe-toi un objectif : un montant, une date, les comptes qui y servent.": "Set yourself a goal: an amount, a date, the accounts that fund it.",
+  "Disposition": "Layout",
+  "Menu": "Menu",
+  "importe un relevé": "import a statement",
+  "importe un relevé dans Budget": "import a statement in Budget",
+  "Importe un relevé dans Budget : Finanza calcule combien de mois de dépenses ton épargne couvre.": "Import a statement in Budget: Finanza works out how many months of spending your savings cover.",
+  "aucun objectif daté": "no dated goal",
+  "Chargement…": "Loading…",
+  "Plus-value": "Gain",
+  "Note tes prix de revient dans la fiche de chaque compte pour voir ta plus-value.": "Enter cost basis in each account to see your gain.",
+  "Or": "Gold",
+  "Pétrole Brent": "Brent oil",
+  "Note le prix de revient de tes titres et cryptos (fiche du compte), ou le montant versé sur une assurance vie : Finanza calcule tes plus-values.": "Enter the cost basis of your holdings (account page), or the amount paid into a life insurance: Finanza works out your gains.",
+  "Liquidités": "Cash",
+  "Peur extrême": "Extreme fear",
+  "Peur": "Fear",
+  "Neutre": "Neutral",
+  "Avidité": "Greed",
+  "Avidité extrême": "Extreme greed",
+  "note tes prix de revient": "enter your cost basis",
+  "aujourd'hui": "today",
+  "Tous tes soldes datent de moins d'un mois.": "All your balances are less than a month old.",
+  "Mois": "Month",
+  "Total": "Total",
+  "Variation": "Change",
+  "en cours": "in progress",
+  "Import": "Import",
+  "Règles": "Rules",
+  "Aucune opération. Importe le relevé CSV de ta banque pour commencer.": "No transactions. Import your bank's CSV statement to start.",
+  "Nouvel objectif": "New goal",
+  "5 ans": "5 years",
+  "10 ans": "10 years",
+  "15 ans": "15 years",
+  "20 ans": "20 years",
+  "30 ans": "30 years",
+  "40 ans": "40 years",
+  "Versé": "Paid in",
+  "Gains": "Gains",
+  "rendements composés": "compound returns",
+  "Fourchette": "Range",
+  "prudent – favorable": "cautious – favourable",
+  "Scénario central": "Central scenario",
+  "Prudent à favorable (±2 points)": "Cautious to favourable (±2 points)",
+  "Montant versé": "Amount paid in",
+  "Laisse le rendement vide pour utiliser la règle du type de compte. Pour un emprunt, le versement est la mensualité.": "Leave the return empty to use the account type's rule. For a loan, the payment is the monthly instalment.",
+  "% / an": "% / yr",
+  "Versement": "Payment",
+  "€ / mois": "€ / month",
+  "Mensualité": "Instalment",
+  "Pas d'intérêts.": "No interest.",
+  "Taux automatiques : épargne réglementée de ton pays, rendement réel des marchés. Écris un taux pour le remplacer ; efface-le pour revenir à l'automatique.": "Automatic rates: your country's regulated savings, real market returns. Type a rate to override it; clear it to go back to automatic.",
+  "auto · pas d'intérêts": "auto · no interest",
+  "auto · valeur par défaut": "auto · default value",
+  "auto · pas de rendement": "auto · no return",
+  "Étapes": "Steps",
+  "À faire": "To do",
+  "Ouvrir": "Open",
+  "Revoir": "Review",
+  "Ton prénom et ta devise.": "Your name and currency.",
+  "Le code qui protège tes données.": "The PIN that protects your data.",
+  "Relie ta banque ou saisis tes soldes.": "Connect your bank or enter your balances.",
+  "Mise en route commencée": "Getting started begun",
+  "Maison": "House",
+  "Portefeuille": "Wallet",
+  "Courbe": "Curve",
+  "Pièces": "Coins",
+  "Objectif": "Goal",
+  "Calendrier": "Calendar",
+  "Liste": "List",
+  "Monde": "World",
+  "Grille": "Grid",
+  "Bouclier": "Shield",
+  "Livre": "Book",
+  "Nom de la nouvelle page": "New page name",
+  "Ex. Compte courant": "E.g. Current account",
+  "Choisir le fichier .pem": "Choose the .pem file",
+  "La clé reste chiffrée sur ce PC. Elle ne permet que de lire tes comptes.": "The key stays encrypted on this PC. It can only read your accounts.",
+  "Toutes": "All",
+  "Bourse": "Stocks",
+  "Économie": "Economy",
+  "Installée": "Installed",
+  "Envoyé :": "Sent:",
+  "Rien de personnel.": "Nothing personal.",
+  "Finanza vérifie tes alertes toutes les 15 minutes, tant qu'il est ouvert ou lancé en arrière-plan.": "Finanza checks your alerts every 15 minutes while it is open or running in the background.",
+  "Notifications Windows": "Windows notifications",
+  "Envoyer une notification d'essai": "Send a test notification",
+  "Objectif atteint": "Goal reached",
+  "Nouvelle alerte": "New alert",
+  "Cours": "Price",
+  "Après": "After",
+  "jours": "days",
+  "Dernières notifications": "Latest notifications",
+  "Aucune notification pour l'instant.": "No notifications yet.",
+  "gardé sur cet appareil": "kept on this device",
+  "Améthyste": "Amethyst",
+  "Minuit": "Midnight",
+  "Nacre": "Pearl",
+  "Verre": "Glass",
+  "Disponible avec une adresse nommée (https).": "Available with a named address (https).",
+  "Dossier :": "Folder:",
+  "Sauvegarder maintenant": "Back up now",
+  "Exporter mes données": "Export my data",
+  "Importer un export": "Import an export",
+  "Tu as la dernière version.": "You have the latest version.",
+  "Mise à jour disponible": "Update available",
+  "Premiers pas": "First steps",
+  "Comptes et soldes": "Accounts and balances",
+  "Objectifs et projection": "Goals and projection",
+  "Sauvegarde et changement de PC": "Backup and moving PC",
+  "Confidentialité et sécurité": "Privacy and security",
+  "À propos": "About",
+  "Dossier des données :": "Data folder:",
+  "Code source et signalement d'un problème :": "Source code and bug reports:",
+  "Changer de PC": "Move to a new PC",
+  "Ajouter une page": "Add a page",
+  "Comptes reliés": "Connected accounts",
+  "Saisie manuelle": "Manual entry",
+  "Plus d'informations": "More information",
+  "Fermer": "Close",
+  // périodes
+  "1M": "1M", "6M": "6M", "1A": "1Y", "Tout": "All", "depuis hier": "since yesterday", "30 jours": "30 days", "1 an": "1 year",
+};
+const I18N_RE = [
+  [/^(\d+) sur (\d+)$/, (m, a, b) => `${a} of ${b}`],
+  [/^Prochaine étape : (.+)\.$/, (m, t) => `Next step: ${tr(t)}.`],
+  [/^(Épargne|Placements) · (.+)$/, (m, d, n) => `${tr(d)} · ${n}`],
+  [/^(Compte courant|Livret d'épargne|PEA \/ compte-titres|Crypto|Emprunt|Assurance vie|Immobilier) · (.+)$/, (m, t, v) => `${tr(t)} · ${v}`],
+  [/^Dans (\d+) ans \((\d+)\)$/, (m, n, y) => `In ${n} years (${y})`],
+  [/^soit (.+) d'aujourd'hui$/, (m, v) => `i.e. ${v} in today's money`],
+  [/^dont (.+) \/ mois$/, (m, v) => `incl. ${v} / month`],
+  [/^sur (\d+) comptes?$/, (m, n) => `across ${n} account${n > 1 ? "s" : ""}`],
+  [/^(\d+) installées? sur (\d+)$/, (m, a, b) => `${a} installed of ${b}`],
+  [/^Carte (.+)$/, (m, t) => `${tr(t)} card`],
+  [/^Installée il y a .+$/, (m) => m.replace("Installée il y a", "Installed").replace("dernier appel réussi", "last success").replace(/il y a /g, "").replace("à l'instant", "just now").replace("jamais", "never").replace(/ appels?/, " calls")],
+  [/^(\d+) comptes?$/, (m, n) => `${n} account${n > 1 ? "s" : ""}`],
+  [/^Réglages · (.+)$/, (m, t) => `Settings · ${tr(t)}`],
+  [/^(.+) · Finanza$/, (m, t) => `${tr(t)} · Finanza`],
+  [/^version (.+)$/, (m, v) => `version ${v}`],
+];
+
+function tr(s) {
+  if (I18N_LANG !== "en" || !s) return s;
+  const k = s.trim();
+  if (I18N_EN[k] != null) return s.replace(k, I18N_EN[k]);
+  for (const [re, f] of I18N_RE) { const m = k.match(re); if (m) return s.replace(k, f(...m)); }
+  return s;
+}
+
+function i18nApply(root) {
+  if (I18N_LANG !== "en") return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentNode && /^(SCRIPT|STYLE|TEXTAREA)$/.test(n.parentNode.nodeName) ? 2 : 1) });
+  for (let n = w.nextNode(); n; n = w.nextNode()) { const t = tr(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t; }
+  if (root.querySelectorAll) root.querySelectorAll("[placeholder],[title],[aria-label]").forEach((el) => {
+    for (const a of ["placeholder", "title", "aria-label"]) { const v = el.getAttribute(a); if (v) { const t = tr(v); if (t !== v) el.setAttribute(a, t); } }
+  });
+}
+
+if (I18N_LANG === "en") {
+  document.documentElement.lang = "en";
+  const run = () => {
+    i18nApply(document.body);
+    new MutationObserver((ms) => {
+      for (const m of ms) {
+        if (m.type === "characterData") { const t = tr(m.target.nodeValue); if (t !== m.target.nodeValue) m.target.nodeValue = t; }
+        else m.addedNodes.forEach((n) => { if (n.nodeType === 3) { const t = tr(n.nodeValue); if (t !== n.nodeValue) n.nodeValue = t; } else if (n.nodeType === 1) i18nApply(n); });
+      }
+      const t = tr(document.title); if (t !== document.title) document.title = t;
+    }).observe(document.body, { childList: true, subtree: true, characterData: true });
+  };
+  if (document.body) run(); else document.addEventListener("DOMContentLoaded", run);
+}

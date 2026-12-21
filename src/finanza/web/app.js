@@ -33,6 +33,7 @@ const SH_ICONS = {
   globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/>',
   lock: '<rect x="4.5" y="10.5" width="15" height="10.5" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3M12 15v2"/>',
   eye: '<path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
+  download: '<path d="M12 3v12M7 10l5 5 5-5M5 21h14"/>',
   eyeoff: '<path d="M10.6 5.1A10.8 10.8 0 0 1 12 5c6.4 0 10 7 10 7a17 17 0 0 1-2.7 3.6M6.6 6.6A17 17 0 0 0 2 12s3.6 7 10 7a9.7 9.7 0 0 0 5.4-1.6M3 3l18 18M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   scan: '<path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9.5v1M15 9.5v1M12 9.5V13h-1M9.5 16a3.5 3.5 0 0 0 5 0"/>',
   device: '<rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M11 18.5h2"/>',
@@ -109,7 +110,9 @@ function shBuild() {
       <div class="tb-acc" role="group" aria-label="Affichage">
         <a class="icon-btn sh-bell" id="sh-bell" href="#/reglages/alertes" title="Alertes" aria-label="Alertes">${shIcon("bell")}<em hidden></em></a>
         <button class="icon-btn" id="sh-eye" type="button" title="Masquer les montants" aria-label="Masquer les montants">${shIcon("eye")}</button>
+        <button class="icon-btn sh-cur" id="sh-cur" type="button" title="Afficher en dollars" aria-label="Afficher en dollars">${esc(cdViewSym())}</button>
         <button class="icon-btn" id="sh-lock" type="button" title="Verrouiller" aria-label="Verrouiller Finanza" hidden>${shIcon("lock")}</button>
+        <a class="icon-btn sh-upd" id="sh-upd" href="#/reglages/maj" title="Mise à jour disponible" aria-label="Mise à jour disponible" hidden>${shIcon("download")}<em></em></a>
         <a class="icon-btn tb-set" href="#/reglages" data-route="settings" title="Réglages" aria-label="Réglages">${shIcon("gear")}</a></div></div>`;
   const tab = pages.slice(0, 4);
   $("#tabbar").innerHTML = tab.map((p) => link(p, "")).join("")
@@ -120,6 +123,12 @@ function shBuild() {
     <a href="#/reglages" data-route="settings">${shIcon("gear")}<span>Réglages</span></a></div>`;
   $("#sh-more").addEventListener("click", () => { $("#sheet").classList.add("open"); $("#sheet-back").classList.add("open"); });
   if (typeof lkWireTop === "function") lkWireTop();
+  cdWireCur();
+  updBanner();
+  api("/profile").then((p) => {                    // langue du profil (choisie à l'installation) : appliquée au premier affichage
+    state.profile = p;
+    if (p.lang && p.lang !== (localStorage.getItem("fzLang") || "fr")) { localStorage.setItem("fzLang", p.lang); location.reload(); }
+  }).catch(() => {});
   document.documentElement.style.setProperty("--top-h", `${$("#top").offsetHeight}px`);
 }
 function shClose() { $("#sheet").classList.remove("open"); $("#sheet-back").classList.remove("open"); }
@@ -226,11 +235,16 @@ async function setProfile(pane) {
   const p = state.profile = await api("/profile");
   pane.innerHTML = `<section class="card"><div class="card-h"><h2>Profil</h2></div>
     <form class="set-form" id="pf"><label for="pf_n">Prénom</label><input id="pf_n" maxlength="30" value="${esc(p.name)}">
+      <label for="pf_p">Pays</label><select id="pf_p" class="bu-sel">${(await api("/pays")).map((c) => `<option value="${c.code}" ${c.code === p.country ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
       <label for="pf_c">Devise</label><input id="pf_c" maxlength="3" value="${esc(p.currency)}">
+      <label for="pf_l">Langue</label><select id="pf_l" class="bu-sel"><option value="fr" ${p.lang === "fr" ? "selected" : ""}>Français</option><option value="en" ${p.lang === "en" ? "selected" : ""}>English</option></select>
       <div class="actions"><button class="btn" type="submit">Enregistrer</button></div></form></section>`;
+  $("#pf_p").addEventListener("change", async () => { const c = (await api("/pays")).find((x) => x.code === $("#pf_p").value); if (c) $("#pf_c").value = c.currency; });
   $("#pf").addEventListener("submit", async (e) => {
     e.preventDefault();
-    try { state.profile = await send("/profile", "PUT", { name: $("#pf_n").value, currency: $("#pf_c").value }); toast("Profil enregistré."); }
+    try { state.profile = await send("/profile", "PUT", { name: $("#pf_n").value, country: $("#pf_p").value, currency: $("#pf_c").value, lang: $("#pf_l").value });
+      if (state.profile.lang !== (localStorage.getItem("fzLang") || "fr")) { localStorage.setItem("fzLang", state.profile.lang); location.reload(); return; }
+      toast("Profil enregistré."); }
     catch (err) { toast(err.message); }
   });
 }
@@ -286,20 +300,14 @@ async function updInstall(btn) {
     setTimeout(() => location.reload(), 25000);
   } catch (e) { toast(e.message); btn.disabled = false; btn.textContent = "Mettre à jour"; }
 }
+/* Bouton de mise à jour en haut : visible seulement quand une nouvelle version existe */
 async function updBanner() {
   let u;
   try { u = await api("/update", { bg: true }); } catch { return; }
-  let b = $("#upd");
-  if (!u.available) { if (b) b.remove(); return; }
-  try { if (sessionStorage.getItem("fzUpdLater") === u.latest) return; } catch { /* rien */ }
-  if (!b) { b = document.createElement("div"); b.id = "upd"; b.className = "upd-banner"; b.setAttribute("role", "status"); document.body.appendChild(b); }
-  b.innerHTML = `<span>Version <b>${esc(u.latest)}</b> disponible</span>
-    ${u.can_install ? `<button class="btn" id="upd_go">Mettre à jour</button>` : `<a class="btn" href="${esc(u.url)}" target="_blank" rel="noopener noreferrer">Télécharger</a>`}
-    <a class="btn secondary" href="#/reglages/maj">Nouveautés</a>
-    <button class="icon-btn" id="upd_x" aria-label="Plus tard">${shIcon("close")}</button>`;
-  const go = $("#upd_go");
-  if (go) go.addEventListener("click", () => updInstall(go));
-  $("#upd_x").addEventListener("click", () => { try { sessionStorage.setItem("fzUpdLater", u.latest); } catch { /* rien */ } b.remove(); });
+  const b = $("#sh-upd");
+  if (!b) return;
+  b.hidden = !u.available;
+  if (u.available) { b.title = `Version ${u.latest} disponible`; b.setAttribute("aria-label", b.title); }
 }
 async function setUpdate(pane, force = false) {
   pane.innerHTML = `<section class="card"><div class="card-h"><h2>Mises à jour</h2></div><p class="muted">Vérification…</p></section>`;

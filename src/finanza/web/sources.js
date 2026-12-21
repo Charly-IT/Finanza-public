@@ -2,6 +2,9 @@
    Préfixe sr / SR_. Utilise $, esc, api, send, toast, shIcon, state, cdMoney, CD_CATALOG, CD_DRAW. */
 
 const SR = { list: null };
+const SR_CHAINS = [["btc", "Bitcoin", "mempool"], ["eth", "Ethereum", "blockscout"], ["sol", "Solana", "solana"], ["base", "Base", "evm"],
+  ["arbitrum", "Arbitrum", "evm"], ["optimism", "Optimism", "evm"], ["bsc", "BNB Chain", "evm"], ["polygon", "Polygon", "evm"],
+  ["avalanche", "Avalanche", "evm"], ["gnosis", "Gnosis", "evm"], ["ltc", "Litecoin", "litecoinspace"], ["ada", "Cardano", "koios"]];
 const SR_ICON = { Bourse: "trend", Crypto: "coins", Devises: "globe", Blockchain: "shield", "Économie": "bars" };
 const srAgo = (t) => {
   if (!t) return "jamais";
@@ -99,11 +102,11 @@ Object.assign(CD_DRAW, {
   async marches(b) {
     const d = await srCardData(b, "marches"); if (!d) return;
     b.innerHTML = `<ul class="list sr-q">${d.map((q) => q.error ? `<li><span class="t">${esc(q.symbol)}</span><span class="r muted small">indisponible</span></li>`
-      : `<li><span class="t">${esc(q.name)}<small>${esc(q.symbol)}</small></span><span class="r"><b data-pub>${srNum(q.price)} ${esc(q.currency)}</b>${srPct(q.change_pct)}</span></li>`).join("")}</ul>`;
+      : `<li>${lgIcon("stock", q.symbol, q.name)}<span class="t">${esc(q.name)}<small>${esc(q.symbol)}</small></span><span class="r"><b data-pub>${srNum(q.price)} ${esc(q.currency)}</b>${srPct(q.change_pct)}</span></li>`).join("")}</ul>`;
   },
   async cryptos(b) {
     const d = await srCardData(b, "cryptos"); if (!d) return;
-    b.innerHTML = `<ul class="list sr-q">${d.map((q) => `<li><span class="t">${esc(q.name)}</span><span class="r"><b data-pub>${cdMoney(q.price, { dec: q.price < 10 ? 4 : q.price < 1000 ? 2 : 0 })}</b>${srPct(q.change_pct)}</span></li>`).join("")}</ul>`;
+    b.innerHTML = `<ul class="list sr-q">${d.map((q) => `<li>${lgIcon("crypto", q.symbol, q.name)}<span class="t">${esc(q.name)}</span><span class="r"><b data-pub>${cdMoney(q.price, { dec: q.price < 10 ? 4 : q.price < 1000 ? 2 : 0 })}</b>${srPct(q.change_pct)}</span></li>`).join("")}</ul>`;
   },
   async devises(b) {
     const d = await srCardData(b, "devises"); if (!d) return;
@@ -160,7 +163,7 @@ async function srLinkSection(a, box, redraw) {
       ${kind === "bourse" ? `<div class="sr-imp"><label class="btn secondary small bk-file">${shIcon("up")}<span>Importer l'export du courtier</span><input type="file" id="sl_file" accept=".csv,.txt,text/csv" hidden></label>
         <span class="muted small">Fichier « portefeuille » ou « positions » au format CSV, depuis ton espace client.</span></div><div id="sl_ipv"></div>` : ""}
       ${kind === "crypto" ? `<form class="cd-form sr-addr" id="sl_a" autocomplete="off">
-        <label>Réseau<select id="sl_ch">${[["btc", "Bitcoin"], ["eth", "Ethereum"], ["sol", "Solana"]].map(([k, l]) => `<option value="${k}" ${(a.address || {}).chain === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+        <label>Réseau<select id="sl_ch">${SR_CHAINS.map(([k, l]) => `<option value="${k}" ${(a.address || {}).chain === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         <label>Adresse publique suivie<input id="sl_ad" value="${esc((a.address || {}).addr || "")}" placeholder="Ton adresse de réception" spellcheck="false"></label>
         <label>Prix de revient<input id="sl_ap" inputmode="decimal" value="${(a.address || {}).pru != null ? a.address.pru : ""}" placeholder="Facultatif"></label>
         <button class="btn secondary" type="submit">${a.address ? "Modifier" : "Suivre"}</button></form>
@@ -228,7 +231,7 @@ async function srLinkSection(a, box, redraw) {
     e.preventDefault();
     const v = box.querySelector("#sl_ad").value.trim();
     const ch = box.querySelector("#sl_ch").value;
-    const need = { btc: "mempool", eth: "blockscout", sol: "solana" }[ch];
+    const need = Object.fromEntries(SR_CHAINS.map(([k, , s]) => [k, s]))[ch];
     try {
       if (v && !srOn(need) && !(await srInstall(need))) return;
       await send(`/accounts/${a.id}`, "PUT", { address: v ? { chain: ch, addr: v, pru: box.querySelector("#sl_ap").value } : null });
@@ -254,12 +257,12 @@ CD_DRAW.performance = async (b) => {
       <a class="btn secondary small" href="#/reglages/comptes">Mes comptes</a></div>`;
     return;
   }
-  const lines = p.accounts.flatMap((a) => a.lines.map((l) => ({ ...l, acc: a.name }))).filter((l) => l.gain != null).sort((x, y) => Math.abs(y.gain) - Math.abs(x.gain)).slice(0, 5);
-  b.innerHTML = `<div class="cd-big ${p.gain >= 0 ? "pos" : "neg"}" data-pub>${sgn(p.gain)}</div>
+  const lines = p.accounts.flatMap((a) => a.lines.map((l) => ({ ...l, acc: a.name, crypto: /crypto/i.test(a.type_label) }))).filter((l) => l.gain != null).sort((x, y) => Math.abs(y.gain) - Math.abs(x.gain)).slice(0, 5);
+  b.innerHTML = `<div class="cd-big ${p.gain >= 0 ? "pos" : "neg"}">${sgn(p.gain)}</div>
     <p class="cd-sub">${p.gain_pct != null ? `${p.gain_pct >= 0 ? "+" : "−"}${srNum(Math.abs(p.gain_pct))} % · ` : ""}${cdMoney(p.value)} pour ${cdMoney(p.cost)} investis</p>
     <ul class="list sr-q">${p.accounts.map((a) => `<li><span class="t">${esc(a.name)}<small>${esc(a.type_label)}${a.partial ? " · lignes sans prix de revient exclues" : ""}</small></span>
-      <span class="r"><b data-pub>${cdMoney(a.value)}</b><span class="${a.gain >= 0 ? "pos" : "neg"}">${sgn(a.gain)}${a.gain_pct != null ? ` (${srNum(Math.abs(a.gain_pct))} %)` : ""}</span></span></li>`).join("")}</ul>
-    ${lines.length ? `<h3 class="cd-h3">Lignes qui comptent le plus</h3><ul class="list sr-q">${lines.map((l) => `<li><span class="t">${esc(l.name || l.symbol)}<small>${esc(l.acc)}</small></span>
+      <span class="r"><b>${cdMoney(a.value)}</b><span class="${a.gain >= 0 ? "pos" : "neg"}">${sgn(a.gain)}${a.gain_pct != null ? ` (${srNum(Math.abs(a.gain_pct))} %)` : ""}</span></span></li>`).join("")}</ul>
+    ${lines.length ? `<h3 class="cd-h3">Lignes qui comptent le plus</h3><ul class="list sr-q">${lines.map((l) => `<li>${lgIcon(l.crypto ? "crypto" : "stock", l.symbol, l.name || l.symbol)}<span class="t">${esc(l.name || l.symbol)}<small>${esc(l.acc)}</small></span>
       <span class="r"><span class="${l.gain >= 0 ? "pos" : "neg"}">${sgn(l.gain)}</span><small class="muted">${l.gain_pct != null ? `${l.gain_pct >= 0 ? "+" : "−"}${srNum(Math.abs(l.gain_pct))} %` : ""}</small></span></li>`).join("")}</ul>` : ""}`;
 };
 
@@ -286,6 +289,7 @@ async function srExchange(a, box, redraw) {
       <p class="muted small sr-exhelp" id="sl_exhelp"></p>
       <label>Clé d'API<input id="sl_exk" spellcheck="false" autocomplete="off" required></label>
       <label id="sl_exsl">Secret<textarea id="sl_exs" rows="2" spellcheck="false" autocomplete="off"></textarea></label>
+      <label id="sl_expl">Phrase secrète de la clé (passphrase)<input id="sl_exp" type="password" spellcheck="false" autocomplete="off"></label>
       <label class="al-sw" id="sl_exrl"><input type="checkbox" id="sl_exr"> Ma clé n'a que le droit de consulter</label>
       <button class="btn secondary" type="submit">Relier</button></form>`;
   const sel = box.querySelector("#sl_exid");
@@ -293,6 +297,7 @@ async function srExchange(a, box, redraw) {
     const e = EX[sel.value];
     box.querySelector("#sl_exhelp").textContent = e.help;
     box.querySelector("#sl_exsl").hidden = !e.fields.includes("secret");
+    box.querySelector("#sl_expl").hidden = !e.fields.includes("passphrase");
     box.querySelector("#sl_exrl").hidden = e.check;
     box.querySelector("#sl_exs").rows = sel.value === "coinbase" ? 5 : 2;
   };
@@ -304,7 +309,7 @@ async function srExchange(a, box, redraw) {
     btn.disabled = true;
     try {
       await send(`/accounts/${a.id}/exchange`, "POST", { exchange: sel.value, key: box.querySelector("#sl_exk").value,
-        secret: box.querySelector("#sl_exs").value, readonly: box.querySelector("#sl_exr").checked });
+        secret: box.querySelector("#sl_exs").value, passphrase: box.querySelector("#sl_exp").value, readonly: box.querySelector("#sl_exr").checked });
       toast(`${EX[sel.value].name} relié.`); redraw();
     } catch (err) { toast(err.message); btn.disabled = false; }
   });

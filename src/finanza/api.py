@@ -467,6 +467,17 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
             raise HTTPException(404, "Introuvable.")
         return src_guard(fn)
 
+    # --- logos (actions, ETF, cryptos), gardés sur ce PC ------------------------------------------
+    from .logos import Logos
+    logos = Logos(db)
+
+    @app.get("/api/logo/{kind}/{ident}")
+    def logo(kind: str, ident: str):
+        r = logos.get(kind, ident.upper() if kind == "stock" else ident.lower())
+        if not r:
+            raise HTTPException(404, "Pas de logo.")
+        return Response(content=r[0], media_type=r[1], headers={"Cache-Control": "private, max-age=604800"})
+
     # --- cartes des pages ---------------------------------------------------------------------
     @app.get("/api/cards/{pid}")
     def page_cards(pid: str):
@@ -613,6 +624,17 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     @app.delete("/api/goals/{gid}")
     def goals_delete(gid: str):
         return guard(goals.delete, gid)
+
+    # --- pays : épargne réglementée, fiscalité ------------------------------------------------------
+    from . import pays as pays_
+
+    @app.get("/api/pays")
+    def pays_list():
+        return pays_.countries()
+
+    @app.get("/api/pays/courant")
+    def pays_current():
+        return pays_.country(ws.profile()["country"])
 
     # --- projection et règles de calcul ------------------------------------------------------------
     @app.get("/api/projection")

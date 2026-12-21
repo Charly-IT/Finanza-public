@@ -53,11 +53,11 @@ async function pjRender(app, r, years) {
     <div class="dash" id="pj_grid"><section class="card pj-top" data-k="pj-top" data-w="8" data-h="5">
       <div class="card-h"><h2>Patrimoine projeté</h2></div>
       <div class="pj-kpis">
-        <div><small>Dans ${p.years} ans (${e.year})</small><b class="cd-big" data-pub>${cdMoney(e.nominal, { dec: 0 })}</b>
+        <div><small>Dans ${p.years} ans (${e.year})</small><b class="cd-big">${cdMoney(e.nominal, { dec: 0 })}</b>
           <span class="muted small">soit ${cdMoney(e.real, { dec: 0 })} d'aujourd'hui</span></div>
-        <div><small>Versé</small><b data-pub>${cdMoney(e.invested, { dec: 0 })}</b><span class="muted small">dont ${cdMoney(p.monthly_total, { dec: 0 })} / mois</span></div>
-        <div><small>Gains</small><b class="${p.gains >= 0 ? "pos" : "neg"}" data-pub>${cdMoney(p.gains, { dec: 0 })}</b><span class="muted small">rendements composés</span></div>
-        <div><small>Fourchette</small><b data-pub>${pjK(e.low)} – ${pjK(e.high)}</b><span class="muted small">prudent – favorable</span></div>
+        <div><small>Versé</small><b>${cdMoney(e.invested, { dec: 0 })}</b><span class="muted small">dont ${cdMoney(p.monthly_total, { dec: 0 })} / mois</span></div>
+        <div><small>Gains</small><b class="${p.gains >= 0 ? "pos" : "neg"}">${cdMoney(p.gains, { dec: 0 })}</b><span class="muted small">rendements composés</span></div>
+        <div><small>Fourchette</small><b>${pjK(e.low)} – ${pjK(e.high)}</b><span class="muted small">prudent – favorable</span></div>
       </div>
       ${pjSvg(p.series)}
       <div class="bu-leg pj-leg"><span><i class="pj-l-main"></i>Scénario central</span><span><i class="pj-l-band"></i>Prudent à favorable (±2 points)</span><span><i class="pj-l-inv"></i>Montant versé</span></div>
@@ -70,9 +70,15 @@ async function pjRender(app, r, years) {
         <label>Rendement<span class="pj-in"><input data-k="rate" inputmode="decimal" value="${a.own_rate ? pjNum(a.rate) : ""}" placeholder="${pjNum(s.rates[a.type])}"><em>% / an</em></span></label>
         <label>${a.debt ? "Mensualité" : "Versement"}<span class="pj-in"><input data-k="monthly" inputmode="decimal" value="${a.monthly ? pjNum(a.monthly) : ""}" placeholder="0"><em>€ / mois</em></span></label></li>`).join("")}</ul>
     </section>
-    <section class="card" data-k="pj-rules" data-w="8" data-h="4"><div class="card-h"><h2>Règles de calcul</h2></div>
-      <p class="muted small bu-intro">Rendement annuel moyen retenu pour chaque type de compte. Pour un emprunt, c'est son taux d'intérêt.</p>
-      <div class="pj-rates">${p.types.map((t) => `<label>${esc(t.label)}<span class="pj-in"><input data-rate="${t.id}" inputmode="decimal" value="${pjNum(s.rates[t.id])}"><em>%</em></span></label>`).join("")}</div>
+    ${s.country.taxes || s.country.regulated.length ? `<section class="card" data-k="pj-pays" data-w="4" data-h="4"><div class="card-h"><h2>Fiscalité</h2><span class="more">${esc(s.country.name)}</span></div>
+      <ul class="list pj-tax">${s.country.regulated.map((r) => `<li><span class="t">${esc(r.name)}<small>depuis le ${new Date(r.since + "T12:00:00").toLocaleDateString("fr-FR")}</small></span><span class="r"><b>${pjNum(r.rate)} %</b></span></li>`).join("")}
+      ${s.country.taxes ? p.types.filter((t) => s.country.taxes[t.id] && s.country.taxes[t.id].note).map((t) => `<li title="${esc(s.country.taxes[t.id].note)}"><span class="t">${esc(t.label)}<small>${esc(s.country.taxes[t.id].note)}</small></span><span class="r"><b>${pjNum(s.country.taxes[t.id].rate)} %</b></span></li>`).join("") : ""}</ul>
+      ${s.country.tax_source ? `<p class="muted small sr-foot">${esc(s.country.tax_source)}</p>` : ""}</section>` : ""}
+    <section class="card" data-k="pj-rules" data-w="8" data-h="4"><div class="card-h"><h2>Règles de calcul</h2><span class="more">${esc(s.country.name)}</span></div>
+      <p class="muted small bu-intro">Taux automatiques : épargne réglementée de ton pays, rendement réel des marchés. Écris un taux pour le remplacer ; efface-le pour revenir à l'automatique.</p>
+      <div class="pj-rates">${p.types.map((t) => { const own = s.own_rates.includes(t.id), a = s.auto[t.id];
+        return `<label>${esc(t.label)}<span class="pj-in"><input data-rate="${t.id}" inputmode="decimal" value="${own ? pjNum(s.rates[t.id]) : ""}" placeholder="${pjNum(a ? a.rate : s.rates[t.id])}"><em>%</em></span>
+          <small class="pj-src ${own ? "" : "auto"}">${own ? "choisi" : `auto · ${esc(a ? a.source : "")}`}</small></label>`; }).join("")}</div>
       <div class="cd-form pj-infl"><label>Inflation<select id="pj_im" class="bu-sel">
           <option value="auto" ${s.inflation.mode === "auto" ? "selected" : ""}>Officielle (Eurostat), sinon le taux choisi</option>
           <option value="manuel" ${s.inflation.mode === "manuel" ? "selected" : ""}>Taux choisi</option>
@@ -94,7 +100,7 @@ CD_ORDER.push("projection");
 CD_DRAW.projection = async (b) => {
   const p = await api("/projection");
   if (!p.accounts.length) { b.innerHTML = `<div class="cd-empty"><p>Ajoute tes comptes pour voir la projection.</p></div>`; return; }
-  b.innerHTML = `<div class="cd-big" data-pub>${cdMoney(p.end.nominal, { dec: 0 })}</div>
+  b.innerHTML = `<div class="cd-big">${cdMoney(p.end.nominal, { dec: 0 })}</div>
     <p class="cd-sub">en ${p.end.year}, dans ${p.years} ans · ${cdMoney(p.end.real, { dec: 0 })} d'aujourd'hui</p>
     ${pjSvg(p.series, 170)}<p class="small"><a href="#/projection">Ajuster la projection</a></p>`;
 };

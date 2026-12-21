@@ -2158,3 +2158,27 @@ body.fzg-edit .cd-card[data-own] > .card-h h2 { display: none; }
 .dm-tbl td:first-child::first-letter { text-transform: uppercase; }
 .cd-rep .p { white-space: nowrap; }
 .dm-tbl tr:last-child td { border-bottom: 0; }
+/* ---------- bandeau : devise affichée, mise à jour ---------- */
+.sh-cur { font-weight: 700; font-size: .95rem; min-width: 36px; }
+.sh-upd { position: relative; color: var(--accent) !important; }
+.sh-upd[hidden] { display: none !important; }
+.sh-upd em { position: absolute; top: 5px; right: 5px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--bg-0); }
+/* ---------- Réglages et onglets du Budget : cartes côte à côte, à la même hauteur ---------- */
+.set-pane > * { margin: 0 !important; }
+.set-pane { display: grid; gap: 1rem; margin-top: .2rem; }
+@media (min-width: 1080px) {
+  .set-pane { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+  .set-pane > :only-child, .set-pane > .wide, .set-pane > .dash, .set-pane > .empty, .set-pane > :last-child:nth-child(odd) { grid-column: 1 / -1; }
+}
+/* ---------- logos ---------- */
+.lg { position: relative; flex: 0 0 auto; width: 30px; height: 30px; border-radius: 9px; overflow: hidden; display: grid; place-items: center;
+  background: hsl(var(--lg-h) 45% 32%); color: #fff; font-weight: 700; font-size: .82rem; margin-right: .65rem; }
+.lg img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #fff; }
+.sr-q li, .dm-lines li { display: flex; align-items: center; }
+.sr-q li .t, .dm-lines li .t { flex: 1; min-width: 0; }
+.pj-src { display: block; font-size: .72rem; color: var(--muted); margin-top: .2rem; line-height: 1.25; }
+.pj-src.auto { color: var(--accent); }
+.pj-tax li .t small { white-space: normal; }
+.pj-tax li { display: flex; align-items: flex-start; gap: .75rem; }
+.pj-tax li .t { flex: 1; min-width: 0; }
+.pj-tax li .r { flex: 0 0 auto; white-space: nowrap; }

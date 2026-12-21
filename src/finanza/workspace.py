@@ -42,6 +42,17 @@ def _layout_key(page: str) -> str:
     return re.sub(r"[^a-z0-9:_-]", "", str(page).lower())[:40]
 
 
+
+def _install_lang() -> str:
+    """Langue choisie dans l'installateur (fichier langue.txt à côté de Finanza.exe), français sinon."""
+    import sys
+    from pathlib import Path
+    try:
+        v = (Path(sys.executable).parent / "langue.txt").read_text(encoding="utf-8", errors="ignore").strip().lower()
+    except OSError:
+        return "fr"
+    return v if v in ("fr", "en") else "fr"
+
 class Workspace:
     def __init__(self, db: Database):
         self.db = db
@@ -169,7 +180,8 @@ class Workspace:
     # --- profil ----------------------------------------------------------------------------
     def profile(self) -> dict:
         pr = self.db.kv_get("profile", None) or {}
-        return {"name": str(pr.get("name") or ""), "currency": pr.get("currency") or "EUR"}
+        return {"name": str(pr.get("name") or ""), "currency": pr.get("currency") or "EUR", "country": pr.get("country") or "FR",
+                "lang": pr.get("lang") or _install_lang()}
 
     def profile_save(self, body: dict) -> dict:
         pr = self.db.kv_get("profile", None) or {}
@@ -180,6 +192,18 @@ class Workspace:
             if not re.fullmatch(r"[A-Z]{3}", cur):
                 raise ValueError("Devise inconnue (code à 3 lettres, comme EUR).")
             pr["currency"] = cur
+        if "country" in body:
+            from .pays import COUNTRIES
+            c = str(body["country"] or "").upper()
+            if c not in COUNTRIES:
+                raise ValueError("Pays non pris en charge.")
+            pr["country"] = c
+            if "currency" not in body:
+                pr["currency"] = COUNTRIES[c][1]
+        if "lang" in body:
+            if body["lang"] not in ("fr", "en"):
+                raise ValueError("Langue non prise en charge.")
+            pr["lang"] = body["lang"]
         self.db.kv_set("profile", pr)
         return self.profile()
 

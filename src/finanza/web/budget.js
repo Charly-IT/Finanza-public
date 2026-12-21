@@ -28,7 +28,7 @@ async function buRender(app, r) {
   document.title = "Budget · Finanza";
   app.innerHTML = `<div class="topline"><h1>Budget</h1></div>
     <nav class="seg" role="tablist">${BU_TABS.map(([k, l]) => `<a href="#/budget/${k}" role="tab" aria-selected="${k === tab}">${l}</a>`).join("")}</nav>
-    <div id="bu_pane"></div>`;
+    <div id="bu_pane" class="set-pane"></div>`;
   const pane = $("#bu_pane");
   await buLoadCats();
   if (tab === "importer") return buImport(pane);
@@ -235,7 +235,7 @@ Object.assign(CD_DRAW, {
     const s = await buCardData(b); if (!s) return;
     const pct = s.budget ? Math.min(100, (s.budget_spent / s.budget) * 100) : null;
     b.innerHTML = `<p class="cd-sub">${buMonthName(s.month)}</p>
-      <div class="cd-big ${s.left < 0 ? "neg" : ""}" data-pub>${cdMoney(s.left)}</div><p class="cd-sub">reste à vivre</p>
+      <div class="cd-big ${s.left < 0 ? "neg" : ""}">${cdMoney(s.left)}</div><p class="cd-sub">reste à vivre</p>
       <div class="cd-kv"><span>Revenus<b>${cdMoney(s.income)}</b></span><span>Dépenses<b>${cdMoney(s.spent)}</b></span></div>
       ${pct != null ? `<div class="bu-bar"><i class="${pct >= 100 ? "over" : ""}" style="width:${pct}%"></i></div><p class="muted small">${cdMoney(s.budget_spent)} sur ${cdMoney(s.budget)} de budgets (${Math.round((s.budget_spent / s.budget) * 100)} %)</p>` : ""}
       ${s.uncategorized ? `<p class="small"><a href="#/budget/operations">${s.uncategorized} opération${s.uncategorized > 1 ? "s" : ""} à classer</a></p>` : ""}`;
@@ -245,7 +245,7 @@ Object.assign(CD_DRAW, {
     if (!s.by_cat.length) { b.innerHTML = `<p class="empty">Aucune dépense en ${buMonthName(s.month).toLowerCase()}.</p>`; return; }
     const max = Math.max(...s.by_cat.map((c) => Math.max(c.spent, c.budget || 0)), 1);
     b.innerHTML = `<ul class="bu-cl">${s.by_cat.slice(0, 8).map((c) => `<li>
-        <div class="bu-cl-h"><span>${esc(c.name)}</span><b data-pub>${cdMoney(c.spent)}${c.budget ? `<small class="muted"> / ${cdMoney(c.budget)}</small>` : ""}</b></div>
+        <div class="bu-cl-h"><span>${esc(c.name)}</span><b>${cdMoney(c.spent)}${c.budget ? `<small class="muted"> / ${cdMoney(c.budget)}</small>` : ""}</b></div>
         <div class="bu-bar"><i class="${c.budget && c.spent > c.budget ? "over" : ""}" style="width:${(c.spent / (c.budget || max)) * 100}%"></i></div></li>`).join("")}</ul>
       <p class="small"><a href="#/budget/operations">Voir les opérations</a></p>`;
   },
@@ -260,7 +260,7 @@ Object.assign(CD_DRAW, {
   async operations(b) {
     const s = await buCardData(b); if (!s) return;
     if (!Object.keys(BU.kinds).length) await buLoadCats();
-    b.innerHTML = `<ul class="list bu-ops">${s.last.map((t) => `<li><span class="t">${esc(t.label)}<small>${cdDate(t.date)}${t.cat && buCat(t.cat) ? ` · ${esc(buCat(t.cat).name)}` : ""}</small></span><span class="r" data-pub>${buSigned(t.amount)}</span></li>`).join("")}</ul>
+    b.innerHTML = `<ul class="list bu-ops">${s.last.map((t) => `<li><span class="t">${esc(t.label)}<small>${cdDate(t.date)}${t.cat && buCat(t.cat) ? ` · ${esc(buCat(t.cat).name)}` : ""}</small></span><span class="r">${buSigned(t.amount)}</span></li>`).join("")}</ul>
       <p class="small"><a href="#/budget/operations">Toutes les opérations</a></p>`;
   },
 });

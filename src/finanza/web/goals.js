@@ -13,7 +13,7 @@ function goStatus(g) {
 function goRow(g, full) {
   return `<div class="go-h"><span class="gd-pi">${shIcon(g.icon || "target")}</span>
       <span class="go-t"><b>${esc(g.name)}</b><small>${g.date ? `pour le ${cdDate(g.date)}` : "sans date"}${g.accounts.length ? "" : " · suivi à la main"}</small></span>
-      <span class="go-v" data-pub><b>${cdMoney(g.current)}</b><small>sur ${cdMoney(g.target)}</small></span></div>
+      <span class="go-v"><b>${cdMoney(g.current)}</b><small>sur ${cdMoney(g.target)}</small></span></div>
     <div class="bu-bar go-bar"><i class="${g.reached ? "done" : ""}" style="width:${g.pct}%"></i>${g.expected != null && !g.reached ? `<em style="left:${Math.min(100, (g.expected / g.target) * 100)}%" title="Progression régulière : ${cdMoney(g.expected)}"></em>` : ""}</div>
     <div class="go-f"><span>${goStatus(g)}</span>
       <span class="muted">${g.reached ? "" : g.monthly_needed != null ? `${cdMoney(g.monthly_needed)} / mois pendant ${goMonths(g.months_left)}` : `reste ${cdMoney(g.left)}`}</span></div>
@@ -28,9 +28,9 @@ function goSummary(list) {
   return `<section class="card go-sum" data-k="go-sum" data-w="4"><div class="card-h"><h2>Vue d'ensemble</h2><span class="more">${done} / ${list.length} atteint${done > 1 ? "s" : ""}</span></div>
     <div class="dm-ring"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="17" class="bg"/>
       <circle cx="21" cy="21" r="17" class="fg" stroke-dasharray="${(pct / 100) * 106.8} 106.8"/></svg><span>${pct} %</span>
-      <div><small class="muted">Épargné</small><b data-pub>${cdMoney(cur, { dec: 0 })}</b><small class="muted" data-pub>sur ${cdMoney(tgt, { dec: 0 })}</small></div></div>
-    <div class="dm-facts"><div><span>Effort / mois</span><b data-pub>${month ? cdMoney(month, { dec: 0 }) : "—"}</b></div>
-      <div><span>Reste à mettre</span><b data-pub>${cdMoney(Math.max(0, tgt - cur), { dec: 0 })}</b></div></div></section>`;
+      <div><small class="muted">Épargné</small><b>${cdMoney(cur, { dec: 0 })}</b><small class="muted">sur ${cdMoney(tgt, { dec: 0 })}</small></div></div>
+    <div class="dm-facts"><div><span>Effort / mois</span><b>${month ? cdMoney(month, { dec: 0 }) : "—"}</b></div>
+      <div><span>Reste à mettre</span><b>${cdMoney(Math.max(0, tgt - cur), { dec: 0 })}</b></div></div></section>`;
 }
 
 async function goRender(app) {

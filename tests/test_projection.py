@@ -4,13 +4,16 @@ from fastapi.testclient import TestClient
 from finanza.api import create_app
 
 
-def test_projection(tmp_path):
+def test_projection(tmp_path, monkeypatch):
+    from finanza.sources import Sources
+    monkeypatch.setattr(Sources, "cagr", lambda self, sym, years=10: 6.0)      # rendement des actions sur 10 ans, sans réseau
     c = TestClient(create_app(str(tmp_path / "f.db"), lock=False))
     pea = c.post("/api/accounts", json={"name": "PEA", "type": "bourse", "balance": 10000}).json()
     cc = c.post("/api/accounts", json={"name": "Courant", "type": "courant", "balance": 2000}).json()
     pret = c.post("/api/accounts", json={"name": "Prêt", "type": "emprunt", "balance": 3000}).json()
     p = c.get("/api/projection?years=10").json()
     assert p["series"][0]["nominal"] == 9000 and len(p["series"]) == 11
+    assert p["settings"]["auto"]["livret"]["rate"] == 1.7 and "actions mondiales" in p["settings"]["auto"]["bourse"]["source"]
     end = p["series"][-1]
     assert abs(end["nominal"] - (10000 * 1.06 ** 10 + 2000 - 3000 * 1.035 ** 10)) < 1
     assert end["low"] < end["nominal"] < end["high"] and end["real"] < end["nominal"]

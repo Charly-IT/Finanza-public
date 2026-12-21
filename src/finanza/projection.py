@@ -11,6 +11,7 @@ from typing import Optional
 
 from .accounts import TYPES, Accounts, _amount
 from .db import Database
+from . import pays
 
 DEFAULT_RATES = {"courant": 0.0, "livret": 2.0, "epargne": 2.5, "bourse": 6.0, "assurance_vie": 3.5, "retraite": 5.0,
                  "crypto": 5.0, "immobilier": 2.0, "autre": 0.0, "emprunt": 3.5}
@@ -32,15 +33,27 @@ class Projection:
 
     def settings(self) -> dict:
         s = self.db.kv_get("projection", None) or {}
-        return {"rates": {**DEFAULT_RATES, **(s.get("rates") or {})}, "accounts": s.get("accounts") or {},
+        own = s.get("rates") or {}                            # taux choisis à la main ; les autres suivent le pays et les marchés
+        auto = pays.auto_rates(self.country(), self.src, DEFAULT_RATES)
+        return {"rates": {k: own.get(k, auto.get(k, {}).get("rate", v)) for k, v in DEFAULT_RATES.items()},
+                "own_rates": sorted(k for k in own if k in DEFAULT_RATES),
+                "auto": auto, "country": pays.country(self.country()), "accounts": s.get("accounts") or {},
                 "inflation": s.get("inflation") or {"mode": "auto", "value": DEFAULT_INFLATION}, "years": int(s.get("years") or 20)}
 
+    def country(self) -> str:
+        return (self.db.kv_get("profile", None) or {}).get("country") or "FR"
+
     def save(self, body: dict) -> dict:
-        s = self.settings()
+        cur = self.settings()
+        s = {"rates": dict((self.db.kv_get("projection", None) or {}).get("rates") or {}),
+             "accounts": cur["accounts"], "inflation": cur["inflation"], "years": cur["years"]}
         if "rates" in body:
             for k, v in (body["rates"] or {}).items():
                 if k in TYPES:
-                    s["rates"][k] = _pct(v)
+                    if v in (None, "", "auto"):
+                        s["rates"].pop(k, None)              # retour au taux automatique
+                    else:
+                        s["rates"][k] = _pct(v)
         if "accounts" in body:
             ids = {a["id"] for a in self.acc._list()}
             for aid, v in (body["accounts"] or {}).items():
@@ -75,8 +88,9 @@ class Projection:
             return {"value": 0.0, "source": "aucune"}
         if i["mode"] == "auto" and self.src is not None and self.src.installed("eurostat"):
             try:
-                last = self.src.inflation()["last"]
-                return {"value": float(last["value"]), "source": f"Eurostat, {last['month']}"}
+                geo = self.country() if pays.country(self.country())["eurostat"] else "FR"
+                last = self.src.inflation(geo)["last"]
+                return {"value": float(last["value"]), "source": f"Eurostat ({geo}), {last['month']}"}
             except Exception:                                   # noqa: BLE001  source en panne : taux choisi
                 pass
         return {"value": float(i.get("value", DEFAULT_INFLATION)), "source": "taux choisi"}

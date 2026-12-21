@@ -36,12 +36,12 @@ CD_ORDER.unshift("vue", "a-venir", "d-placements", "d-epargne", "d-crypto", "d-b
 function dmHead(k, total, extra = "") {
   const d = DM_DOM[k];
   return `<div class="dm-h"><a href="${dmHref(k)}"><span class="dm-dot" style="background:${d.color}"></span>${d.label}</a>
-    <span><b data-pub>${cdMoney(total)}</b>${extra}</span></div>`;
+    <span><b>${cdMoney(total)}</b>${extra}</span></div>`;
 }
 function dmAccTiles(list, perf) {
   return `<div class="dm-accs">${list.map((a) => {
     const p = perf && perf.find((x) => x.id === a.id);
-    return `<div class="dm-acc"><span class="t">${esc(a.name)}</span><b data-pub>${a.balance == null ? "—" : cdMoney(a.balance)}</b>
+    return `<div class="dm-acc"><span class="t">${esc(a.name)}</span><b>${a.balance == null ? "—" : cdMoney(a.balance)}</b>
       <small class="${p ? dmCls(p.gain) : "muted"}">${p && p.gain_pct != null ? dmPct(p.gain_pct) : esc(a.institution || a.type_label)}</small></div>`;
   }).join("")}</div>`;
 }
@@ -124,11 +124,11 @@ Object.assign(CD_DRAW, {
     const S = w.series;
     b.innerHTML = `<div class="dm-u"><div class="dm-u-l">
         <div class="dm-kick">Patrimoine total</div>
-        <div class="dm-total" data-pub>${cdMoney(w.total, { dec: 0 })}</div>
+        <div class="dm-total">${cdMoney(w.total, { dec: 0 })}</div>
         ${dmChipsHtml(S)}
         <div class="dm-bar" aria-hidden="true">${pos.map((k) => `<i style="width:${(dom[k] / assets) * 100}%;background:${DM_DOM[k].color}"></i>`).join("")}</div>
         <ul class="dm-leg">${keys.map((k) => `<li><a href="${dmHref(k)}"><i style="background:${DM_DOM[k].color}"></i>${DM_DOM[k].label}
-          <b data-pub>${cdMoney(k === "dettes" ? -dom[k] : dom[k], { dec: 0 })}</b><small>${k === "dettes" ? "" : `${Math.round((dom[k] / assets) * 100)} %`}</small></a></li>`).join("")}</ul>
+          <b>${cdMoney(k === "dettes" ? -dom[k] : dom[k], { dec: 0 })}</b><small>${k === "dettes" ? "" : `${Math.round((dom[k] / assets) * 100)} %`}</small></a></li>`).join("")}</ul>
       </div>
       ${DM_CHART_HTML}</div>`;
     dmChart(b, S, "fz-vue-per", "wealth-home");
@@ -149,7 +149,7 @@ Object.assign(CD_DRAW, {
       return;
     }
     b.innerHTML = `<ul class="dm-ev">${ev.map((e) => `<li><a href="${e.href}"><span class="dm-av">${shIcon(SH_ICONS[e.icon] ? e.icon : "target")}</span>
-      <span class="t">${esc(e.t)}<small data-pub>${esc(e.s)}</small></span><span class="r">${esc(e.r)}<small>${esc(e.rs)}</small></span></a></li>`).join("")}</ul>`;
+      <span class="t">${esc(e.t)}<small>${esc(e.s)}</small></span><span class="r">${esc(e.r)}<small>${esc(e.rs)}</small></span></a></li>`).join("")}</ul>`;
   },
 
   async "d-placements"(b, ctx) {
@@ -159,7 +159,7 @@ Object.assign(CD_DRAW, {
     const tot = list.reduce((s, a) => s + (a.balance || 0), 0);
     b.innerHTML = `${dmHead("placements", tot, g ? ` <small class="${dmCls(g.gain)}">${cdMoney(g.gain, { sign: true, dec: 0 })}${g.pct != null ? ` · ${dmPct(g.pct)}` : ""}</small>` : "")}
       ${dmAccTiles(list, perf)}
-      ${g ? `<div class="dm-facts"><div><span>Plus-value</span><b class="${dmCls(g.gain)}" data-pub>${cdMoney(g.gain, { sign: true })}</b></div>
+      ${g ? `<div class="dm-facts"><div><span>Plus-value</span><b class="${dmCls(g.gain)}">${cdMoney(g.gain, { sign: true })}</b></div>
         <div><span>Comptes</span><b>${list.length}</b></div></div>` : ""}`;
   },
 
@@ -174,9 +174,9 @@ Object.assign(CD_DRAW, {
     b.innerHTML = `${dmHead("epargne", tot)}
       ${pct == null ? dmAccTiles(list, null) : `<div class="dm-ring"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="17" class="bg"/>
           <circle cx="21" cy="21" r="17" class="fg" stroke-dasharray="${(pct / 100) * 106.8} 106.8"/></svg><span>${pct} %</span>
-        <div><small class="muted">Objectifs</small><b data-pub>${cdMoney(cur, { dec: 0 })}</b><small class="muted" data-pub>sur ${cdMoney(tgt, { dec: 0 })}</small></div></div>`}
+        <div><small class="muted">Objectifs</small><b>${cdMoney(cur, { dec: 0 })}</b><small class="muted">sur ${cdMoney(tgt, { dec: 0 })}</small></div></div>`}
       <div class="dm-facts"><div><span>Comptes</span><b>${list.length}</b></div>
-        ${pct != null ? `<div><span>Effort / mois</span><b data-pub>${month ? cdMoney(month, { dec: 0 }) : "—"}</b></div>` : ""}</div>`;
+        ${pct != null ? `<div><span>Effort / mois</span><b>${month ? cdMoney(month, { dec: 0 }) : "—"}</b></div>` : ""}</div>`;
   },
 
   async "d-crypto"(b, ctx) {
@@ -185,7 +185,7 @@ Object.assign(CD_DRAW, {
     const perf = (await dmPerf()).accounts, g = dmGain(list, perf);
     const tot = list.reduce((s, a) => s + (a.balance || 0), 0);
     b.innerHTML = `${dmHead("crypto", tot, g && g.pct != null ? ` <small class="${dmCls(g.gain)}">${dmPct(g.pct)}</small>` : "")}
-      <ul class="dm-mini">${list.map((a) => `<li><span>${esc(a.name)}</span><b data-pub>${a.balance == null ? "—" : cdMoney(a.balance, { dec: 0 })}</b></li>`).join("")}</ul>`;
+      <ul class="dm-mini">${list.map((a) => `<li><span>${esc(a.name)}</span><b>${a.balance == null ? "—" : cdMoney(a.balance, { dec: 0 })}</b></li>`).join("")}</ul>`;
   },
 
   async "d-banque"(b, ctx) {
@@ -193,7 +193,7 @@ Object.assign(CD_DRAW, {
     if (!list.length) return dmEmpty(b, "banque", "Aucun compte courant.");
     const tot = list.reduce((s, a) => s + (a.balance || 0), 0);
     b.innerHTML = `${dmHead("banque", tot)}
-      <ul class="dm-mini">${list.map((a) => `<li><span>${esc(a.name)}</span><b data-pub>${a.balance == null ? "—" : cdMoney(a.balance)}</b></li>`).join("")}</ul>`;
+      <ul class="dm-mini">${list.map((a) => `<li><span>${esc(a.name)}</span><b>${a.balance == null ? "—" : cdMoney(a.balance)}</b></li>`).join("")}</ul>`;
   },
 });
 
@@ -237,7 +237,7 @@ function dmHeroEmpty(b, kick, lead) {
       <path d="M0 140 C 80 132, 140 118, 200 104 S 320 70, 400 40" /></svg></div></div></div>`;
 }
 function dmStat(b, label, value, sub = "", cls = "", href = "") {
-  const v = `<b class="${cls}" data-pub>${value}</b>`;
+  const v = `<b class="${cls}">${value}</b>`;
   b.innerHTML = `<div class="dm-stat"><span>${esc(label)}</span>${href ? `<a href="${href}">${v}</a>` : v}<small>${sub}</small></div>`;
 }
 
@@ -251,12 +251,12 @@ Object.assign(CD_DRAW, {
     const cost = perf.filter((p) => list.some((a) => a.id === p.id)).reduce((s, p) => s + p.cost, 0);
     b.innerHTML = `<div class="dm-u"><div class="dm-u-l">
         <div class="dm-kick">Placements · ${list.map((a) => esc(a.name)).slice(0, 3).join(" + ")}${list.length > 3 ? "…" : ""}</div>
-        <div class="dm-total" data-pub>${cdMoney(tot, { dec: 0 })}</div>
+        <div class="dm-total">${cdMoney(tot, { dec: 0 })}</div>
         ${g ? `<div class="dm-chg"><span class="${dmCls(g.gain)}">${cdMoney(g.gain, { sign: true, dec: 0 })}${g.pct != null ? ` · ${dmPct(g.pct)}` : ""} de plus-value</span></div>` : ""}
         ${dmChipsHtml(S)}
         <div class="dm-facts">
-          <div><span>Investi</span><b data-pub>${cost ? cdMoney(cost, { dec: 0 }) : "—"}</b></div>
-          <div><span>Plus-value</span><b class="${g ? dmCls(g.gain) : ""}" data-pub>${g ? cdMoney(g.gain, { sign: true, dec: 0 }) : "—"}</b></div>
+          <div><span>Investi</span><b>${cost ? cdMoney(cost, { dec: 0 }) : "—"}</b></div>
+          <div><span>Plus-value</span><b class="${g ? dmCls(g.gain) : ""}">${g ? cdMoney(g.gain, { sign: true, dec: 0 }) : "—"}</b></div>
           <div><span>Comptes</span><b>${list.length}</b></div></div>
         ${g ? "" : `<p class="muted small dm-lead">Note tes prix de revient dans la fiche de chaque compte pour voir ta plus-value.</p>`}
       </div>${DM_CHART_HTML}</div>`;
@@ -271,12 +271,12 @@ Object.assign(CD_DRAW, {
     const avg = dmAvgSpent(bud), months = avg ? tot / avg : null, pct = months == null ? 0 : Math.min(100, (months / 6) * 100);
     b.innerHTML = `<div class="dm-u"><div class="dm-u-l">
         <div class="dm-kick">Épargne · ${list.map((a) => esc(a.name)).slice(0, 3).join(" + ")}${list.length > 3 ? "…" : ""}</div>
-        <div class="dm-total" data-pub>${cdMoney(tot, { dec: 0 })}</div>
+        <div class="dm-total">${cdMoney(tot, { dec: 0 })}</div>
         ${dmChipsHtml(S)}
         ${months == null ? `<p class="muted small dm-lead">Importe un relevé dans Budget : Finanza calcule combien de mois de dépenses ton épargne couvre.</p>`
           : `<div class="dm-ring"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="17" class="bg"/>
             <circle cx="21" cy="21" r="17" class="fg" stroke-dasharray="${(pct / 100) * 106.8} 106.8"/></svg><span>${dmNum(months)}</span>
-            <div><small class="muted">Coussin de sécurité</small><b>${dmNum(months)} mois</b><small class="muted" data-pub>de dépenses (${cdMoney(avg, { dec: 0 })} / mois) · 3 à 6 conseillés</small></div></div>`}
+            <div><small class="muted">Coussin de sécurité</small><b>${dmNum(months)} mois</b><small class="muted">de dépenses (${cdMoney(avg, { dec: 0 })} / mois) · 3 à 6 conseillés</small></div></div>`}
       </div>${DM_CHART_HTML}</div>`;
     dmChart(b, S, "fz-epa-per", "wealth-epa", "auto");
   },
@@ -286,11 +286,12 @@ Object.assign(CD_DRAW, {
     if (!accs.length) return cdNoAccount(b, "Ajoute un PEA, un compte-titres ou un compte crypto.");
     const rows = accs.flatMap((a) => {
       const ls = (a.auto && a.auto.lines) || [];
-      return ls.length ? ls.map((l) => ({ name: l.name || l.symbol, sub: a.name, value: l.value, pct: l.gain_pct, gain: l.gain }))
-        : [{ name: a.name, sub: a.type_label, value: a.balance, pct: null, gain: null }];
+      const kind = dmDom(a) === "crypto" ? "crypto" : "stock";
+      return ls.length ? ls.map((l) => ({ name: l.name || l.symbol, sub: a.name, value: l.value, pct: l.gain_pct, gain: l.gain, kind, sym: l.symbol }))
+        : [{ name: a.name, sub: a.type_label, value: a.balance, pct: null, gain: null, kind, sym: null }];
     }).sort((x, y) => (y.value || 0) - (x.value || 0));
-    b.innerHTML = `<ul class="list dm-lines">${rows.map((r) => `<li><span class="t">${esc(r.name)}<small>${esc(r.sub)}</small></span>
-      <span class="r"><b data-pub>${cdMoney(r.value)}</b><small class="${dmCls(r.gain)}">${r.pct != null ? dmPct(r.pct) : ""}</small></span></li>`).join("")}</ul>`;
+    b.innerHTML = `<ul class="list dm-lines">${rows.map((r) => `<li>${lgIcon(r.kind, r.sym, r.name)}<span class="t">${esc(r.name)}<small>${esc(r.sub)}</small></span>
+      <span class="r"><b>${cdMoney(r.value)}</b><small class="${dmCls(r.gain)}">${r.pct != null ? dmPct(r.pct) : ""}</small></span></li>`).join("")}</ul>`;
   },
 
   async mois(b, ctx) {
@@ -309,8 +310,8 @@ Object.assign(CD_DRAW, {
       <tbody>${rows.map((r, i) => {
         const prev = rows[i + 1] ? rows[i + 1].t : null, d = prev != null && r.t != null ? r.t - prev : null;
         const lab = new Date(`${r.m}-15T12:00:00`).toLocaleDateString("fr-FR", { month: "long", year: "numeric" });
-        return `<tr><td>${lab}${i === 0 ? ' <small class="muted">en cours</small>' : ""}</td>${r.v.map((v, j) => `<td data-pub>${v == null ? "—" : cdMoney(doms[j] === "dettes" ? -v : v, { dec: 0 })}</td>`).join("")}
-          <td data-pub><b>${r.t == null ? "—" : cdMoney(r.t, { dec: 0 })}</b></td><td class="${d != null && Math.abs(d) < 0.5 ? "muted" : dmCls(d)}" data-pub>${d == null ? "" : cdMoney(d, { sign: true, dec: 0 })}</td></tr>`;
+        return `<tr><td>${lab}${i === 0 ? ' <small class="muted">en cours</small>' : ""}</td>${r.v.map((v, j) => `<td>${v == null ? "—" : cdMoney(doms[j] === "dettes" ? -v : v, { dec: 0 })}</td>`).join("")}
+          <td><b>${r.t == null ? "—" : cdMoney(r.t, { dec: 0 })}</b></td><td class="${d != null && Math.abs(d) < 0.5 ? "muted" : dmCls(d)}">${d == null ? "" : cdMoney(d, { sign: true, dec: 0 })}</td></tr>`;
       }).join("")}</tbody></table></div>`;
   },
 

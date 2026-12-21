@@ -47,6 +47,18 @@ CATALOG = (
      "desc": "Solde d'une adresse Solana publique (Phantom, Solflare…), en lecture seule.",
      "gives": ["Solde d'un portefeuille Solana suivi automatiquement"], "needs": ["coingecko"],
      "sends": "L'adresse publique suivie. Jamais de clé privée ni de phrase de récupération."},
+    {"id": "evm", "name": "Réseaux compatibles Ethereum", "category": "Blockchain", "site": "nœuds publics officiels",
+     "desc": "Solde d'une adresse publique sur Base, Arbitrum, Optimism, BNB Chain, Polygon, Avalanche ou Gnosis, en lecture seule.",
+     "gives": ["Solde d'un portefeuille MetaMask, Rabby, Trust… suivi automatiquement"], "needs": ["coingecko"],
+     "sends": "L'adresse publique suivie. Jamais de clé privée ni de phrase de récupération."},
+    {"id": "litecoinspace", "name": "litecoinspace.org", "category": "Blockchain", "site": "litecoinspace.org",
+     "desc": "Solde d'une adresse Litecoin publique, en lecture seule.",
+     "gives": ["Solde d'un portefeuille Litecoin suivi automatiquement"], "needs": ["coingecko"],
+     "sends": "L'adresse publique suivie. Jamais de clé privée ni de phrase de récupération."},
+    {"id": "koios", "name": "Koios", "category": "Blockchain", "site": "koios.rest",
+     "desc": "Solde d'une adresse Cardano publique (Eternl, Lace, Yoroi…), en lecture seule.",
+     "gives": ["Solde d'un portefeuille Cardano suivi automatiquement"], "needs": ["coingecko"],
+     "sends": "L'adresse publique suivie. Jamais de clé privée ni de phrase de récupération."},
     {"id": "feargreed", "name": "Alternative.me", "category": "Crypto", "site": "alternative.me",
      "desc": "Indice de peur et d'avidité du marché crypto, mis à jour chaque jour.",
      "gives": ["Carte Sentiment crypto"], "sends": "Rien de personnel."},
@@ -66,6 +78,20 @@ CURRENCIES = ("USD", "GBP", "CHF", "JPY", "CAD")
 BTC_RE = re.compile(r"(bc1[a-z0-9]{20,90}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})")
 ETH_RE = re.compile(r"0x[0-9a-fA-F]{40}")
 SOL_RE = re.compile(r"[1-9A-HJ-NP-Za-km-z]{32,44}")
+LTC_RE = re.compile(r"(ltc1[a-z0-9]{20,90}|[LM3][a-km-zA-HJ-NP-Z1-9]{25,34})")
+ADA_RE = re.compile(r"addr1[a-z0-9]{50,120}")
+# Réseaux compatibles Ethereum : nœud public officiel (gratuit, sans clé) et crypto native (identifiant CoinGecko)
+EVM = {
+    "base": ("Base", "https://mainnet.base.org", "ethereum", "ETH"),
+    "arbitrum": ("Arbitrum", "https://arb1.arbitrum.io/rpc", "ethereum", "ETH"),
+    "optimism": ("Optimism", "https://mainnet.optimism.io", "ethereum", "ETH"),
+    "bsc": ("BNB Chain", "https://bsc-dataseed.binance.org", "binancecoin", "BNB"),
+    "polygon": ("Polygon", "https://polygon-bor-rpc.publicnode.com", "polygon-ecosystem-token", "POL"),
+    "avalanche": ("Avalanche", "https://api.avax.network/ext/bc/C/rpc", "avalanche-2", "AVAX"),
+    "gnosis": ("Gnosis", "https://rpc.gnosischain.com", "xdai", "xDAI"),
+}
+CHAINS = {"btc": ("Bitcoin", "mempool"), "eth": ("Ethereum", "blockscout"), "sol": ("Solana", "solana"),
+          **{k: (v[0], "evm") for k, v in EVM.items()}, "ltc": ("Litecoin", "litecoinspace"), "ada": ("Cardano", "koios")}
 FNG_FR = {"Extreme Fear": "Peur extrême", "Fear": "Peur", "Neutral": "Neutre", "Greed": "Avidité", "Extreme Greed": "Avidité extrême"}
 SYMBOL_RE = re.compile(r"[A-Za-z0-9.^=\-]{1,20}")
 COIN_RE = re.compile(r"[a-z0-9\-]{1,60}")
@@ -199,6 +225,12 @@ class Sources:
             self._call("blockscout", "https://eth.blockscout.com/api/v2/stats", 60)
         elif sid == "solana":
             self._sol("getHealth", [], 60)
+        elif sid == "evm":
+            self.evm_balance("base", "0x" + "0" * 40)
+        elif sid == "litecoinspace":
+            self._call("litecoinspace", "https://litecoinspace.org/api/blocks/tip/height", 60)
+        elif sid == "koios":
+            self._call("koios", "https://api.koios.rest/api/v1/tip", 60)
         elif sid == "feargreed":
             self.fear_greed()
         elif sid == "eurostat":
@@ -207,6 +239,24 @@ class Sources:
             self.ecb_rate()
 
     # --- Yahoo Finance --------------------------------------------------------------------------
+    def cagr(self, symbol: str, years: int = 10) -> float:
+        """Rendement annuel moyen (%) d'un titre sur `years` ans, d'après les clôtures mensuelles ajustées."""
+        if not SYMBOL_RE.fullmatch(symbol or ""):
+            raise ValueError("Code de titre invalide.")
+        d = self._call("yahoo", f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(symbol)}?range={int(years)}y&interval=1mo",
+                       7 * 86400)
+        try:
+            r = d["chart"]["result"][0]
+            adj = ((r.get("indicators") or {}).get("adjclose") or [{}])[0].get("adjclose") \
+                or ((r.get("indicators") or {}).get("quote") or [{}])[0].get("close")
+            pts = [(t, c) for t, c in zip(r["timestamp"], adj) if c]
+        except (KeyError, IndexError, TypeError):
+            raise SourceError(f"Historique introuvable : {symbol}.")
+        if len(pts) < 24:
+            raise SourceError("Historique trop court.")
+        span = (pts[-1][0] - pts[0][0]) / (365.25 * 86400)
+        return round(((pts[-1][1] / pts[0][1]) ** (1 / span) - 1) * 100, 2)
+
     def quote(self, symbol: str) -> dict:
         if not SYMBOL_RE.fullmatch(symbol or ""):
             raise ValueError("Code de titre invalide.")
@@ -330,6 +380,33 @@ class Sources:
         d = self._call("blockscout", f"https://eth.blockscout.com/api/v2/addresses/{addr}", 600)
         return int(d.get("coin_balance") or 0) / 1e18
 
+    def evm_balance(self, chain: str, addr: str) -> float:
+        if chain not in EVM:
+            raise ValueError("Réseau inconnu.")
+        if not ETH_RE.fullmatch(addr or ""):
+            raise ValueError("Adresse invalide (0x suivi de 40 caractères).")
+        d = self._call("evm", EVM[chain][1], 600, {"jsonrpc": "2.0", "id": 1, "method": "eth_getBalance", "params": [addr, "latest"]})
+        try:
+            return int(d["result"], 16) / 1e18
+        except (KeyError, TypeError, ValueError):
+            raise SourceError(f"Réponse inattendue du réseau {EVM[chain][0]}.")
+
+    def ltc_balance(self, addr: str) -> float:
+        if not LTC_RE.fullmatch(addr or ""):
+            raise ValueError("Adresse Litecoin invalide.")
+        d = self._call("litecoinspace", f"https://litecoinspace.org/api/address/{addr}", 600)
+        cs, ms = d.get("chain_stats", {}), d.get("mempool_stats", {})
+        return (cs.get("funded_txo_sum", 0) - cs.get("spent_txo_sum", 0) + ms.get("funded_txo_sum", 0) - ms.get("spent_txo_sum", 0)) / 1e8
+
+    def ada_balance(self, addr: str) -> float:
+        if not ADA_RE.fullmatch(addr or ""):
+            raise ValueError("Adresse Cardano invalide.")
+        d = self._call("koios", "https://api.koios.rest/api/v1/address_info", 600, {"_addresses": [addr]})
+        try:
+            return int(d[0]["balance"]) / 1e6 if d else 0.0
+        except (KeyError, IndexError, TypeError, ValueError):
+            raise SourceError("Réponse inattendue de Koios.")
+
     def _sol(self, method: str, params: list, cache_s: float):
         d = self._call("solana", "https://api.mainnet-beta.solana.com", cache_s, {"jsonrpc": "2.0", "id": 1, "method": method, "params": params})
         if not isinstance(d, dict) or "result" not in d:
@@ -411,6 +488,13 @@ class Sources:
             cryptos = cryptos + [{"kind": "crypto", "symbol": "ethereum", "qty": self.eth_balance(addr["addr"]), "name": "Ethereum (adresse suivie)", "pru": addr.get("pru")}]
         elif addr.get("chain") == "sol":
             cryptos = cryptos + [{"kind": "crypto", "symbol": "solana", "qty": self.sol_balance(addr["addr"]), "name": "Solana (adresse suivie)", "pru": addr.get("pru")}]
+        elif addr.get("chain") in EVM:
+            n, _, coin, sym = EVM[addr["chain"]]
+            cryptos = cryptos + [{"kind": "crypto", "symbol": coin, "qty": self.evm_balance(addr["chain"], addr["addr"]), "name": f"{sym} sur {n} (adresse suivie)", "pru": addr.get("pru")}]
+        elif addr.get("chain") == "ltc":
+            cryptos = cryptos + [{"kind": "crypto", "symbol": "litecoin", "qty": self.ltc_balance(addr["addr"]), "name": "Litecoin (adresse suivie)", "pru": addr.get("pru")}]
+        elif addr.get("chain") == "ada":
+            cryptos = cryptos + [{"kind": "crypto", "symbol": "cardano", "qty": self.ada_balance(addr["addr"]), "name": "Cardano (adresse suivie)", "pru": addr.get("pru")}]
         ex = a.get("exchange")
         if ex:
             from .exchanges import EXCHANGES, FIATS

@@ -118,24 +118,24 @@ def _pru(v) -> Optional[float]:
 
 
 def _address(v) -> Optional[dict]:
-    from .sources import BTC_RE, ETH_RE, SOL_RE
+    from .sources import ADA_RE, BTC_RE, CHAINS, ETH_RE, EVM, LTC_RE, SOL_RE
     if not v:
         return None
     addr = str((v or {}).get("addr") or "").strip()
     chain = (v or {}).get("chain")
     _no_secret(addr)
-    checks = {"btc": BTC_RE, "eth": ETH_RE, "sol": SOL_RE}
+    checks = {"btc": BTC_RE, "eth": ETH_RE, "sol": SOL_RE, "ltc": LTC_RE, "ada": ADA_RE, **{k: ETH_RE for k in EVM}}
     if chain in checks:
         if checks[chain].fullmatch(addr):
             out = {"chain": chain, "addr": addr}
             if _pru(v.get("pru")) is not None:
                 out["pru"] = _pru(v.get("pru"))
             return out
-        raise ValueError({"btc": "Adresse Bitcoin invalide.", "eth": "Adresse Ethereum invalide.", "sol": "Adresse Solana invalide."}[chain])
-    for c in ("eth", "btc", "sol"):                     # sans réseau précisé : on devine
+        raise ValueError(f"Adresse {CHAINS[chain][0]} invalide.")
+    for c in ("eth", "ada", "btc", "ltc", "sol"):       # sans réseau précisé : on devine (ordre : du plus reconnaissable au moins)
         if checks[c].fullmatch(addr):
             return {"chain": c, "addr": addr}
-    raise ValueError("Adresse non reconnue (Bitcoin, Ethereum ou Solana).")
+    raise ValueError("Adresse non reconnue (Bitcoin, Ethereum, Solana, Litecoin, Cardano ou réseau compatible Ethereum).")
 
 
 class Accounts:

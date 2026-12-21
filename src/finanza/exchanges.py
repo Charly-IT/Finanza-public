@@ -1,4 +1,4 @@
-"""Plateformes d'échange crypto, en lecture seule : Binance, Coinbase, Kraken, Bitpanda.
+"""Plateformes d'échange crypto, en lecture seule : Binance, Coinbase, Kraken, Bitpanda, OKX, KuCoin, Bitstamp.
 
 L'utilisateur crée sur la plateforme une clé d'API qui n'a que le droit de consulter. Finanza lit les soldes, rien d'autre :
 aucun ordre, aucun retrait, aucun virement. Quand la plateforme permet de lire les droits d'une clé (Binance, Coinbase),
@@ -30,6 +30,12 @@ EXCHANGES = {
                "help": "Paramètres › API › Créer une clé. Ne coche que « Query Funds » (consulter les fonds)."},
     "bitpanda": {"name": "Bitpanda", "check": False, "fields": ["key"],
                  "help": "Profil › Clé API › Nouvelle clé. Ne coche que « Lecture »."},
+    "okx": {"name": "OKX", "check": False, "fields": ["key", "secret", "passphrase"],
+            "help": "Profil › API › Créer une clé d'API. Droit « Lecture » seulement ; note la phrase secrète (passphrase) que tu choisis."},
+    "kucoin": {"name": "KuCoin", "check": False, "fields": ["key", "secret", "passphrase"],
+               "help": "Gestion des API › Créer une API. Ne coche que « Général » (lecture) ; note la phrase secrète (passphrase) que tu choisis."},
+    "bitstamp": {"name": "Bitstamp", "check": False, "fields": ["key", "secret"],
+                 "help": "Paramètres › API Access › Nouvelle clé. Ne coche que « Account balance », puis active la clé."},
 }
 
 FIATS = {"EUR", "USD", "GBP", "CHF", "JPY", "CAD", "AUD", "SEK", "NOK", "DKK", "PLN", "CZK", "HUF", "TRY", "BRL"}
@@ -181,6 +187,43 @@ class Exchanges:
                 raise ExchangeError("Kraken refuse la clé : vérifie la clé, le secret et le droit « Query Funds ».")
             self._fail("kraken", st, d)
         return [(k, float(v)) for k, v in (d.get("result") or {}).items()]
+
+    # OKX
+    def okx(self, c: dict) -> list[tuple[str, float]]:
+        path = "/api/v5/account/balance"
+        ts = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime()) + ".000Z"
+        sig = base64.b64encode(hmac.new(c["secret"].encode(), (ts + "GET" + path).encode(), hashlib.sha256).digest()).decode()
+        st, d = self.http("GET", "https://www.okx.com" + path, {"OK-ACCESS-KEY": c["key"], "OK-ACCESS-SIGN": sig,
+                                                                "OK-ACCESS-TIMESTAMP": ts, "OK-ACCESS-PASSPHRASE": c.get("passphrase", "")})
+        if st != 200 or str(d.get("code", "0")) != "0":
+            if str(d.get("code")) in ("50111", "50113", "50105", "50103"):
+                raise ExchangeError("OKX refuse la clé : vérifie la clé, le secret, la phrase secrète et le droit de lecture.")
+            self._fail("okx", st, d)
+        return [(x.get("ccy"), float(x.get("cashBal") or x.get("eq") or 0)) for acc in d.get("data") or [] for x in acc.get("details") or []]
+
+    # KuCoin
+    def kucoin(self, c: dict) -> list[tuple[str, float]]:
+        path, ts = "/api/v1/accounts", str(int(time.time() * 1000))
+        sign = lambda m: base64.b64encode(hmac.new(c["secret"].encode(), m.encode(), hashlib.sha256).digest()).decode()  # noqa: E731
+        st, d = self.http("GET", "https://api.kucoin.com" + path, {"KC-API-KEY": c["key"], "KC-API-SIGN": sign(ts + "GET" + path),
+                                                                   "KC-API-TIMESTAMP": ts, "KC-API-PASSPHRASE": sign(c.get("passphrase", "")),
+                                                                   "KC-API-KEY-VERSION": "2"})
+        if st != 200 or str(d.get("code", "200000")) != "200000":
+            if str(d.get("code")) in ("400003", "400004", "400005", "400006", "400007"):
+                raise ExchangeError("KuCoin refuse la clé : vérifie la clé, le secret, la phrase secrète et le droit de lecture.")
+            self._fail("kucoin", st, d)
+        return [(x.get("currency"), float(x.get("balance") or 0)) for x in d.get("data") or []]
+
+    # Bitstamp
+    def bitstamp(self, c: dict) -> list[tuple[str, float]]:
+        path, nonce, ts = "/api/v2/account_balances/", secrets.token_hex(18), str(int(time.time() * 1000))
+        msg = f"BITSTAMP {c['key']}POSTwww.bitstamp.net{path}{nonce}{ts}v2"
+        sig = hmac.new(c["secret"].encode(), msg.encode(), hashlib.sha256).hexdigest().upper()
+        st, d = self.http("POST", "https://www.bitstamp.net" + path, {"X-Auth": f"BITSTAMP {c['key']}", "X-Auth-Signature": sig,
+                                                                       "X-Auth-Nonce": nonce, "X-Auth-Timestamp": ts, "X-Auth-Version": "v2"})
+        if st != 200 or not isinstance(d, list):
+            self._fail("bitstamp", st, d)
+        return [(x.get("currency"), float(x.get("total") or 0)) for x in d]
 
     # Bitpanda
     def bitpanda(self, c: dict) -> list[tuple[str, float]]:

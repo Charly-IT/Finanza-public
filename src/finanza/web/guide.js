@@ -114,18 +114,24 @@ const GD_STEPS = {
     async draw(p) {
       const pr = state.profile = await api("/profile");
       const known = GD_CURRENCIES.some(([c]) => c === pr.currency);
-      p.innerHTML = `<p class="gd-lead">Comment t'appeler, et dans quelle monnaie afficher tes montants.</p>
+      const pays = await api("/pays");
+      p.innerHTML = `<p class="gd-lead">Comment t'appeler, ton pays (taux d'épargne et fiscalité appliqués aux calculs) et ta monnaie.</p>
         <form class="gd-form" id="gd_pf" autocomplete="off">
           <label for="gd_n">Prénom</label><input id="gd_n" maxlength="30" value="${esc(pr.name)}" placeholder="Ton prénom">
+          <label for="gd_p">Pays</label><select id="gd_p">${pays.map((c) => `<option value="${c.code}" ${c.code === pr.country ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
           <label for="gd_c">Devise</label><select id="gd_c">${GD_CURRENCIES.map(([c, n]) => `<option value="${c}" ${c === pr.currency ? "selected" : ""}>${n} (${c})</option>`).join("")}
             ${known ? "" : `<option value="${esc(pr.currency)}" selected>${esc(pr.currency)}</option>`}</select>
         </form>`;
+      p.querySelector("#gd_p").addEventListener("change", (e) => {
+        const c = pays.find((x) => x.code === e.target.value), sel = p.querySelector("#gd_c");
+        if (c && [...sel.options].some((o) => o.value === c.currency)) sel.value = c.currency;
+      });
       p.querySelector("#gd_pf").addEventListener("submit", (e) => { e.preventDefault(); $("#gd_ok").click(); });
     },
     async save(p) {
       const name = p.querySelector("#gd_n").value.trim();
       if (!name) throw new Error("Indique ton prénom, ou passe cette étape.");
-      state.profile = await send("/profile", "PUT", { name, currency: p.querySelector("#gd_c").value });
+      state.profile = await send("/profile", "PUT", { name, country: p.querySelector("#gd_p").value, currency: p.querySelector("#gd_c").value });
     },
   },
   securite: {

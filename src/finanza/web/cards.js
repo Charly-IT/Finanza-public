@@ -17,12 +17,53 @@ const CD_ORDER = ["patrimoine", "repartition", "evolution", "comptes", "a-jour"]
 const CD = { types: null };
 
 /* ---------- montants ---------- */
-function cdCur() { return (state.profile && state.profile.currency) || "EUR"; }
+function cdBase() { return (state.profile && state.profile.currency) || "EUR"; }
+/* Affichage dans une autre devise (bouton € / $ en haut) : les montants sont convertis au cours BCE du jour */
+const CD_VIEW = { cur: null, fx: 1 };
+try { const v = JSON.parse(localStorage.getItem("fzView") || "null"); if (v && v.cur && v.fx > 0) Object.assign(CD_VIEW, v); } catch { /* rien */ }
+function cdCur() { return CD_VIEW.cur && CD_VIEW.cur !== cdBase() ? CD_VIEW.cur : cdBase(); }
+const cdOther = () => (cdBase() === "USD" ? "EUR" : "USD");
+const CD_SYM = { EUR: "€", USD: "$", GBP: "£", CHF: "CHF", JPY: "¥", CAD: "C$" };
+const cdViewSym = () => CD_SYM[cdCur()] || cdCur();
+function cdWireCur() {
+  const b = document.getElementById("sh-cur");
+  if (!b || b.dataset.w) return;
+  b.dataset.w = "1";
+  const label = () => {
+    const to = cdCur() === cdBase() ? cdOther() : cdBase();
+    b.textContent = cdViewSym();
+    b.title = `Afficher en ${to === "USD" ? "dollars" : to === "EUR" ? "euros" : to}`;
+    b.setAttribute("aria-label", b.title);
+    b.setAttribute("aria-pressed", String(cdCur() !== cdBase()));
+  };
+  label();
+  b.addEventListener("click", async () => {
+    if (cdCur() !== cdBase()) { CD_VIEW.cur = null; CD_VIEW.fx = 1; }
+    else {
+      try {
+        const d = await api("/data/devises");
+        const r = d.rates && d.rates[cdOther()];
+        if (!r) throw new Error("Cours indisponible.");
+        CD_VIEW.cur = cdOther(); CD_VIEW.fx = r;
+      } catch (e) { toast(`Conversion impossible : ${e.message}`); return; }
+    }
+    try { localStorage.setItem("fzView", JSON.stringify(CD_VIEW)); } catch { /* rien */ }
+    label();
+    render();
+  });
+}
+/* Logo d'une action, d'un ETF ou d'une crypto (gardé sur ce PC) ; à défaut, son initiale sur une pastille colorée */
+function lgIcon(kind, id, name) {
+  const t = String(name || id || "?").replace(/^[^A-Za-zÀ-ÿ0-9]+/, "");
+  const hue = [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
+  const img = id && /^[A-Za-z0-9.\-]+$/.test(id) ? `<img src="/api/logo/${kind}/${encodeURIComponent(id)}" alt="" loading="lazy" onerror="this.remove()">` : "";
+  return `<span class="lg" style="--lg-h:${hue}" aria-hidden="true"><b>${esc(t.slice(0, 1).toUpperCase())}</b>${img}</span>`;
+}
 function cdMoney(v, opts = {}) {
   if (v == null || !Number.isFinite(+v)) return "—";
-  const n = +v, dec = opts.dec ?? (Math.abs(n) >= 1000 ? 0 : 2);
+  const n = +v * (cdCur() !== cdBase() ? CD_VIEW.fx : 1), dec = opts.dec ?? (Math.abs(n) >= 1000 ? 0 : 2);
   try {
-    return new Intl.NumberFormat("fr-FR", { style: "currency", currency: cdCur(), minimumFractionDigits: dec, maximumFractionDigits: dec,
+    return new Intl.NumberFormat("fr-FR", { style: "currency", currency: cdCur(), currencyDisplay: "narrowSymbol", minimumFractionDigits: dec, maximumFractionDigits: dec,
       signDisplay: opts.sign ? "exceptZero" : "auto" }).format(n);
   } catch { return `${n.toFixed(dec)} ${cdCur()}`; }
 }

@@ -170,7 +170,7 @@ function lkWireTop() {
    Les pourcentages, dates, quantités et libellés restent visibles ; les graduations des graphiques en euros/dollars aussi
    sont masquées, mais pas les dates. Le nombre de points est fixe : la longueur ne trahit pas l'ordre de grandeur. --- */
 const LK_DOTS = "••••";
-const LK_CUR = "€|\\$|£|CHF|HK\\$|SEK|DKK|NOK|¥";
+const LK_CUR = "€|\\$US|\\$CA|\\$|£GB|£|CHF|HK\\$|SEK|DKK|NOK|¥|kr|zł|Kč|MAD|F\\s?CFA";
 const LK_AMT = new RegExp(`([+\\-−]\\s?)?\\d{1,3}(?:[\\s\\u00a0\\u202f]\\d{3})*(?:[.,]\\d+)?\\s?(?:k|M|Md)?\\s?(${LK_CUR})(?![A-Za-z])|(${LK_CUR})\\s?([+\\-−]?)\\d[\\d\\s\\u00a0\\u202f]*(?:[.,]\\d+)?`, "g");
 const LK_NUM = /^\s*[+\-−]?\d[\d\s  ]*(?:[.,]\d+)?\s*(?:k|M|Md)?\s*$/;
 const LK_CUR_START = new RegExp(`^\\s*(?:[.,]\\d+\\s*)?(?:k|M|Md)?\\s*(${LK_CUR})`);
