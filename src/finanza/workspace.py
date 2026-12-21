@@ -16,7 +16,7 @@ MAX_PAGES = 30
 # Tableaux de bord par défaut : (id, nom, icône, [(type de carte, largeur sur 12, hauteur)]).
 DASHBOARDS = (     # (type, largeur sur 12, hauteur en lignes de la grille) : disposition reprise du Finanza d'origine
     ("accueil", "Accueil", "home", [("vue", 9, 5), ("a-venir", 3, 5), ("d-placements", 6, 4), ("d-epargne", 3, 4),
-                                    ("d-crypto", 3, 2), ("d-banque", 3, 2), ("budget-mois", 4, 4), ("objectifs", 8, 4)]),
+                                    ("d-crypto", 3, 2), ("d-banque", 3, 2), ("budget-mois", 4, 3), ("objectifs", 8, 3)]),
     ("depenses", "Dépenses", "wallet", [("budget-mois", 4, 5), ("budget-categories", 8, 5), ("budget-evolution", 4, 6), ("operations", 8, 6)]),
     ("epargne", "Épargne", "target", [("objectifs", 8, 5), ("d-epargne", 4, 5), ("projection", 8, 5), ("a-venir", 4, 5), ("comptes", 12, 4)]),
     ("placements", "Placements", "trend", [("performance", 8, 5), ("d-placements", 4, 5), ("marches", 6, 4), ("cryptos", 6, 4),

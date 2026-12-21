@@ -45,9 +45,25 @@ function dmAccTiles(list, perf) {
       <small class="${p ? dmCls(p.gain) : "muted"}">${p && p.gain_pct != null ? dmPct(p.gain_pct) : esc(a.institution || a.type_label)}</small></div>`;
   }).join("")}</div>`;
 }
-const dmEmpty = (b, k, txt) => {
-  b.innerHTML = `${dmHead(k, 0)}<div class="dm-none"><p>${esc(txt)}</p><a class="btn secondary small" href="#/reglages/comptes">Ajouter un compte</a></div>`;
+const dmEmpty = (b, k, txt) => {          /* domaine sans compte : calme, un seul lien discret */
+  const d = DM_DOM[k];
+  b.innerHTML = `<div class="dm-h"><a href="${dmHref(k)}"><span class="dm-dot" style="background:${d.color}"></span>${d.label}</a>
+      <a class="dm-add" href="#/reglages/comptes">${shIcon("plus")}<span>Ajouter</span></a></div>
+    <div class="dm-none"><p>${esc(txt)}</p></div>`;
 };
+/* Patrimoine total avant le premier solde : la carte garde sa forme, vide, avec une seule action */
+function dmVueEmpty(b) {
+  b.innerHTML = `<div class="dm-u"><div class="dm-u-l">
+      <div class="dm-kick">Patrimoine total</div>
+      <div class="dm-total dm-zero">0 €</div>
+      <p class="muted small dm-lead">Ajoute tes comptes, ou relie ta banque : ton patrimoine et sa courbe s'affichent ici.</p>
+      <div class="dm-bar" aria-hidden="true"></div>
+      <ul class="dm-leg">${["placements", "epargne", "crypto", "banque"].map((k) => `<li><a href="#/reglages/comptes"><i style="background:${DM_DOM[k].color}"></i>${DM_DOM[k].label}<b class="muted">—</b><small></small></a></li>`).join("")}</ul>
+      <div><a class="btn" href="#/reglages/comptes">${shIcon("plus")}<span>Ajouter mes comptes</span></a></div>
+    </div>
+    <div class="dm-u-r"><div class="dm-ghost" aria-hidden="true"><svg viewBox="0 0 400 160" preserveAspectRatio="none">
+      <path d="M0 140 C 80 132, 140 118, 200 104 S 320 70, 400 40" /></svg></div></div></div>`;
+}
 async function dmAccounts(ctx) { return ctx.accs || (ctx.accs = await api("/accounts")); }
 
 /* Gain d'un ensemble de comptes, d'après la carte Performance */
@@ -61,7 +77,7 @@ function dmGain(list, perf) {
 Object.assign(CD_DRAW, {
   async vue(b, ctx) {
     const w = ctx.w || await api("/wealth");
-    if (!w.with_balance) return cdNoAccount(b, "Ajoute tes comptes et leur solde pour voir ton patrimoine.");
+    if (!w.with_balance) return dmVueEmpty(b);
     const accs = await dmAccounts(ctx);
     const dom = {};
     accs.forEach((a) => { if (a.balance != null) { const k = dmDom(a); dom[k] = (dom[k] || 0) + a.balance; } });
@@ -119,7 +135,7 @@ Object.assign(CD_DRAW, {
       })),
     ];
     if (!ev.length) {
-      b.innerHTML = `<div class="cd-empty">${shIcon("cal")}<p>Rien de prévu.</p><a class="btn secondary small" href="#/objectifs">Fixer un objectif</a></div>`;
+      b.innerHTML = `<div class="dm-none"><div>${shIcon("cal")}<p>Rien de prévu.</p><a class="dm-add" href="#/objectifs">${shIcon("plus")}<span>Fixer un objectif</span></a></div></div>`;
       return;
     }
     b.innerHTML = `<ul class="dm-ev">${ev.map((e) => `<li><a href="${e.href}"><span class="dm-av">${shIcon(SH_ICONS[e.icon] ? e.icon : "target")}</span>
