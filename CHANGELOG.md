@@ -2,6 +2,15 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 1.4.0
+
+Nouveaux tableaux de bord par défaut, sur le modèle du Finanza d'origine.
+
+- Accueil : grande carte Patrimoine total (variations, part de chaque domaine, courbe sur 1 mois, 6 mois, 1 an ou tout), « À venir » à côté, puis une carte par domaine : Placements, Épargne (avec l'avancée de tes objectifs), Crypto et Banque.
+- Dépenses, Épargne, Placements et Patrimoine : nouvelles dispositions, avec des cartes de tailles différentes, sans trou dans la grille.
+- Six nouvelles cartes dans « Ajouter une carte » : Patrimoine total, À venir, Placements, Épargne, Crypto, Banque.
+- Une installation existante garde sa disposition : les nouvelles cartes s'ajoutent depuis « Ajouter une carte ».
+
 ## 1.3.0
 
 Tout est prêt dès l'installation : il ne reste qu'à relier ou saisir tes comptes.

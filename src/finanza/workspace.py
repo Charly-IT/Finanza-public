@@ -13,20 +13,20 @@ from .db import Database
 ICONS = ("home", "wallet", "trend", "pie", "coins", "target", "cal", "list", "globe", "grid", "shield", "book")
 MAX_PAGES = 30
 
-# Tableaux de bord par défaut : (id, nom, icône, [(type de carte, largeur sur 12)]). Les largeurs remplissent les lignes.
-DASHBOARDS = (
-    ("accueil", "Accueil", "home", [("patrimoine", 4), ("budget-mois", 4), ("repartition", 4), ("evolution", 8),
-                                    ("a-jour", 4), ("objectifs", 6), ("performance", 6)]),
-    ("depenses", "Dépenses", "wallet", [("budget-mois", 4), ("budget-categories", 4), ("budget-evolution", 4), ("operations", 12)]),
-    ("epargne", "Épargne", "target", [("objectifs", 6), ("projection", 6), ("comptes", 12)]),
-    ("placements", "Placements", "trend", [("performance", 8), ("repartition", 4), ("marches", 6), ("cryptos", 6),
-                                           ("inflation", 4), ("bce", 4), ("sentiment", 4), ("evolution", 12)]),
-    ("patrimoine", "Patrimoine", "pie", [("patrimoine", 4), ("repartition", 4), ("a-jour", 4), ("evolution", 12), ("comptes", 12)]),
+# Tableaux de bord par défaut : (id, nom, icône, [(type de carte, largeur sur 12, hauteur)]).
+DASHBOARDS = (     # (type, largeur sur 12, hauteur en lignes de la grille) : disposition reprise du Finanza d'origine
+    ("accueil", "Accueil", "home", [("vue", 9, 5), ("a-venir", 3, 5), ("d-placements", 6, 4), ("d-epargne", 3, 4),
+                                    ("d-crypto", 3, 2), ("d-banque", 3, 2), ("budget-mois", 4, 4), ("objectifs", 8, 4)]),
+    ("depenses", "Dépenses", "wallet", [("budget-mois", 4, 5), ("budget-categories", 8, 5), ("budget-evolution", 4, 6), ("operations", 8, 6)]),
+    ("epargne", "Épargne", "target", [("objectifs", 8, 5), ("d-epargne", 4, 5), ("projection", 8, 5), ("a-venir", 4, 5), ("comptes", 12, 4)]),
+    ("placements", "Placements", "trend", [("performance", 8, 5), ("d-placements", 4, 5), ("marches", 6, 4), ("cryptos", 6, 4),
+                                           ("sentiment", 4, 2), ("inflation", 4, 2), ("bce", 4, 2)]),
+    ("patrimoine", "Patrimoine", "pie", [("vue", 12, 5), ("repartition", 4, 4), ("a-jour", 4, 4), ("d-banque", 4, 4), ("comptes", 12, 5)]),
 )
 
 
 def _cards_of(spec: list) -> list[dict]:
-    return [{"id": "k" + secrets.token_hex(3), "type": t, "w": w} for t, w in spec]
+    return [{"id": "k" + secrets.token_hex(3), "type": t, "w": w, "h": h} for t, w, h in spec]
 NAME_MAX = 40
 
 

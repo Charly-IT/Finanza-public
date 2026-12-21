@@ -20,11 +20,18 @@ def test_fresh_install_has_default_dashboards(client):
     assert [p["name"] for p in pages] == ["Accueil", "Dépenses", "Épargne", "Placements", "Patrimoine"]
     for p in pages:
         cards = client.get(f"/api/cards/{p['id']}").json()
-        assert cards and all(c["w"] in (4, 6, 8, 12) for c in cards)
-        row = 0                                                 # les largeurs remplissent chaque ligne
+        assert cards and all(2 <= c["w"] <= 12 and 1 <= c["h"] <= 16 for c in cards)
+        used = set()                                            # placement dense de la grille : aucun trou
         for c in cards:
-            row = (row + c["w"]) % 12
-        assert row == 0, p["name"]
+            r = 0
+            while True:
+                spot = next((x for x in range(13 - c["w"]) if not any((r + i, x + j) in used for i in range(c["h"]) for j in range(c["w"]))), None)
+                if spot is not None:
+                    used |= {(r + i, spot + j) for i in range(c["h"]) for j in range(c["w"])}
+                    break
+                r += 1
+        bottom = max(r for r, _ in used) + 1
+        assert len(used) == 12 * bottom, p["name"]
     assert client.get("/api/layouts").json() == {}
     assert client.get("/api/pages/defaults").json() == {"missing": 0}
     assert client.get("/").status_code == 200

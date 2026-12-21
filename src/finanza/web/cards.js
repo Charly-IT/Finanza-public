@@ -53,24 +53,28 @@ async function cdRenderPage(app, p) {
   empty.hidden = true;
   const need = new Set(list.map((c) => c.type));
   const [w, accs] = await Promise.all([
-    need.has("patrimoine") || need.has("repartition") || need.has("evolution") ? api("/wealth") : null,
-    need.has("comptes") || need.has("a-jour") ? api("/accounts") : null,
+    ["patrimoine", "repartition", "evolution", "vue"].some((t) => need.has(t)) ? api("/wealth") : null,
+    [...need].some((t) => ["comptes", "a-jour", "vue", "a-venir"].includes(t) || t.startsWith("d-")) ? api("/accounts") : null,
   ]);
   grid.innerHTML = list.map((c, i) => {
     const m = CD_CATALOG[c.type];
-    return `<section class="card cd-card" data-k="${esc(c.id)}" data-w="${c.w || m.w}" data-o="${i}" data-type="${c.type}">
+    return `<section class="card cd-card" data-k="${esc(c.id)}" data-w="${c.w || m.w}"${c.h ? ` data-h="${+c.h}"` : ""} data-o="${i}" data-type="${c.type}"${m.own ? " data-own" : ""}>
       <div class="card-h"><h2>${esc(m.title)}</h2>
         <button class="icon-btn cd-x" type="button" data-cd-rm="${esc(c.id)}" title="Retirer la carte" aria-label="Retirer la carte ${esc(m.title)}">${shIcon("close")}</button></div>
       <div class="cd-b"></div></section>`;
   }).join("");
-  grid.querySelectorAll(".cd-card").forEach((el) => {
+  const ctx = { w, accs, page: p };
+  const fail = (b, e) => { b.innerHTML = `<p class="empty">${esc(e.message)}</p>`; };
+  const draws = [...grid.querySelectorAll(".cd-card")].map((el) => {
     const b = el.querySelector(".cd-b");
-    try { CD_DRAW[el.dataset.type](b, { w, accs, page: p }); } catch (e) { b.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+    try { return Promise.resolve(CD_DRAW[el.dataset.type](b, ctx)).catch((e) => fail(b, e)); } catch (e) { fail(b, e); return null; }
   });
   grid.querySelectorAll("[data-cd-rm]").forEach((b) => b.addEventListener("click", async () => {
     try { await api(`/cards/${encodeURIComponent(p.id)}/${encodeURIComponent(b.dataset.cdRm)}`, { method: "DELETE" }); render(); }
     catch (e) { toast(e.message); }
   }));
+  if (typeof fzgApply === "function") fzgApply(app);
+  await Promise.all(draws);
   if (typeof fzgApply === "function") fzgApply(app);
 }
 
