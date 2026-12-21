@@ -2,6 +2,18 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 1.9.0
+
+Analyse d'actions, liste de suivi, comparaison à un ETF Monde.
+
+- Nouvelle page Analyse (Outils) : cherche n'importe quelle action ou ETF et obtiens un avis net, Investir, Attendre ou Ne pas investir, avec une note de conviction.
+- L'avis regarde le passé (croissance, rentabilité, solidité), le présent (prix, tendance, marché) et l'avenir (prévisions et avis des analystes). Chaque point est expliqué, avec les risques et ce qui ferait changer d'avis.
+- Fiche de l'action : cours sur 1 mois à 10 ans, chiffres clés, consensus des analystes, date des prochains résultats.
+- Liste de suivi : suis des actions, leur cours et leur avis restent à jour tout seuls.
+- Face à un ETF Monde : note tes versements, Finanza calcule ce que le même argent aurait donné dans un ETF MSCI World aux mêmes dates, et ton rendement annuel réel.
+- Deux nouvelles cartes pour tes tableaux de bord : « Liste de suivi » et « Face à un ETF Monde ».
+- Données gratuites de Yahoo Finance. Finanza conseille, il ne passe aucun ordre.
+
 ## 1.8.0
 
 Règles par pays, 7 langues, logos en source, animations.

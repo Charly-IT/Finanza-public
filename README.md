@@ -26,9 +26,11 @@ Les mises à jour se font depuis l'app : un bandeau prévient quand une nouvelle
 - **Bourse et crypto** : note tes titres et leur prix de revient, ou une adresse publique (Bitcoin, Ethereum, Solana, Base, Arbitrum, Polygon, BNB Chain, Litecoin, Cardano…) : la valeur et les plus-values se calculent seules.
 - **Budget** : importe le relevé CSV de ta banque, classe tes dépenses par catégorie avec des règles automatiques, fixe un budget par catégorie.
 - **Objectifs** : un montant, une date, les comptes qui y servent ; Finanza calcule l'effort mensuel.
-- **Projection** : ton patrimoine dans 5 à 40 ans, avec tes versements, tes rendements et l'inflation.
+- **Projection** : ton patrimoine dans 5 à 40 ans, avec tes versements, tes rendements, l'inflation et les impôts de ton pays.
+- **Analyse d'actions** : un avis net (Investir, Attendre, Ne pas investir) sur n'importe quelle action, avec le passé, le présent et l'avenir de la société, l'avis des analystes et le cours. Liste de suivi tenue à jour.
+- **Face à un ETF Monde** : tes placements comparés au même argent placé aux mêmes dates dans un ETF MSCI World.
 - **Ton pays** : taux de l'épargne réglementée, fiscalité des gains et inflation de ton pays ; rendements calculés automatiquement d'après les marchés.
-- **Français ou anglais**, choisi à l'installation ; affichage en euros ou en dollars d'un clic.
+- **7 langues** (français, anglais, espagnol, allemand, italien, portugais, néerlandais), choisies à l'installation ; affichage en euros ou en dollars d'un clic.
 - **Alertes** : notifications Windows quand un solde est à mettre à jour, qu'un cours franchit un prix, qu'un budget ou un objectif est atteint.
 - **Sauvegarde** : copie automatique chaque jour, export et import pour changer de PC.
 - **Personnalisable de A à Z** : pages, cartes déplaçables et redimensionnables, thèmes, règles de calcul, sources de données au choix.

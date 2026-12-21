@@ -86,6 +86,8 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     elif defaults_on:
         defaults.upgrade(db)
     bank = Bank(db, acc, bud)
+    from .analyse.service import Analyse
+    ana = Analyse(db, src)
     tasks: list = []                                      # tâches de fond : (fonction, toutes les n secondes), lancées aussi au démarrage
     app = FastAPI(title="Finanza", version=__version__)
     app.state.sources, app.state.backups, app.state.tasks, app.state.alerts = src, bk, tasks, alerts
@@ -97,6 +99,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     def regles_pays():                                   # lois et taux du pays : dernière version publiée, une fois par jour
         _pays.refresh(db)
+    tasks.append((ana.watch_refresh, 1800))                # avis des actions suivies tenus à jour, 3 par tour
     tasks.append((regles_pays, 3600))                       # se limite elle-même à une lecture toutes les 6 heures
 
     if background:
@@ -477,6 +480,43 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     # --- logos (actions, ETF, cryptos), gardés sur ce PC ------------------------------------------
     from .logos import Logos
     logos = Logos(db, enabled=lambda: src.installed("logos"))
+
+    # --- analyse d'actions, liste de suivi, comparaison à un ETF Monde ------------------------------------
+    @app.get("/api/avis/{ticker}")
+    def avis_get(ticker: str, refresh: bool = False):
+        return src_guard(ana.avis, ticker, refresh)
+
+    @app.get("/api/cours/{ticker}")
+    def cours_get(ticker: str, range: str = "1a"):
+        return src_guard(ana.chart, ticker, range)
+
+    @app.get("/api/suivi")
+    def suivi_list():
+        return src_guard(ana.watch_list)
+
+    @app.put("/api/suivi/{ticker}")
+    def suivi_add(ticker: str, body: dict):
+        return src_guard(ana.watch_add, ticker, (body or {}).get("name", ""))
+
+    @app.delete("/api/suivi/{ticker}")
+    def suivi_del(ticker: str):
+        return src_guard(ana.watch_remove, ticker)
+
+    @app.get("/api/comparaison")
+    def comparaison():
+        _auto()
+        return src_guard(ana.compare, acc.list())
+
+    @app.post("/api/versements/{aid}")
+    def versement_add(aid: str, body: dict):
+        guard(acc._find, aid)
+        guard(ana.flows_set, aid, body)
+        return src_guard(ana.compare, acc.list())
+
+    @app.delete("/api/versements/{aid}/{index}")
+    def versement_del(aid: str, index: int):
+        guard(ana.flows_delete, aid, index)
+        return src_guard(ana.compare, acc.list())
 
     @app.get("/api/logo/{kind}/{ident}")
     def logo(kind: str, ident: str):
