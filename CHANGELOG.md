@@ -2,6 +2,16 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 1.5.0
+
+Toutes les pages prennent le modèle du Finanza d'origine.
+
+- Placements : grande carte avec la valeur, la plus-value et la courbe ; Mes lignes et Marchés côte à côte ; Performance, Cryptos, Répartition, Sentiment ; tuiles Plus-values latentes, Investi, Part en crypto, Lignes.
+- Épargne : grande carte avec la courbe et le coussin de sécurité (en mois de dépenses), À venir à côté ; tuiles Mis de côté ce mois, Effort par mois, Dépensé ce mois ; Objectifs, Projection, inflation et taux de la BCE.
+- Dépenses : tuiles Revenus, Dépensé, Reste du mois, À classer, puis catégories, budget du mois, opérations et évolution.
+- Patrimoine : Patrimoine total, comptes, soldes à mettre à jour, et un tableau Mois par mois domaine par domaine.
+- Toutes ces cartes sont aussi dans « Ajouter une carte » ; une installation existante garde sa disposition.
+
 ## 1.4.1
 
 Accueil plus net avant d'avoir ajouté ses comptes.

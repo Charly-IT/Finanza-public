@@ -17,11 +17,14 @@ MAX_PAGES = 30
 DASHBOARDS = (     # (type, largeur sur 12, hauteur en lignes de la grille) : disposition reprise du Finanza d'origine
     ("accueil", "Accueil", "home", [("vue", 9, 5), ("a-venir", 3, 5), ("d-placements", 6, 4), ("d-epargne", 3, 4),
                                     ("d-crypto", 3, 2), ("d-banque", 3, 2), ("budget-mois", 4, 3), ("objectifs", 8, 3)]),
-    ("depenses", "Dépenses", "wallet", [("budget-mois", 4, 5), ("budget-categories", 8, 5), ("budget-evolution", 4, 6), ("operations", 8, 6)]),
-    ("epargne", "Épargne", "target", [("objectifs", 8, 5), ("d-epargne", 4, 5), ("projection", 8, 5), ("a-venir", 4, 5), ("comptes", 12, 4)]),
-    ("placements", "Placements", "trend", [("performance", 8, 5), ("d-placements", 4, 5), ("marches", 6, 4), ("cryptos", 6, 4),
-                                           ("sentiment", 4, 2), ("inflation", 4, 2), ("bce", 4, 2)]),
-    ("patrimoine", "Patrimoine", "pie", [("vue", 12, 5), ("repartition", 4, 4), ("a-jour", 4, 4), ("d-banque", 4, 4), ("comptes", 12, 5)]),
+    ("depenses", "Dépenses", "wallet", [("s-revenus", 3, 2), ("s-depense", 3, 2), ("s-reste", 3, 2), ("s-noncl", 3, 2),
+                                        ("budget-categories", 8, 6), ("budget-mois", 4, 6), ("operations", 8, 6), ("budget-evolution", 4, 6)]),
+    ("epargne", "Épargne", "target", [("h-epargne", 8, 5), ("a-venir", 4, 5), ("s-epargne-mois", 4, 2), ("s-effort", 4, 2), ("s-depense", 4, 2),
+                                      ("objectifs", 8, 5), ("d-epargne", 4, 5), ("projection", 12, 5), ("inflation", 6, 3), ("bce", 6, 3)]),
+    ("placements", "Placements", "trend", [("h-placements", 12, 5), ("lignes", 6, 5), ("marches", 6, 5), ("performance", 6, 4), ("cryptos", 6, 4),
+                                           ("repartition", 3, 4), ("sentiment", 3, 4), ("s-plusvalue", 2, 2), ("s-investi", 2, 2), ("s-crypto", 2, 2),
+                                           ("s-lignes", 2, 2), ("d-crypto", 4, 2)]),
+    ("patrimoine", "Patrimoine", "pie", [("vue", 12, 5), ("comptes", 8, 6), ("a-jour", 4, 3), ("d-banque", 4, 3), ("mois", 12, 6)]),
 )
 
 

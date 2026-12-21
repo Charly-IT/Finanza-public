@@ -215,6 +215,15 @@ class Accounts:
             for a, v in by_date[d]:
                 cur[a["id"]] = self._sign(a) * v
             series.append({"date": d, "value": round(sum(cur.values()), 2)})
+        def dom_of(a):
+            g = TYPES.get(a["type"], TYPES["autre"])[1]
+            return "crypto" if a["type"] == "crypto" else "banque" if g == "liquidites" else g
+        series_by, cur_d = {}, {}            # même courbe, domaine par domaine (banque, épargne, placements, crypto, biens, dettes)
+        for d in dates:
+            for a, v in by_date[d]:
+                cur_d.setdefault(dom_of(a), {})[a["id"]] = v
+            for k, vals in cur_d.items():
+                series_by.setdefault(k, []).append({"date": d, "value": round(sum(vals.values()), 2)})
         prev30 = None
         if series:
             lim = (dt.date.today() - dt.timedelta(days=30)).isoformat()
@@ -223,7 +232,7 @@ class Accounts:
         return {"total": round(total, 2), "assets": round(assets, 2), "debts": round(debts, 2),
                 "groups": [{"id": g, "label": GROUPS[g], "value": round(v, 2)} for g, v in groups.items() if v],
                 "change_30d": round(total - prev30, 2) if prev30 is not None else None,
-                "series": series, "accounts": len(accs), "with_balance": sum(1 for a in accs if bal.get(a["id"]))}
+                "series": series, "series_by": series_by, "accounts": len(accs), "with_balance": sum(1 for a in accs if bal.get(a["id"]))}
 
     # --- écriture ---------------------------------------------------------------------------
     def add(self, body: dict) -> dict:
@@ -394,7 +403,7 @@ class Accounts:
 
 
 # --- cartes posées sur les pages ---------------------------------------------------------------
-CARD_TYPES = ("vue", "a-venir", "d-placements", "d-epargne", "d-crypto", "d-banque", "patrimoine", "repartition", "evolution", "comptes", "a-jour", "marches", "cryptos", "devises", "inflation", "bce", "sentiment", "budget-mois", "budget-categories", "budget-evolution", "operations", "objectifs", "projection", "performance")
+CARD_TYPES = ("vue", "a-venir", "h-placements", "h-epargne", "lignes", "mois", "s-plusvalue", "s-investi", "s-crypto", "s-lignes", "s-coussin", "s-effort", "s-epargne-mois", "s-revenus", "s-depense", "s-reste", "s-noncl", "d-placements", "d-epargne", "d-crypto", "d-banque", "patrimoine", "repartition", "evolution", "comptes", "a-jour", "marches", "cryptos", "devises", "inflation", "bce", "sentiment", "budget-mois", "budget-categories", "budget-evolution", "operations", "objectifs", "projection", "performance")
 MAX_CARDS = 24
 
 
