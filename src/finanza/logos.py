@@ -46,6 +46,9 @@ class Logos:
         if kind == "isin" and ISIN_RE.fullmatch(ident):
             return f"https://assets.parqet.com/logos/isin/{ident}?format=png"
         if kind == "crypto" and COIN_RE.fullmatch(ident):
+            known = (self.db.cache_get("coin_images", KEEP_S) or {}).get(ident) or ""       # déjà donnée par la page Marché crypto
+            if urllib.parse.urlsplit(known).hostname in ("coin-images.coingecko.com", "assets.coingecko.com") and known.startswith("https://"):
+                return known
             data, _ = self.fetch("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=" + urllib.parse.quote(ident))
             rows = json.loads(data.decode("utf-8"))
             img = rows[0].get("image") if rows else None

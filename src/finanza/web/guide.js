@@ -254,6 +254,8 @@ GD_STEPS.accueil = {
   },
 };
 
+GD_STEPS.auto = OU_GD;
+
 /* ---------- carte sur la première page ---------- */
 async function gdCard(app) {
   let s;

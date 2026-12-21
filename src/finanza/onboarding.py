@@ -16,6 +16,7 @@ STEPS = (
     {"id": "profil", "title": "Ton profil", "desc": "Ton prénom et ta devise."},
     {"id": "securite", "title": "Sécurité", "desc": "Le code qui protège tes données."},
     {"id": "comptes", "title": "Tes comptes", "desc": "Relie ta banque ou saisis tes soldes."},
+    {"id": "auto", "title": "Automatisations", "desc": "Fiches de paye, mises à jour, IA locale."},
 )
 # Pages, cartes, sources, catégories et alertes sont réglées d'office (defaults.py) : elles se changent dans Réglages.
 IDS = tuple(s["id"] for s in STEPS)

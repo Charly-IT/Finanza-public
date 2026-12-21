@@ -13,7 +13,7 @@ puis tu modifies ce que tu veux : pages, cartes, règles de calcul, apparence.
 2. Lance-le. Si Windows affiche « Windows a protégé votre ordinateur » : **Informations complémentaires**, puis **Exécuter quand même**.
 3. Finanza s'ouvre dans sa propre fenêtre. Crée ton code.
 
-Les mises à jour se font depuis l'app : un bandeau prévient quand une nouvelle version sort. Ce qui change à chaque version : [Nouveautés](CHANGELOG.md).
+Les mises à jour s'installent seules quand Finanza ne sert pas (réglable), après vérification de leur empreinte. Ce qui change à chaque version : [Nouveautés](CHANGELOG.md).
 
 ![Accueil](docs/accueil.png)
 
@@ -29,9 +29,16 @@ Les mises à jour se font depuis l'app : un bandeau prévient quand une nouvelle
 - **Projection** : ton patrimoine dans 5 à 40 ans, avec tes versements, tes rendements, l'inflation et les impôts de ton pays.
 - **Analyse d'actions** : un avis net (Investir, Attendre, Ne pas investir) sur n'importe quelle action, avec le passé, le présent et l'avenir de la société, l'avis des analystes et le cours. Liste de suivi tenue à jour.
 - **Face à un ETF Monde** : tes placements comparés au même argent placé aux mêmes dates dans un ETF MSCI World.
+- **Plan du mois** : combien mettre de côté et où (coussin, objectifs, placements) ; une ligne se coche quand le virement apparaît dans tes comptes.
+- **Et si j'achète ?** : poids, frais, impôt et pire chute passée d'un achat envisagé, avant de passer l'ordre.
+- **Impôts** : calendrier fiscal de 11 pays, rappels, et comparaison des enveloppes (PEA ou compte-titres, ISA, CELI, Roth IRA…).
+- **Fiches de paye** : lues en PDF sur ton PC, pour la France et 13 autres pays, toutes seules si tu le souhaites.
+- **Veille** : l'actualité de tes sociétés et de l'économie, résumée chaque matin par une **IA locale** facultative (Ollama) que Finanza installe et règle.
+- **Facultatif** : marché crypto, achats réguliers (DCA) avec simulateur, notifications sur le téléphone.
+- **Plusieurs PC** : synchronisation par un dossier partagé, chiffrée avec ta phrase secrète.
 - **Ton pays** : taux de l'épargne réglementée, fiscalité des gains et inflation de ton pays ; rendements calculés automatiquement d'après les marchés.
 - **7 langues** (français, anglais, espagnol, allemand, italien, portugais, néerlandais), choisies à l'installation ; affichage en euros ou en dollars d'un clic.
-- **Alertes** : notifications Windows quand un solde est à mettre à jour, qu'un cours franchit un prix, qu'un budget ou un objectif est atteint.
+- **Alertes** : notifications Windows quand un solde est à mettre à jour, qu'un cours franchit un prix, qu'un budget ou un objectif est atteint, qu'une date d'impôts approche ou qu'un avis change.
 - **Sauvegarde** : copie automatique chaque jour, export et import pour changer de PC.
 - **Personnalisable de A à Z** : pages, cartes déplaçables et redimensionnables, thèmes, règles de calcul, sources de données au choix.
 - **Partout** : la même interface sur ordinateur et sur téléphone, avec un verrou (code, Windows Hello).
@@ -47,7 +54,7 @@ Les mises à jour se font depuis l'app : un bandeau prévient quand une nouvelle
 ### Sources de données
 
 Toutes gratuites et sans compte, branchées d'office et désinstallables dans Réglages › Sources : Yahoo Finance (bourse), CoinGecko (crypto), Frankfurter (taux de change),
-mempool.space, Blockscout et Solana (adresses publiques), Alternative.me (sentiment crypto), Eurostat (inflation), BCE (taux directeurs).
+mempool.space, Blockscout et Solana (adresses publiques), Alternative.me (sentiment crypto), Eurostat (inflation), BCE (taux directeurs), Google Actualités (veille).
 Tes montants ne sont jamais envoyés.
 
 ## Essayer (développeurs)
@@ -65,7 +72,7 @@ Le script met la version à jour partout, vérifie, puis envoie l'étiquette : G
 
 ## Principes
 
-- **Local** : un petit serveur sur ton ordinateur, une base SQLite. Rien n'est envoyé ailleurs.
+- **Local** : un petit serveur sur ton ordinateur, une base SQLite. Rien n'est envoyé ailleurs, sauf ce que tu actives : synchronisation (fichier chiffré) et notifications sur le téléphone.
 - **Gratuit** : uniquement des sources de données et des bibliothèques gratuites.
 - **Lecture seule** : Finanza lit tes comptes et calcule. Il ne passe aucun ordre, aucun virement.
 

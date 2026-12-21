@@ -16,7 +16,7 @@ from .db import Database
 
 KEEP_AUTO = 30
 NAME_RE = re.compile(r"finanza-\d{4}-\d{2}-\d{2}(-\d{6})?(-manuel|-avant-restauration)?\.db")
-PRIVATE = ("sec_", "auto_refresh_at", "backup_")              # jamais exportés ni écrasés par une restauration
+PRIVATE = ("sec_", "sync_", "watch_paie", "ia_tried", "auto_refresh_at", "backup_")              # jamais exportés ni écrasés par une restauration
 KINDS = {"": "Automatique", "-manuel": "Manuelle", "-avant-restauration": "Avant restauration"}
 
 

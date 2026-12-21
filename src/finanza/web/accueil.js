@@ -142,7 +142,7 @@ Object.assign(CD_DRAW, {
 
   async "a-venir"(b, ctx) {
     const [accs, goals, pays, suivi] = await Promise.all([dmAccounts(ctx), api("/goals").catch(() => []),
-      api("/pays/courant").catch(() => ({})), api("/suivi").catch(() => [])]);
+      api("/impots").catch(() => ({ items: [] })), api("/suivi").catch(() => [])]);
     const today = cdToday(), days = (d) => Math.round((new Date(`${d}T12:00:00`) - new Date(`${today}T12:00:00`)) / 864e5);
     const short = (d) => new Date(`${d}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
     const soon = (d) => d && days(d) >= 0 && days(d) <= 120;
@@ -152,7 +152,7 @@ Object.assign(CD_DRAW, {
         icon: g.icon || "target", t: g.name, s: `Reste ${cdMoney(g.left, { dec: 0 })}${g.monthly_needed ? ` · ${cdMoney(g.monthly_needed, { dec: 0 })} / mois` : ""}`,
         href: "#/objectifs", r: new Date(`${g.date}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }), rs: `J−${days(g.date)}`,
       })),
-      ...(pays.upcoming || []).filter((u) => soon(u.date)).map((u) => ({ icon: "receipt", t: u.text.replace(/\.$/, ""), s: pays.name || "", href: "#/projection", r: short(u.date), rs: `J−${days(u.date)}`, d: u.date })),
+      ...pays.items.filter((u) => !u.done && u.days >= 0 && u.days <= 60).slice(0, 4).map((u) => ({ icon: "receipt", t: u.text.replace(/\.$/, ""), s: u.estimated ? "Date estimée" : "Impôts", href: "#/impots", r: short(u.date), rs: `J−${days(u.date)}`, d: u.date })),
       ...suivi.filter((x) => soon(x.next_results)).map((x) => ({ icon: "bars", t: `Résultats de ${x.name}`, s: x.ticker, href: `#/analyse/${encodeURIComponent(x.ticker)}`, r: short(x.next_results), rs: `J−${days(x.next_results)}`, d: x.next_results })),
     ].sort((x, y) => (x.d && y.d ? (x.d < y.d ? -1 : 1) : 0));
     if (!ev.length) {

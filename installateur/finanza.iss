@@ -234,10 +234,18 @@ pt.Open=Abrir o Finanza
 nl.Desktop=Pictogram op het bureaublad
 nl.Startup=Finanza starten met Windows
 nl.Open=Finanza openen
+fr.Ia=Installer aussi l'IA locale (gratuite, environ 4 Go, en arrière-plan)
+en.Ia=Also install the local AI (free, about 4 GB, in the background)
+es.Ia=Instalar también la IA local (gratis, unos 4 GB, en segundo plano)
+de.Ia=Auch die lokale KI installieren (kostenlos, etwa 4 GB, im Hintergrund)
+it.Ia=Installa anche l'IA locale (gratuita, circa 4 GB, in background)
+pt.Ia=Instalar também a IA local (gratuita, cerca de 4 GB, em segundo plano)
+nl.Ia=Ook de lokale AI installeren (gratis, ongeveer 4 GB, op de achtergrond)
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:Desktop}"
-Name: "startup"; Description: "{cm:Startup}"; Flags: unchecked
+Name: "startup"; Description: "{cm:Startup}"
+Name: "ia"; Description: "{cm:Ia}"; Flags: unchecked
 
 [InstallDelete]
 ; le code est remplacé en entier à chaque mise à jour (les données, elles, sont ailleurs et ne sont jamais touchées)
@@ -265,6 +273,7 @@ Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile
 
 [UninstallDelete]
 Type: files; Name: "{app}\langue.txt"
+Type: files; Name: "{app}\ia.txt"
 Type: filesandordirs; Name: "{app}\__pycache__"
 Type: filesandordirs; Name: "{app}\app"
 Type: filesandordirs; Name: "{app}\Lib"
@@ -274,7 +283,12 @@ Type: filesandordirs; Name: "{app}\Lib"
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
+  begin
     SaveStringToFile(ExpandConstant('{app}\langue.txt'), ActiveLanguage, False);
+    // Case « IA locale » : Finanza l'installe lui-même au premier lancement (jamais lors d'une mise à jour silencieuse)
+    if (not WizardSilent) and WizardIsTaskSelected('ia') then
+      SaveStringToFile(ExpandConstant('{app}\ia.txt'), '1', False);
+  end;
 end;
 
 // La page Options est la dernière avant l'installation : son bouton dit « Installer »

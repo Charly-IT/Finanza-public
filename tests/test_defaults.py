@@ -20,7 +20,7 @@ def test_installation_neuve_prete(tmp_path):
     assert tx["CB CARREFOUR CITY"] == cats["Courses"]
     assert tx["UBER EATS PARIS"] == cats["Restaurants"] and tx["UBER TRIP"] == cats["Transports"]
     kinds = sorted(r["kind"] for r in c.get("/api/alerts").json()["rules"])
-    assert kinds == ["budget", "objectif", "soldes"]
+    assert kinds == ["avis", "budget", "dca", "fiscal", "objectif", "soldes"]
     assert len(c.get("/api/pages").json()) == 5
 
 

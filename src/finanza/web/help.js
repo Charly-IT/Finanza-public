@@ -29,7 +29,17 @@ const HP = [
     mensuel et te dit si tu es dans les temps.</p>
     <p>La <a href="#/projection">projection</a> applique tes règles de calcul (rendement par type de compte, versements mensuels, inflation) pour estimer
     ton patrimoine dans 5 à 40 ans. C'est une estimation, pas une promesse.</p>`],
-  ["Alertes", `<p><a href="#/reglages/alertes">Réglages › Alertes</a> : soldes à mettre à jour, cours qui franchit un prix, budget atteint, objectif atteint.
+  ["Plan du mois", `<p>Le <a href="#/plan">plan du mois</a> part de tes revenus et dépenses moyens, puis répartit ce que tu peux mettre de côté : coussin de sécurité,
+    emprunts chers, objectifs datés, placements. Une ligne se coche seule quand le virement apparaît dans tes comptes.
+    Pour choisir la répartition des placements, règle tes versements dans <a href="#/projection">Projection</a>.</p>`],
+  ["Impôts et fiches de paye", `<p><a href="#/impots">Impôts</a> donne les dates de ton pays et compare les enveloppes (PEA, compte-titres, assurance vie, ISA…). Une date « estimée » n'est pas encore officielle.</p>
+    <p><a href="#/paie">Paie</a> lit tes fiches de paye en PDF, de France et de la plupart des pays proposés. Vérifie toujours les montants lus : la mise en page change d'un logiciel de paie à l'autre.</p>`],
+  ["IA locale", `<p><a href="#/reglages/ia">Réglages › IA locale</a> installe Ollama et le modèle adapté à ton PC. Elle classe les opérations inconnues et résume la veille. Elle peut se tromper :
+    corrige une catégorie d'un clic dans Budget.</p>`],
+  ["Téléphone et plusieurs PC", `<p><a href="#/reglages/appareils">Réglages › Appareils</a> explique comment ouvrir Finanza depuis ton téléphone, et synchronise plusieurs PC par un dossier partagé et chiffré.</p>`],
+  ["Ce que Finanza fait seul", `<ul><li>Soldes des comptes reliés, opérations de la banque, relevés et fiches de paye qui arrivent dans tes dossiers.</li><li>Classement des opérations, plan du mois, avis sur les actions suivies, achats réguliers.</li>
+    <li>Rappels, règles fiscales de ton pays, sauvegarde chaque jour, synchronisation et mises à jour.</li></ul><p>Il ne fait jamais de virement ni d'ordre de bourse : ça, c'est toi. Il travaille tant qu'il est ouvert ou lancé au démarrage de Windows.</p>`],
+  ["Alertes", `<p><a href="#/reglages/alertes">Réglages › Alertes</a> : soldes à mettre à jour, cours qui franchit un prix, budget atteint, objectif atteint, impôts, achats réguliers, changement d'avis.
     Les alertes ne sont vérifiées que lorsque Finanza tourne. Pour être prévenu même fenêtre fermée, coche « Lancer Finanza au démarrage de Windows »
     en réinstallant Finanza.</p>`],
   ["Sauvegarde et changement de PC", `<p>Une copie est faite chaque jour ; les 30 dernières sont gardées. Pour changer de PC : <a href="#/reglages/sauvegarde">Réglages › Sauvegarde</a>,
@@ -38,7 +48,7 @@ const HP = [
     Les seules connexions sont celles des sources de données (désinstallables), de tes comptes reliés, et la vérification des mises à jour sur GitHub.</p>
     <p>Finanza ne demande jamais tes identifiants de banque, et refuse les phrases de récupération et les clés privées des portefeuilles crypto.
     Le code de verrouillage se règle dans <a href="#/reglages/securite">Réglages › Sécurité</a>.</p>`],
-  ["Mises à jour", `<p>Finanza vérifie les nouvelles versions et te les propose ; l'installation prend moins d'une minute et Finanza se relance tout seul.
+  ["Mises à jour", `<p>Finanza installe les nouvelles versions quand tu ne t'en sers pas depuis 30 minutes, puis se relance. Tu peux préférer les installer toi-même.
     Le détail de chaque version est dans <a href="#/reglages/maj">Réglages › Mises à jour</a>.</p>`],
 ];
 

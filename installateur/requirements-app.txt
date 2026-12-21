@@ -2,3 +2,5 @@ fastapi>=0.110
 uvicorn>=0.29
 truststore>=0.9
 pywebview>=6
+cryptography>=43
+pypdf>=5

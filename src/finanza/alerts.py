@@ -6,7 +6,12 @@ Règles possibles :
 - cours : un titre ou une crypto passe au-dessus ou en dessous d'un prix (une fois, puis la règle se réarme quand
   le cours repasse de l'autre côté) ;
 - budget : une catégorie atteint un pourcentage de son budget du mois (une fois par mois et par catégorie) ;
-- objectif : un objectif d'épargne est atteint (une fois)."""
+- objectif : un objectif d'épargne est atteint (une fois) ;
+- fiscal : une échéance du calendrier fiscal approche (une fois par échéance) ;
+- dca : un achat régulier est prévu aujourd'hui ou demain ;
+- avis : l'avis de Finanza change sur une action suivie.
+
+Chaque alerte part aussi sur le téléphone si l'utilisateur l'a choisi (mobile.py)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -20,7 +25,9 @@ from typing import Callable, Optional
 from .accounts import _amount
 from .db import Database
 
-KINDS = {"soldes": "Soldes à mettre à jour", "cours": "Cours", "budget": "Budget", "objectif": "Objectif atteint"}
+KINDS = {"soldes": "Soldes à mettre à jour", "cours": "Cours", "budget": "Budget", "objectif": "Objectif atteint",
+         "fiscal": "Impôts", "dca": "Achat régulier", "avis": "Changement d'avis"}
+SINGLE = ("soldes", "budget", "objectif", "fiscal", "dca", "avis")          # une seule règle de ce genre
 LOG_MAX = 60
 TOAST_PS = r"""
 $ErrorActionPreference = 'Stop'
@@ -52,6 +59,7 @@ class Alerts:
     def __init__(self, db: Database, accounts, sources, budget, goals, ws, notify: Optional[Callable[[str, str], bool]] = None):
         self.db, self.acc, self.src, self.bud, self.goals, self.ws = db, accounts, sources, budget, goals, ws
         self.notify = notify or windows_toast
+        self.taxes = self.dca = self.ana = self.mobile = None          # branchés par api.py
 
     # --- réglages et journal ------------------------------------------------------------------------
     def _st(self) -> dict:
@@ -104,11 +112,16 @@ class Alerts:
             if not 10 <= pct <= 300:
                 raise ValueError("Entre 10 % et 300 %.")
             r["pct"] = pct
+        elif kind == "fiscal":
+            days = int(_amount(body.get("days") or 7))
+            if not 1 <= days <= 60:
+                raise ValueError("Entre 1 et 60 jours.")
+            r["days"] = days
         st = self._st()
         if len(st["rules"]) >= 50:
             raise ValueError("50 alertes au plus.")
-        if kind in ("soldes", "budget", "objectif"):
-            st["rules"] = [x for x in st["rules"] if x["kind"] != kind]          # une seule règle de ce genre
+        if kind in SINGLE:
+            st["rules"] = [x for x in st["rules"] if x["kind"] != kind]
         st["rules"].append(r)
         self._save(st)
         return self.state()
@@ -137,6 +150,14 @@ class Alerts:
         st["log"] = st["log"][:LOG_MAX]
         if st.get("windows", True):
             self.notify(title, body)
+        if self.mobile is not None:
+            self.mobile.send(title, body, link)
+
+    def tell(self, title: str, body: str, link: str = "") -> None:
+        """Notification venue d'une tâche automatique (fiche de paye lue…)."""
+        st = self._st()
+        self._fire(st, title, body, link)
+        self._save(st)
 
     def test(self) -> dict:
         ok = self.notify("Finanza", "Les notifications fonctionnent.")
@@ -193,6 +214,33 @@ class Alerts:
                         if g["reached"] and g["id"] not in done:
                             self._fire(st, "Objectif atteint", f"{g['name']} : {money(g['current'])} sur {money(g['target'])}.", "#/objectifs")
                             done.append(g["id"])
+                elif r["kind"] == "fiscal" and self.taxes is not None:
+                    done = r.setdefault("done", [])
+                    for x in self.taxes.calendar()["items"]:
+                        if 0 <= x["days"] <= r["days"] and not x["done"] and x["key"] not in done:
+                            when = "aujourd'hui" if x["days"] == 0 else "demain" if x["days"] == 1 else f"dans {x['days']} jours"
+                            self._fire(st, f"Impôts : {when}", x["text"] + (" (date estimée)" if x["estimated"] else "") + ".", "#/impots")
+                            done.append(x["key"])
+                    r["done"] = done[-200:]
+                elif r["kind"] == "dca" and self.dca is not None:
+                    done = r.setdefault("done", [])
+                    for p in self.dca.due(1):
+                        k = f"{p['id']}:{p['date']}"
+                        if k not in done:
+                            when = "aujourd'hui" if p["date"] == dt.date.today().isoformat() else "demain"
+                            self._fire(st, f"Achat régulier {when}", f"{p['name']} : {p['amount']:g} {p['currency']}.", "#/dca")
+                            done.append(k)
+                    r["done"] = done[-200:]
+                elif r["kind"] == "avis" and self.ana is not None:
+                    last = r.setdefault("last", {})
+                    for w in self.ana._watch():
+                        a = self.ana.brief(w["ticker"])
+                        if not a or a["decision"] == "Pas assez de données":
+                            continue
+                        old = last.get(w["ticker"])
+                        if old and old != a["decision"]:
+                            self._fire(st, f"{w['name']} : {a['decision']}", f"L'avis passe de « {old} » à « {a['decision']} ».", f"#/analyse/{w['ticker']}")
+                        last[w["ticker"]] = a["decision"]
                 r.pop("error", None)
             except Exception as e:                           # noqa: BLE001  une source en panne n'arrête pas les autres règles
                 r["error"] = str(e)[:140]

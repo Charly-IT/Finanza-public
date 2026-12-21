@@ -7,8 +7,8 @@ const bkWhen = (t) => new Date(t * 1000).toLocaleString("fr-FR", { day: "numeric
 function bkConfirm(btn, label, act) {
   btn.addEventListener("click", async () => {
     if (btn.dataset.armed !== "1") {
-      btn.dataset.armed = "1"; const old = btn.textContent; btn.textContent = label; btn.classList.add("danger");
-      setTimeout(() => { if (btn.isConnected) { btn.dataset.armed = ""; btn.textContent = old; btn.classList.remove("danger"); } }, 4000);
+      btn.dataset.armed = "1"; const old = btn.innerHTML; btn.textContent = label; btn.classList.add("danger");
+      setTimeout(() => { if (btn.isConnected) { btn.dataset.armed = ""; btn.innerHTML = old; btn.classList.remove("danger"); } }, 4000);
       return;
     }
     btn.disabled = true;

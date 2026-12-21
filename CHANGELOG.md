@@ -2,6 +2,35 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 1.11.0
+
+Finanza travaille tout seul.
+
+**Nouvelles pages**
+- **Plan du mois** : combien mettre de côté et où, d'après tes revenus et dépenses. Une ligne se coche seule quand le virement apparaît dans tes comptes.
+- **Impôts** : le calendrier fiscal de 11 pays avec rappels, et la comparaison des enveloppes (PEA, compte-titres, assurance vie, ISA, CELI, Roth IRA…).
+- **Paie** : tes fiches de paye en PDF, lues sur ton PC (France et 13 autres pays). Le fichier n'est pas gardé.
+- **Veille** : l'actualité de tes sociétés et de l'économie.
+- **Et si j'achète ?**, sur la fiche de chaque action : poids, frais, impôt et pire chute passée, avant de passer l'ordre.
+- Au choix (Réglages › Pages) : **Marché crypto** et **Achats réguliers**, avec simulateur.
+
+**Automatique**
+- IA locale gratuite (Ollama), proposée à l'installation : Finanza l'installe, vérifie sa signature et choisit le modèle adapté au PC. Elle classe les opérations inconnues et résume l'actualité chaque matin. Ses choix sont signalés dans Budget ; elle peut se tromper.
+- Fiches de paye lues dès qu'elles arrivent dans ton dossier (à activer dans Mise en route ou dans Paie).
+- Soldes reliés, achats réguliers, rappels d'impôts et changements d'avis : suivis même sans ouvrir l'app.
+- Mises à jour installées seules quand Finanza ne sert pas depuis 30 minutes. Réglable dans Réglages › Mises à jour.
+- « Lancer Finanza au démarrage de Windows » est coché d'office dans l'installateur pour une nouvelle installation.
+
+**Appareils**
+- Synchronisation entre plusieurs PC par un dossier partagé, chiffrée avec ta phrase secrète.
+- Notifications sur le téléphone, dans l'app Finanza ou par ntfy (montants masqués).
+
+**Corrections**
+- Les cartes « Liste de suivi » et « Face à un ETF Monde » peuvent enfin s'ajouter à une page.
+- Le bouton « Supprimer » garde son icône après une demande de confirmation annulée.
+
+Finanza ne fait toujours ni virement ni ordre de bourse. Les dates d'impôts marquées « estimée » ne sont pas encore officielles.
+
 ## 1.10.0
 
 Test complet de l'app : corrections et ajouts.

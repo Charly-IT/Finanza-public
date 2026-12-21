@@ -100,7 +100,7 @@ function shBuild() {
   $("#side").innerHTML = `
     <a class="sd-brand" href="#/" aria-label="Finanza, première page"><span class="mark">${shIcon("mark")}</span><b>Finanza</b></a>
     <nav class="sd-nav" aria-label="Pages">${pages.map((p) => link(p, "sd-sp")).join("")}</nav>
-    <nav class="sd-nav sd-tools" aria-label="Outils"><span class="sd-h">Outils</span>${Object.entries(TOOLS).map(([k, t]) => `<a class="sd-sp" href="#/${k}" data-route="t-${k}">${shIcon(t.icon)}<span>${esc(t.title)}</span></a>`).join("")}</nav>
+    <nav class="sd-nav sd-tools" aria-label="Outils"><span class="sd-h">Outils</span>${Object.entries(TOOLS).filter(([k]) => ouShown(k)).map(([k, t]) => `<a class="sd-sp" href="#/${k}" data-route="t-${k}">${shIcon(t.icon)}<span>${esc(t.title)}</span></a>`).join("")}</nav>
     <div class="sd-foot">
       <a class="sd-sp" href="#/reglages" data-route="settings">${shIcon("gear")}<span>Réglages</span></a>
       <span class="sd-ver">Finanza ${esc(state.version)}</span></div>`;
@@ -119,7 +119,7 @@ function shBuild() {
     + `<button type="button" id="sh-more" aria-haspopup="dialog">${shIcon("grid")}<span>Menu</span></button>`;
   $("#sheet").innerHTML = `<div class="sh-grip" aria-hidden="true"></div><h4>Pages</h4><div class="grid">${pages.map((p) =>
     `<a href="#/p/${esc(p.id)}" data-route="p-${esc(p.id)}">${shIcon(p.icon)}<span>${esc(p.name)}</span></a>`).join("")}
-    ${Object.entries(TOOLS).map(([k, t]) => `<a href="#/${k}" data-route="t-${k}">${shIcon(t.icon)}<span>${esc(t.title)}</span></a>`).join("")}
+    ${Object.entries(TOOLS).filter(([k]) => ouShown(k)).map(([k, t]) => `<a href="#/${k}" data-route="t-${k}">${shIcon(t.icon)}<span>${esc(t.title)}</span></a>`).join("")}
     <a href="#/reglages" data-route="settings">${shIcon("gear")}<span>Réglages</span></a></div>`;
   $("#sh-more").addEventListener("click", () => { $("#sheet").classList.add("open"); $("#sheet-back").classList.add("open"); });
   if (typeof lkWireTop === "function") lkWireTop();
@@ -150,7 +150,7 @@ function renderPage(app, r) {
 }
 
 /* ---------- réglages ---------- */
-const SET_TABS = [["guide", "Mise en route"], ["pages", "Pages"], ["comptes", "Comptes"], ["sources", "Sources"], ["alertes", "Alertes"], ["apparence", "Apparence"], ["profil", "Profil"], ["securite", "Sécurité"], ["sauvegarde", "Sauvegarde"], ["maj", "Mises à jour"], ["aide", "Aide"]];
+const SET_TABS = [["guide", "Mise en route"], ["pages", "Pages"], ["comptes", "Comptes"], ["sources", "Sources"], ["alertes", "Alertes"], ["ia", "IA locale"], ["appareils", "Appareils"], ["apparence", "Apparence"], ["profil", "Profil"], ["securite", "Sécurité"], ["sauvegarde", "Sauvegarde"], ["maj", "Mises à jour"], ["aide", "Aide"]];
 async function renderSettings(app, r) {
   $("#sh-title").textContent = "Réglages";
   document.title = "Réglages · Finanza";
@@ -167,6 +167,8 @@ async function renderSettings(app, r) {
   if (r.tab === "sources") return setSources(pane);
   if (r.tab === "alertes") return setAlerts(pane);
   if (r.tab === "aide") return setHelp(pane);
+  if (r.tab === "ia") return setAI(pane);
+  if (r.tab === "appareils") return setDevices(pane);
   if (r.tab === "sauvegarde") return setBackup(pane);
   return setPages(pane);
 }
@@ -188,6 +190,7 @@ function setPages(pane) {
       <p class="muted">Accueil, Dépenses, Épargne, Placements et Patrimoine, avec leurs cartes. Seules les pages qui manquent sont ajoutées ;
         une page du même nom restée vide reçoit ses cartes.</p>
       <div class="actions"><button class="btn" type="button" id="pg_def_go">${shIcon("plus")} <span></span></button></div></section>`;
+  ouTools(pane);
   api("/pages/defaults", { fresh: true }).then((d) => {
     const box = pane.querySelector("#pg_def");
     if (!box || !d.missing) return;
@@ -320,7 +323,10 @@ async function setUpdate(pane, force = false) {
     ${u.available && u.notes ? `<pre class="upd-notes">${esc(u.notes)}</pre>` : ""}
     <div class="actions">${u.available ? (u.can_install ? `<button class="btn" id="um_go">Mettre à jour</button>`
       : `<a class="btn" href="${esc(u.url)}" target="_blank" rel="noopener noreferrer">Télécharger</a>`) : ""}
-      <button class="btn secondary" id="um_chk">Vérifier maintenant</button></div></section>`;
+      <button class="btn secondary" id="um_chk">Vérifier maintenant</button></div>
+    <label class="al-sw"><input type="checkbox" id="um_auto" ${u.auto === false ? "" : "checked"}> Installer automatiquement</label>
+    <p class="muted small">La nouvelle version s'installe quand Finanza n'est pas utilisé depuis 30 minutes, après vérification de son empreinte.</p></section>`;
+  $("#um_auto").addEventListener("change", async (e) => { try { await send("/update", "PUT", { auto: e.target.checked }); } catch (err) { toast(err.message); } });
   const go = $("#um_go");
   if (go) go.addEventListener("click", () => updInstall(go));
   $("#um_chk").addEventListener("click", () => setUpdate(pane, true));
@@ -332,7 +338,7 @@ async function render() {
   const app = $("#app");
   shClose();
   try {
-    if (!state.pages.length) { state.pages = await api("/pages"); shBuild(); }
+    if (!state.pages.length) { [state.pages, state.tools] = await Promise.all([api("/pages"), api("/outils")]); shBuild(); }
     const r = route();
     shHighlight(r.name);
     if (typeof alBell === "function") alBell();

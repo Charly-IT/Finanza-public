@@ -4,6 +4,9 @@ function alDesc(r) {
   if (r.kind === "soldes") return `Un compte n'a pas de nouveau solde depuis ${r.days} jours`;
   if (r.kind === "cours") return `${esc(r.symbol)} passe ${r.dir === "above" ? "au-dessus de" : "en dessous de"} ${String(r.price).replace(".", ",")}${r.last_price != null ? ` <span class="muted">(dernier cours ${String(Math.round(r.last_price * 100) / 100).replace(".", ",")})</span>` : ""}`;
   if (r.kind === "budget") return `Une catégorie atteint ${r.pct} % de son budget du mois`;
+  if (r.kind === "fiscal") return `Une date du calendrier fiscal arrive dans moins de ${r.days} jours`;
+  if (r.kind === "dca") return "La veille et le jour d'un achat régulier";
+  if (r.kind === "avis") return "L'avis de Finanza change sur une action suivie";
   return "Un objectif d'épargne est atteint";
 }
 async function alBell() {
@@ -33,12 +36,15 @@ async function setAlerts(pane) {
       ${s.log.length ? `<ul class="list al-log">${s.log.map((n) => `<li><span class="t">${esc(n.title)}<small>${esc(n.body)}</small></span>
         <span class="r muted small">${new Date(n.at * 1000).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span></li>`).join("")}</ul>`
         : `<p class="empty">Aucune notification pour l'instant.</p>`}
-    </section>`;
+    </section>
+    <section class="card" id="al_ph"></section>`;
+  ouPhone($("#al_ph"));
   const redraw = () => setAlerts(pane);
   const params = () => {
     const k = $("#al_k").value, p = $("#al_p");
     p.innerHTML = k === "soldes" ? `<label>Après<span class="pj-in"><input id="al_days" inputmode="numeric" value="31"><em>jours</em></span></label>`
       : k === "budget" ? `<label>Seuil<span class="pj-in"><input id="al_pct" inputmode="numeric" value="100"><em>% du budget</em></span></label>`
+      : k === "fiscal" ? `<label>Prévenir<span class="pj-in"><input id="al_days" inputmode="numeric" value="7"><em>jours avant</em></span></label>`
       : k === "cours" ? `<label>Marché<select id="al_src" class="bu-sel"><option value="bourse">Bourse (Yahoo)</option><option value="crypto">Crypto (CoinGecko)</option></select></label>
           <label>Code<input id="al_sym" placeholder="CW8.PA ou bitcoin" required></label>
           <label>Quand le cours passe<select id="al_dir" class="bu-sel"><option value="above">au-dessus de</option><option value="below">en dessous de</option></select></label>

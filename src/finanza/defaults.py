@@ -11,7 +11,7 @@ from .budget import SUGGESTED, norm
 from .db import Database
 
 # Sources gratuites, sans compte ni clé : branchées d'office (désinstallables dans Réglages › Sources)
-SOURCES = ("yahoo", "coingecko", "frankfurter", "mempool", "blockscout", "solana", "evm", "litecoinspace", "koios", "logos", "feargreed", "eurostat", "bce")
+SOURCES = ("yahoo", "coingecko", "frankfurter", "mempool", "blockscout", "solana", "evm", "litecoinspace", "koios", "logos", "feargreed", "eurostat", "bce", "news")
 
 # Mots des libellés bancaires → catégorie. La première règle qui correspond l'emporte : les plus précises d'abord.
 RULES = (
@@ -30,14 +30,25 @@ RULES = (
     ("Salaire", ("salaire", "paie ")),
 )
 
-ALERTS = ({"kind": "soldes", "days": 31}, {"kind": "budget", "pct": 100}, {"kind": "objectif"})
+ALERTS = ({"kind": "soldes", "days": 31}, {"kind": "budget", "pct": 100}, {"kind": "objectif"}, {"kind": "fiscal", "days": 7}, {"kind": "dca"}, {"kind": "avis"})
 
 
 def is_fresh(db: Database) -> bool:
     return db.kv_get("pages", None) is None and db.kv_get("accounts", None) is None
 
 
-NEW_SOURCES = ("evm", "litecoinspace", "koios", "logos")     # arrivées après l'installation : branchées une fois, d'office
+NEW_SOURCES = ("evm", "litecoinspace", "koios", "logos", "news")     # arrivées après l'installation : branchées une fois, d'office
+
+
+def upgrade_alerts(db: Database, alerts) -> None:
+    """Installation existante : ajoute une fois les rappels arrivés avec la 1.11 (impôts, achats réguliers, changement d'avis)."""
+    if db.kv_get("alerts_v", 0) >= 2:
+        return
+    have = {r["kind"] for r in alerts.state()["rules"]}
+    for a in ALERTS[3:]:
+        if a["kind"] not in have:
+            alerts.add(dict(a))
+    db.kv_set("alerts_v", 2)
 
 
 def upgrade(db: Database) -> None:
@@ -63,3 +74,4 @@ def seed(db: Database, alerts=None) -> None:
     if alerts is not None:
         for a in ALERTS:
             alerts.add(dict(a))
+        db.kv_set("alerts_v", 2)

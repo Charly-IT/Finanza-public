@@ -88,6 +88,21 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     bank = Bank(db, acc, bud)
     from .analyse.service import Analyse
     ana = Analyse(db, src)
+    from .dca import Dca
+    from .ia import LocalAI
+    from .impots import Taxes
+    from .mobile import Mobile
+    from .paie import Payroll
+    from .plan import Plan
+    from .synchro import Sync
+    from .veille import News
+    paie, taxes, dca, mobile, ai = Payroll(db), Taxes(db, ws, acc, src), Dca(db, acc, ana), Mobile(db), LocalAI(db)
+    plan = Plan(db, acc, bud, goals, proj, paie)
+    news = News(db, src, ws, acc, ana, ai)
+    sync = Sync(db, Vault(db), bk, ws.bump_rev)
+    alerts.taxes, alerts.dca, alerts.ana, alerts.mobile = taxes, dca, ana, mobile
+    if defaults_on:
+        defaults.upgrade_alerts(db, alerts)
     tasks: list = []                                      # tâches de fond : (fonction, toutes les n secondes), lancées aussi au démarrage
     app = FastAPI(title="Finanza", version=__version__)
     app.state.sources, app.state.backups, app.state.tasks, app.state.alerts = src, bk, tasks, alerts
@@ -99,11 +114,37 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     def regles_pays():                                   # lois et taux du pays : dernière version publiée, une fois par jour
         _pays.refresh(db)
+
+    def fiches_paye():
+        for f in paie.scan():
+            alerts.tell("Fiche de paye ajoutée", f"{f['month'][5:]}/{f['month'][:4]} : lue dans ton dossier.", "#/paie")
+
+    def soldes_auto():                                   # positions, portefeuilles et plateformes : à jour même sans ouvrir l'app
+        if acc.refresh(src, ws.profile()["currency"]):
+            ws.bump_rev()
+
+    def classement_ia():
+        if ai.categorize(bud):
+            ws.bump_rev()
+
+    def maj_auto():
+        if upd.tick():
+            import time as _t
+            _t.sleep(3)
+            os._exit(0)                                  # l'installateur remplace les fichiers, puis relance Finanza
+    tasks.append((sync.run, 120))
+    tasks.append((fiches_paye, 300))
+    tasks.append((soldes_auto, 1800))
+    tasks.append((dca.record, 3600))
+    tasks.append((classement_ia, 900))
+    tasks.append((news.daily, 1800))
+    tasks.append((maj_auto, 1800))
     tasks.append((ana.watch_refresh, 1800))                # avis des actions suivies tenus à jour, 3 par tour
     tasks.append((regles_pays, 3600))                       # se limite elle-même à une lecture toutes les 6 heures
 
     if background:
         import threading
+        ai.autostart()
 
         def loop():
             import time as _t
@@ -169,6 +210,9 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
             if st != "ok":
                 msg = {"setup": "Crée ton code pour protéger Finanza.", "locked": "Finanza est verrouillée."}.get(st, "Déverrouille Finanza.")
                 return JSONResponse({"detail": msg, "lock": st}, status_code=401, headers={"Cache-Control": "no-store"})
+        if path.startswith("/api/") and path != "/api/health" and request.headers.get("x-fz-bg") != "1":
+            import time as _t
+            upd.last_use = _t.time()
         resp = await call_next(request)
         if path.startswith("/api/"):
             if request.method != "GET" and resp.status_code < 400 and not path.startswith(("/api/auth", "/api/sec")):
@@ -472,7 +516,8 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     def source_data(what: str):
         cur = ws.profile()["currency"]
         fn = {"marches": src.markets, "cryptos": lambda: src.crypto_board(cur), "devises": lambda: src.rates(cur),
-              "inflation": src.inflation, "bce": src.ecb_rate, "sentiment": src.fear_greed}.get(what)
+              "inflation": src.inflation, "bce": src.ecb_rate, "sentiment": src.fear_greed,
+              "crypto-marche": lambda: src.crypto_market(cur)}.get(what)
         if not fn:
             raise HTTPException(404, "Introuvable.")
         return src_guard(fn)
@@ -580,6 +625,10 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     def update_status(force: bool = False):
         return upd.status(force)
 
+    @app.put("/api/update")
+    def update_auto(body: dict):
+        return {"auto": upd.auto(bool(body.get("auto")))}
+
     @app.post("/api/update/install")
     def update_install():
         r = guard(upd.install)
@@ -682,6 +731,167 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     @app.get("/api/pays/courant")
     def pays_current():
         return pays_.country(ws.profile()["country"])
+
+    # --- plan du mois --------------------------------------------------------------------------------
+    @app.get("/api/plan")
+    def plan_get():
+        return plan.compute()
+
+    @app.put("/api/plan")
+    def plan_save(body: dict):
+        return guard(plan.save, body)
+
+    @app.put("/api/plan/{sid}")
+    def plan_tick(sid: str, body: dict):
+        return guard(plan.tick, sid, bool(body.get("done")))
+
+    @app.get("/api/achat/{ticker}")
+    def achat(ticker: str, montant: str, compte: str = ""):
+        p = ws.profile()
+        a = next((x for x in acc.list() if x["id"] == compte), None)
+        t = pays_.tax_rate(p["country"], a["type"] if a else "bourse")
+        import datetime as _dt
+        spent = plan.averages(_dt.date.today().strftime("%Y-%m"))["spent"]
+        return src_guard(ana.simulate, ticker, montant, acc.list(), p["currency"], t, compte, spent)
+
+    # --- impôts ------------------------------------------------------------------------------------
+    @app.get("/api/impots")
+    def impots_get():
+        return taxes.calendar()
+
+    @app.put("/api/impots")
+    def impots_save(body: dict):
+        return guard(taxes.save, body)
+
+    @app.get("/api/impots/enveloppes")
+    def impots_compare(depart: str = "5000", mois: str = "200", ans: int = 10, taux: str = ""):
+        return guard(taxes.compare, depart, mois, ans, taux)
+
+    # --- fiches de paye --------------------------------------------------------------------------------
+    @app.get("/api/paie")
+    def paie_get():
+        return paie.state()
+
+    @app.post("/api/paie/lire")
+    def paie_read(body: dict):
+        return guard(paie.read, (body or {}).get("data"))
+
+    @app.post("/api/paie")
+    def paie_add(body: dict):
+        return guard(paie.add, body)
+
+    @app.put("/api/paie/dossier")
+    def paie_watch(body: dict):
+        return guard(paie.watch, body)
+
+    @app.put("/api/paie/{fid}")
+    def paie_update(fid: str, body: dict):
+        return guard(paie.update, fid, body)
+
+    @app.delete("/api/paie/{fid}")
+    def paie_delete(fid: str):
+        return guard(paie.delete, fid)
+
+    # --- veille et IA locale ---------------------------------------------------------------------------
+    @app.get("/api/veille")
+    def veille(ticker: str = ""):
+        return src_guard(news.list, ticker[:20])
+
+    @app.post("/api/veille/resume")
+    def veille_brief():
+        return src_guard(news.brief)
+
+    @app.get("/api/ia")
+    def ia_status():
+        return ai.status()
+
+    @app.put("/api/ia")
+    def ia_save(body: dict):
+        return guard(ai.save, body)
+
+    @app.post("/api/ia/installer")
+    def ia_install(request: Request):
+        if not is_local(request):
+            raise HTTPException(403, "L'installation se lance depuis le PC où tourne Finanza.")
+        return ai.install()
+
+    @app.post("/api/ia/classer")
+    def ia_sort():
+        return {"done": guard(ai.categorize, bud)}
+
+    # --- achats réguliers -------------------------------------------------------------------------------
+    @app.get("/api/dca")
+    def dca_list():
+        return src_guard(dca.list)
+
+    @app.get("/api/dca/simuler")
+    def dca_sim(ticker: str, montant: str, tous: str = "mois", ans: int = 5):
+        return src_guard(dca.simulate, ticker, montant, tous, ans)
+
+    @app.post("/api/dca")
+    def dca_add(body: dict):
+        return src_guard(dca.add, body)
+
+    @app.put("/api/dca/{pid}")
+    def dca_update(pid: str, body: dict):
+        return src_guard(dca.update, pid, body)
+
+    @app.delete("/api/dca/{pid}")
+    def dca_delete(pid: str):
+        return src_guard(dca.delete, pid)
+
+    # --- outils affichés dans le menu --------------------------------------------------------------------
+    @app.get("/api/outils")
+    def tools_get():
+        return db.kv_get("outils", None) or {}
+
+    @app.put("/api/outils")
+    def tools_save(body: dict):
+        cur = db.kv_get("outils", None) or {}
+        cur.update({str(k)[:20]: bool(v) for k, v in list((body or {}).items())[:30]})
+        db.kv_set("outils", cur)
+        return cur
+
+    # --- téléphone et synchronisation ----------------------------------------------------------------------
+    @app.get("/api/mobile")
+    def mobile_get():
+        return mobile.state()
+
+    @app.put("/api/mobile")
+    def mobile_save(body: dict):
+        return guard(mobile.settings, body)
+
+    @app.post("/api/mobile")
+    def mobile_add(request: Request, body: dict):
+        return guard(mobile.subscribe, body, sec.device_label(request.headers.get("user-agent", "")))
+
+    @app.post("/api/mobile/essai")
+    def mobile_test():
+        return {"sent": mobile.send("Finanza", "Les notifications fonctionnent.", "#/reglages/alertes")}
+
+    @app.delete("/api/mobile/{did}")
+    def mobile_del(did: str):
+        return mobile.forget(did)
+
+    @app.get("/api/synchro")
+    def sync_get():
+        return sync.state()
+
+    @app.post("/api/synchro/dossier")
+    def sync_look(body: dict):
+        return guard(sync.look, str((body or {}).get("folder") or ""))
+
+    @app.post("/api/synchro")
+    def sync_on(body: dict):
+        return guard(sync.enable, body)
+
+    @app.post("/api/synchro/maintenant")
+    def sync_now():
+        return {"taken": sync.run(), **sync.state()}
+
+    @app.delete("/api/synchro")
+    def sync_off():
+        return sync.disable()
 
     # --- projection et règles de calcul ------------------------------------------------------------
     @app.get("/api/projection")

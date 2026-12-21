@@ -69,6 +69,9 @@ CATALOG = (
     {"id": "eurostat", "name": "Eurostat", "category": "Économie", "site": "ec.europa.eu/eurostat",
      "desc": "Inflation officielle (indice des prix harmonisé), mois par mois.",
      "gives": ["Carte Inflation"], "sends": "Rien de personnel."},
+    {"id": "news", "name": "Google Actualités", "category": "Actualités", "site": "news.google.com",
+     "desc": "Titres de l'actualité économique et des sociétés que tu suis, pour un usage personnel.",
+     "gives": ["Page Veille", "Carte Veille"], "sends": "Le nom des sociétés suivies ou détenues. Jamais de montant."},
     {"id": "bce", "name": "Banque centrale européenne", "category": "Économie", "site": "data.ecb.europa.eu",
      "desc": "Taux directeur de la BCE (taux de la facilité de dépôt).",
      "gives": ["Carte Taux de la BCE"], "sends": "Rien de personnel."},
@@ -118,13 +121,14 @@ def _ssl_context() -> ssl.SSLContext:
 _CTX = _ssl_context()
 
 
-def _http_json(url: str, body: Optional[dict] = None):
+def _http_json(url: str, body: Optional[dict] = None, text: bool = False):
     data = json.dumps(body).encode() if body is not None else None
     req = urllib.request.Request(url, data=data, headers={"User-Agent": UA, "Accept": "application/json",
                                                           **({"Content-Type": "application/json"} if data else {})})
     try:
         with urllib.request.urlopen(req, timeout=TIMEOUT, context=_CTX) as r:
-            return json.loads(r.read().decode("utf-8"))
+            raw = r.read(20_000_000).decode("utf-8")
+            return raw if text else json.loads(raw)
     except urllib.error.HTTPError as e:
         raise SourceError(f"Le service a répondu {e.code}" + (" (trop de demandes, réessaie dans quelques minutes)." if e.code == 429 else "."))
     except (urllib.error.URLError, TimeoutError, OSError) as e:
@@ -154,7 +158,10 @@ class Sources:
     def installed(self, sid: str) -> bool:
         return bool((self._st().get(sid) or {}).get("installed"))
 
-    def _call(self, sid: str, url: str, cache_s: float, body: Optional[dict] = None):
+    def text(self, sid: str, url: str, cache_s: float) -> str:
+        return self._call(sid, url, cache_s, None, True)
+
+    def _call(self, sid: str, url: str, cache_s: float, body: Optional[dict] = None, text: bool = False):
         if not self.installed(sid):
             raise SourceError(f"La source {self._meta(sid)['name']} n'est pas installée.")
         key = f"src:{url}" + (f"#{json.dumps(body, sort_keys=True)}" if body is not None else "")
@@ -165,7 +172,7 @@ class Sources:
         rec = st.setdefault(sid, {})
         rec["calls"] = int(rec.get("calls", 0)) + 1
         try:
-            data = self.get(url, body) if body is not None else self.get(url)
+            data = self.get(url, body) if body is not None else self.get(url, None, True) if text else self.get(url)
         except SourceError as e:
             rec["last_error"], rec["error_at"] = str(e), int(time.time())
             self.db.kv_set("sources", st)
@@ -243,6 +250,8 @@ class Sources:
             self.inflation()
         elif sid == "bce":
             self.ecb_rate()
+        elif sid == "news":
+            self.text("news", "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=fr&gl=FR&ceid=FR%3Afr", 3600)
 
     # --- Yahoo Finance --------------------------------------------------------------------------
     def cagr(self, symbol: str, years: int = 10) -> float:
@@ -355,6 +364,21 @@ class Sources:
         return [{"symbol": k, "name": names[k], **p[k]} for k in COINS if k in p]
 
     # --- Frankfurter (taux BCE) ------------------------------------------------------------------------
+    def crypto_market(self, cur: str) -> dict:
+        """Les 50 plus grosses cryptos, et l'état du marché entier."""
+        c = cur.lower()
+        rows = self._call("coingecko", "https://api.coingecko.com/api/v3/coins/markets?" + urllib.parse.urlencode(
+            {"vs_currency": c, "order": "market_cap_desc", "per_page": 50, "page": 1, "price_change_percentage": "24h,7d,30d", "sparkline": "true"}), 600)
+        self.db.cache_set("coin_images", {r["id"]: str(r["image"]).replace("/large/", "/small/") for r in rows if r.get("id") and r.get("image")})
+        g = (self._call("coingecko", "https://api.coingecko.com/api/v3/global", 1800) or {}).get("data") or {}
+        pct = lambda x: round(x, 2) if isinstance(x, (int, float)) else None  # noqa: E731
+        out = [{"id": r.get("id"), "symbol": str(r.get("symbol") or "").upper(), "name": r.get("name"), "price": r.get("current_price"), "rank": r.get("market_cap_rank"),
+                "cap": r.get("market_cap"), "d1": pct(r.get("price_change_percentage_24h_in_currency")), "d7": pct(r.get("price_change_percentage_7d_in_currency")),
+                "d30": pct(r.get("price_change_percentage_30d_in_currency")), "ath": pct(r.get("ath_change_percentage")),
+                "spark": [round(x, 6) for x in ((r.get("sparkline_in_7d") or {}).get("price") or [])[::6]]} for r in rows if r.get("current_price") is not None]
+        return {"coins": out, "cap": (g.get("total_market_cap") or {}).get(c), "change": pct(g.get("market_cap_change_percentage_24h_usd")),
+                "btc_share": pct((g.get("market_cap_percentage") or {}).get("btc")), "eth_share": pct((g.get("market_cap_percentage") or {}).get("eth"))}
+
     def rates(self, base: str) -> dict:
         d = self._call("frankfurter", f"https://api.frankfurter.dev/v1/latest?base={urllib.parse.quote(base)}", 3600)
         if "rates" not in d:

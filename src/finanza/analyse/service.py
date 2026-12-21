@@ -9,6 +9,8 @@ from typing import Optional
 from ..sources import SourceError
 from . import avis as av
 from . import perf
+from .fees import round_trip_cost, trade_fee, transaction_tax
+from .params import Params
 from .events import earnings_window
 from .fonds import judge_fund
 from .quality import assess_quality
@@ -29,6 +31,19 @@ def clean(ticker: str) -> str:
     if not TICKER_RE.fullmatch(t):
         raise ValueError("Symbole invalide (exemples : AAPL, MC.PA, IWDA.AS).")
     return t
+
+
+def _corr(a, b) -> Optional[float]:
+    """Corrélation des variations hebdomadaires de deux titres, sur leurs séances communes."""
+    pa, pb = dict(zip(a.dates, a.close)), dict(zip(b.dates, b.close))
+    ds = sorted(pa.keys() & pb.keys())[::5]
+    if len(ds) < 40:
+        return None
+    x = [pa[j] / pa[i] - 1 for i, j in zip(ds, ds[1:])]
+    y = [pb[j] / pb[i] - 1 for i, j in zip(ds, ds[1:])]
+    mx, my = sum(x) / len(x), sum(y) / len(y)
+    sx, sy = sum((v - mx) ** 2 for v in x) ** 0.5, sum((v - my) ** 2 for v in y) ** 0.5
+    return sum((v - mx) * (w - my) for v, w in zip(x, y)) / (sx * sy) if sx and sy else None
 
 
 class Analyse:
@@ -124,6 +139,76 @@ class Analyse:
             o, h, lo, c = (v * k if v is not None else vals[3] * k for v in vals)
             pts.append({"t": dt.datetime.fromtimestamp(ts, dt.timezone.utc).isoformat()[:19], "o": o, "h": h, "l": lo, "c": c})
         return {"ticker": t, "range": rng, "currency": "GBP" if meta.get("currency") == "GBp" else meta.get("currency"), "points": pts}
+
+    # --- et si j'achète ? ------------------------------------------------------------------------------
+    def simulate(self, ticker: str, amount, accounts: list[dict], cur: str, tax: Optional[float] = None, account: str = "", spent: Optional[float] = None) -> dict:
+        """Ce qu'un achat changerait : poids, concentration, frais, impôt à la revente, pire chute déjà vécue. Aucune prévision."""
+        from ..accounts import _amount
+        t, amount = clean(ticker), _amount(amount)
+        if amount <= 0:
+            raise ValueError("Le montant doit être positif.")
+        q = self.src.quote(t)
+        fx = self.src.convert(1.0, q["currency"], cur) if q["currency"] != cur else 1.0
+        px = q["price"] * fx
+        qty = round(amount / px, 4)
+        par = Params()
+        rt = round_trip_cost(t, q["price"], qty, par)
+        buy = (trade_fee(par.fee_profile, amount / fx, qty, t) + transaction_tax(t, amount / fx, "buy")) * fx
+        lines: dict = {}
+        for a in accounts:
+            for x in (a.get("auto") or {}).get("lines") or []:
+                if x.get("symbol") and x.get("value"):
+                    r = lines.setdefault(x["symbol"], {"name": x.get("name") or x["symbol"], "value": 0.0})
+                    r["value"] += x["value"]
+        invested = sum(a["balance"] or 0 for a in accounts if a["group"] == "placements")
+        wealth = sum((a["balance"] or 0) * (-1 if a["group"] == "dettes" else 1) for a in accounts)
+        cash = sum(a["balance"] or 0 for a in accounts if a["type"] in ("courant", "livret"))
+        have = (lines.get(t) or {}).get("value", 0.0)
+        # l'argent vient des liquidités si elles suffisent : le patrimoine ne change pas, seule sa répartition change
+        weight, before = (have + amount) / (invested + amount) * 100, have / invested * 100 if invested else 0.0
+        p = self.y.prices(t, "10y").close
+        top = worst = 0.0
+        for c in p:
+            top = max(top, c)
+            worst = min(worst, c / top - 1)
+        year = p[-252:] if len(p) > 30 else p
+        rets = [b / a - 1 for a, b in zip(year, year[1:]) if a]
+        m = sum(rets) / len(rets) if rets else 0
+        vol = (sum((r - m) ** 2 for r in rets) / len(rets)) ** 0.5 * (252 ** 0.5) if rets else None
+        alike = []
+        mine = self.y.prices(t, "2y")
+        for s, x in sorted(lines.items(), key=lambda kv: -kv[1]["value"])[:6]:
+            if s == t:
+                continue
+            try:
+                c = _corr(mine, self.y.prices(s, "2y"))
+            except (SourceError, ValueError):
+                continue
+            if c is not None and c >= 0.75:
+                alike.append({"symbol": s, "name": x["name"], "corr": round(c, 2)})
+        warn = []
+        try:
+            broad = self.avis(t)
+        except (SourceError, ValueError, KeyError, ZeroDivisionError):
+            broad = {}
+        fund = broad.get("quote_type") in ("ETF", "MUTUALFUND")
+        if weight > (60 if fund else 10):
+            warn.append(f"Cette ligne pèserait {weight:.0f} % de tes placements." + ("" if fund else " Au-delà de 10 %, un seul titre pèse lourd."))
+        if amount > cash:
+            warn.append("Le montant dépasse tes liquidités et tes livrets.")
+        elif spent and cash - amount < 3 * spent:
+            warn.append(f"Il te resterait {(cash - amount) / spent:.1f} mois de dépenses d'avance.".replace(".", ",", 1))
+        if alike:
+            warn.append("Son cours bouge presque comme " + ", ".join(x["name"] for x in alike[:2]) + " : la diversification progresse peu.")
+        if rt["pct_of_position"] > 1:
+            warn.append(f"Les frais d'un aller-retour coûteraient {rt['pct_of_position']:.1f} % du montant.".replace(".", ",", 1))
+        gain = amount * 0.10
+        return {"ticker": t, "name": q["name"], "price": q["price"], "currency": q["currency"], "amount": round(amount, 2), "qty": qty, "fees": round(buy, 2),
+                "round_trip_pct": round(rt["pct_of_position"], 2), "weight": round(weight, 1), "weight_before": round(before, 1),
+                "wealth_pct": round((have + amount) / wealth * 100, 1) if wealth > 0 else None, "cash_after": round(cash - amount, 2),
+                "worst_pct": round(worst * 100, 0) if p else None, "worst_loss": round(-(have + amount) * worst, 0) if p else None,
+                "volatility_pct": round(vol * 100, 0) if vol else None, "alike": alike, "warnings": warn, "tax_rate": tax,
+                "net_if_10": round(gain * (1 - (tax or 0) / 100), 2), "avis": self.brief(t) if broad else None}
 
     # --- liste de suivi -----------------------------------------------------------------------------
     def _watch(self) -> list[dict]:

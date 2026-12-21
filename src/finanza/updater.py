@@ -1,6 +1,7 @@
 """Mises à jour : Finanza demande à GitHub (dépôt public, sans compte) s'il existe une version plus récente.
 
-L'utilisateur est prévenu dans l'app ; rien ne s'installe sans son clic. L'installateur téléchargé doit venir des
+L'utilisateur est prévenu dans l'app. Mise à jour automatique (réglable dans Réglages › Mises à jour) : elle s'installe
+quand Finanza n'a pas servi depuis 30 minutes, jamais pendant qu'on l'utilise. L'installateur téléchargé doit venir des
 Releases du dépôt et avoir l'empreinte SHA-256 publiée par GitHub, sinon il est refusé."""
 from __future__ import annotations
 
@@ -21,6 +22,7 @@ from . import __version__
 REPO = os.environ.get("FINANZA_REPO", "Charly-IT/Finanza-public")
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 CHECK_EVERY_S = 6 * 3600
+IDLE_S = 1800
 UA = {"User-Agent": "Finanza-updater", "Accept": "application/vnd.github+json"}
 
 
@@ -57,6 +59,23 @@ def latest(get: Callable = _get_json) -> dict:
 class Updater:
     def __init__(self, db, get: Callable = _get_json):
         self.db, self.get = db, get
+        self.last_use = time.time()
+
+    def auto(self, on=None) -> bool:
+        if on is not None:
+            self.db.kv_set("update_auto", bool(on))
+        return bool(self.db.kv_get("update_auto", True))
+
+    def tick(self) -> bool:
+        """Tâche de fond : installe la nouvelle version si Finanza n'est pas utilisé. Une version qui a échoué n'est retentée que 3 jours après."""
+        if not installed() or not self.auto() or time.time() - self.last_use < IDLE_S:
+            return False
+        st = self.status()
+        old = self.db.kv_get("update_started", None) or {}
+        if not st.get("can_install") or (old.get("to") == st["latest"] and time.time() - old.get("at", 0) < 3 * 86400):
+            return False
+        self.install()
+        return True
 
     def status(self, force: bool = False) -> dict:
         info = self.db.cache_get("update:latest", 0 if force else CHECK_EVERY_S)
@@ -71,7 +90,7 @@ class Updater:
                 if info is None:
                     return {"current": __version__, "available": False, "error": err, "can_install": False}
         avail = newer(info.get("version") or "")
-        return {"current": __version__, "latest": info.get("version"), "available": avail, "notes": info.get("notes"),
+        return {"current": __version__, "latest": info.get("version"), "available": avail, "auto": self.auto(), "notes": info.get("notes"),
                 "url": info.get("url"), "published": info.get("published"), "error": err,
                 "can_install": avail and installed() and bool(info.get("setup") and info["setup"].get("sha256"))}
 

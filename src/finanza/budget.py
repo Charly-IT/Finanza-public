@@ -407,6 +407,7 @@ class Budget:
                     if c and not any(x["id"] == c for x in self.categories()):
                         raise ValueError("Catégorie inconnue.")
                     t["cat"], t["manual"] = c, bool(c)
+                    t.pop("ia", None)
                 if "note" in body:
                     t["note"] = str(body["note"] or "")[:200]
                 self.db.kv_set("tx", txs)

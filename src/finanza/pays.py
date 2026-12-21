@@ -67,6 +67,17 @@ def validate(doc: dict) -> dict:
             if not _DATE.fullmatch(u["date"]):
                 raise ValueError(code)
             _txt(u["text"], 300)
+        for r in c.get("calendar", []):
+            if not re.fullmatch(r"\d{2}-\d{2}", r["md"]):
+                raise ValueError(code)
+            dt.date(2027, *map(int, r["md"].split("-")))            # refuse aussi le 29 février
+            for v, n in ((r["id"], 20), (r["text"], 160), (r.get("note", ""), 200)):
+                _txt(v, n)
+        for e in c.get("compare", []):
+            for v, n in ((e["id"], 12), (e["name"], 40), (e.get("note", ""), 260)):
+                _txt(v, n)
+            if not e.get("info") and not 0 <= float(e["rate"]) <= 60:
+                raise ValueError(code)
         _txt(c.get("source", ""), 300)
     return doc
 
@@ -112,6 +123,7 @@ def country(code: Optional[str]) -> dict:
     return {"code": code, "name": name, "currency": cur, "euro": code in EURO, "eurostat": code in EUROSTAT,
             "regulated": reg, "review_due": any(r.get("next") and r["next"] <= today for r in reg),
             "taxes": c.get("taxes") or None, "drag": c.get("drag") or {}, "envelopes": c.get("envelopes", []),
+            "calendar": c.get("calendar", []), "compare": c.get("compare", []),
             "upcoming": [u for u in c.get("upcoming", []) if u["date"] >= today],
             "tax_source": c.get("source"), "rules_version": doc["version"], "detailed": bool(c.get("taxes"))}
 

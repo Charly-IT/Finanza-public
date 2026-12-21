@@ -147,6 +147,7 @@ async function anStock(app, ticker) {
         <div class="seg" role="group" aria-label="Période">${AN_RANGES.map(([k, l]) => `<button type="button" data-rng="${k}" aria-pressed="${k === (state.anRng || "1a")}">${l}</button>`).join("")}</div></div>
         <div class="an-chart" id="an_chart"></div></section>
       <section class="card" data-k="an-consensus" data-w="4" data-h="5"><div class="card-h"><h2>Analystes</h2></div><div id="an_cons"><p class="loading small">Chargement…</p></div></section>
+      <section class="card" data-k="an-achat" data-w="12" id="an_buy" hidden></section>
     </div>`;
   anWireSearch(app);
   anChart(ticker);
@@ -169,6 +170,7 @@ async function anStock(app, ticker) {
   anVerdict(a);
   anFigures(a);
   anConsensus(a);
+  if (a.quote_type !== "INDEX") { $("#an_buy").hidden = false; ouBuy($("#an_buy"), a); ouGrid(app); }
 }
 function anHeader(a) {
   const ch = a.change_pct;

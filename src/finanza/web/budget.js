@@ -57,7 +57,7 @@ async function buOps(pane, f = {}) {
       </div>
       <p class="muted small bu-count">${d.count} opération${d.count > 1 ? "s" : ""} · solde ${buSigned(d.total)}${d.count > d.items.length ? ` · ${d.items.length} affichées` : ""}</p>
       <ul class="list bu-ops">${d.items.map((t) => `<li data-id="${t.id}">
-          <span class="t">${esc(t.label)}<small>${cdDate(t.date)}</small></span>
+          <span class="t">${esc(t.label)}<small>${cdDate(t.date)}${t.ia && t.cat ? " · classée par l'IA" : ""}</small></span>
           <span class="bu-c">${buCatSelect(`bu_s_${t.id}`, t.cat)}</span>
           <span class="r">${buSigned(t.amount)}</span>
           <button class="icon-btn" type="button" data-del aria-label="Supprimer l'opération ${esc(t.label)}">${shIcon("trash")}</button>
