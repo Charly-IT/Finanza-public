@@ -2,6 +2,14 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 1.5.1
+
+Les cartes ne défilent plus à l'intérieur.
+
+- Une carte trop petite pour son contenu (Sentiment crypto, Inflation, Marchés, Cryptos…) grandit pour tout afficher, sans barre de défilement.
+- Les cartes d'une même ligne gardent la même hauteur.
+- S'applique aussi aux dispositions déjà enregistrées.
+
 ## 1.5.0
 
 Toutes les pages prennent le modèle du Finanza d'origine.

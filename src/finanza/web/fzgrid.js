@@ -79,20 +79,24 @@ async function fzgApply(root = document.getElementById("app")) {
       const span = Math.max(1, Math.ceil(w12 / f));
       c.style.gridColumn = `span ${span}`;
       let h = sz.h || +c.dataset.h || 0;
-      const auto = !h;
+      const auto = !h, base = h;
       if (auto) {                                 // hauteur par défaut : ce qu'il faut au contenu, arrondi à la trame
         c.style.gridRow = "span 1";
         h = Math.ceil((c.scrollHeight + FZG_GAP) / (FZG_ROW + FZG_GAP));
+      } else {                                    // une carte n'est jamais plus petite que son contenu : rien ne défile dedans
+        c.style.gridRow = `span ${h}`;
+        h = Math.max(h, Math.ceil((c.scrollHeight + FZG_GAP) / (FZG_ROW + FZG_GAP)));
       }
-      placed.push({ c, span, auto, o: order.indexOf(k), h: Math.max(1, Math.min(FZG_MAX_H, h)) });
+      placed.push({ c, span, auto, base, o: order.indexOf(k), h: Math.max(1, Math.min(FZG_MAX_H, h)) });
     });
     placed.sort((a, b) => a.o - b.o);              // cartes d'une même ligne sans hauteur gardée : celle de la plus haute,
     for (let i = 0; i < placed.length;) {          // pour que les lignes restent alignées
       let j = i, used = 0;
       while (j < placed.length && used + placed[j].span <= cols) used += placed[j++].span;
       if (j === i) j = i + 1;
-      const row = placed.slice(i, j), top = Math.max(...row.map((x) => x.h));
-      row.forEach((x) => { x.c.style.gridRow = `span ${x.auto ? top : x.h}`; });
+      const row = placed.slice(i, j), top = Math.max(...row.map((x) => x.h)), tall = Math.max(0, ...row.map((x) => x.base));
+      // cartes prévues à la même hauteur (ou sans hauteur) : celle de la plus haute ; les petites cartes empilées gardent la leur
+      row.forEach((x) => { x.c.style.gridRow = `span ${x.auto || x.base === tall ? top : x.h}`; });
       i = j;
     }
     requestAnimationFrame(() => cards.forEach((c) => c.classList.toggle("fzg-more", cols > 1 && c.scrollHeight - c.clientHeight > 4 && c.scrollTop + c.clientHeight < c.scrollHeight - 4)));
