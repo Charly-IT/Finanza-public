@@ -94,12 +94,18 @@ function dmChart(b, S, store, key, color = "accent") {
 function dmChips(S) {
   if (!S.length) return [];
   const last = S[S.length - 1];
-  const at = (days) => {
-    const lim = new Date(Date.now() - days * 864e5).toISOString().slice(0, 10);
-    const old = S.filter((p) => p.date <= lim);
-    return old.length ? last.value - old[old.length - 1].value : null;
+  const day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
+  const at = (days, slack) => {          // le point de comparaison doit être proche de la date visée, sinon on ne dit rien
+    const old = S.filter((p) => p.date <= day(days));
+    const ref = old[old.length - 1];
+    return ref && ref.date >= day(days + slack) ? last.value - ref.value : null;
   };
-  return [[at(1), "depuis hier"], [at(30), "sur 30 jours"], [at(365), "sur 1 an"]].filter(([v], i, a) => v != null && Math.abs(v) >= 0.5 && !a.slice(0, i).some(([u]) => u === v));
+  const out = [[at(1, 3), "depuis hier"], [at(30, 15), "sur 30 jours"], [at(365, 90), "sur 1 an"]].filter(([v], i, a) => v != null && Math.abs(v) >= 0.5 && !a.slice(0, i).some(([u]) => u === v));
+  if (!out.length && S.length > 1) {
+    const prev = S[S.length - 2], d = last.value - prev.value;
+    if (Math.abs(d) >= 0.5) out.push([d, `depuis le ${new Date(prev.date).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}`]);
+  }
+  return out;
 }
 const dmChipsHtml = (S) => `<div class="dm-chg">${dmChips(S).map(([v, t]) => `<span class="${dmCls(v)}">${cdMoney(v, { sign: true, dec: 0 })} ${t}</span>`).join("")}</div>`;
 async function dmAccounts(ctx) { return ctx.accs || (ctx.accs = api("/accounts")); }
@@ -135,15 +141,20 @@ Object.assign(CD_DRAW, {
   },
 
   async "a-venir"(b, ctx) {
-    const [accs, goals] = await Promise.all([dmAccounts(ctx), api("/goals").catch(() => [])]);
+    const [accs, goals, pays, suivi] = await Promise.all([dmAccounts(ctx), api("/goals").catch(() => []),
+      api("/pays/courant").catch(() => ({})), api("/suivi").catch(() => [])]);
     const today = cdToday(), days = (d) => Math.round((new Date(`${d}T12:00:00`) - new Date(`${today}T12:00:00`)) / 864e5);
+    const short = (d) => new Date(`${d}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+    const soon = (d) => d && days(d) >= 0 && days(d) <= 120;
     const ev = [
       ...accs.filter((a) => a.stale).map((a) => ({ icon: "sync", t: "Solde à mettre à jour", s: a.name, href: "#/reglages/comptes", r: "à faire", rs: a.date ? cdAge(a.age_days) : "" })),
       ...goals.filter((g) => g.date && !g.reached).sort((x, y) => (x.date < y.date ? -1 : 1)).map((g) => ({
         icon: g.icon || "target", t: g.name, s: `Reste ${cdMoney(g.left, { dec: 0 })}${g.monthly_needed ? ` · ${cdMoney(g.monthly_needed, { dec: 0 })} / mois` : ""}`,
         href: "#/objectifs", r: new Date(`${g.date}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }), rs: `J−${days(g.date)}`,
       })),
-    ];
+      ...(pays.upcoming || []).filter((u) => soon(u.date)).map((u) => ({ icon: "receipt", t: u.text.replace(/\.$/, ""), s: pays.name || "", href: "#/projection", r: short(u.date), rs: `J−${days(u.date)}`, d: u.date })),
+      ...suivi.filter((x) => soon(x.next_results)).map((x) => ({ icon: "bars", t: `Résultats de ${x.name}`, s: x.ticker, href: `#/analyse/${encodeURIComponent(x.ticker)}`, r: short(x.next_results), rs: `J−${days(x.next_results)}`, d: x.next_results })),
+    ].sort((x, y) => (x.d && y.d ? (x.d < y.d ? -1 : 1) : 0));
     if (!ev.length) {
       b.innerHTML = `<div class="dm-none"><div>${shIcon("cal")}<p>Rien de prévu.</p><a class="dm-add" href="#/objectifs">${shIcon("plus")}<span>Fixer un objectif</span></a></div></div>`;
       return;

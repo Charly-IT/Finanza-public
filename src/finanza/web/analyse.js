@@ -53,7 +53,7 @@ function anWireSearch(app) {
       let r = [];
       try { r = await api(`/sources/search?q=${encodeURIComponent(v)}`); } catch (e) { box.innerHTML = `<li class="muted small">${esc(e.message)}</li>`; box.hidden = false; return; }
       if (my !== seq) return;
-      box.innerHTML = r.length ? r.map((x) => `<li><a href="#/analyse/${encodeURIComponent(x.symbol)}">${lgIcon("stock", x.symbol, x.name)}<span>${esc(x.name)}</span><small>${esc(x.symbol)} · ${esc(x.exchange || x.type || "")}</small></a></li>`).join("")
+      box.innerHTML = r.length ? r.map((x) => `<li><a href="#/analyse/${encodeURIComponent(x.symbol)}">${lgIcon("stock", x.symbol, x.name)}<span class="an-sn">${esc(x.name)}</span><small>${esc(x.symbol)} · ${esc(x.exchange || x.type || "")}</small></a></li>`).join("")
         : `<li class="muted small">Aucun résultat.</li>`;
       box.hidden = false;
     }, 250);
@@ -212,6 +212,18 @@ function anVerdict(a) {
 function anFigures(a) {
   const f = a.figures || {}, fc = a.financial_currency, ev = (a.events || {}).next;
   const row = (k, v, cls = "") => `<div class="an-f"><span>${k}</span><b class="${cls}">${v}</b></div>`;
+  if (a.quote_type && a.quote_type !== "EQUITY") {
+    const crypto = a.quote_type === "CRYPTOCURRENCY";
+    $("#an_figs").innerHTML = `<div class="an-figs" data-pub>
+      ${row("Type", crypto ? "Crypto" : a.quote_type === "ETF" ? "ETF" : a.quote_type === "INDEX" ? "Indice" : "Fonds")}
+      ${crypto ? "" : row("Frais annuels", f.fees_pct != null ? `${anNum(f.fees_pct, 2)} %` : "—", f.fees_pct > 1 ? "neg" : "")}
+      ${row(`Rendement par an${f.cagr_years ? ` (${f.cagr_years} an${f.cagr_years > 1 ? "s" : ""})` : ""}`, anPct(f.cagr_pct), f.cagr_pct >= 0 ? "pos" : "neg")}
+      ${row("Variations par an", f.volatility_pct != null ? `${anNum(f.volatility_pct, 0)} %` : "—")}
+      ${row("Pire chute", f.drawdown_pct != null ? `${anNum(f.drawdown_pct, 0)} %` : "—", "neg")}
+      ${row("Sur 1 an", `${anPx(f.low_52w, a.currency)} – ${anPx(f.high_52w, a.currency)}`)}
+    </div>`;
+    return;
+  }
   $("#an_figs").innerHTML = `<div class="an-figs" data-pub>
     ${row("Capitalisation", anBig(a.market_cap, fc))}
     ${row("Chiffre d'affaires", anBig(f.revenue, fc))}
@@ -226,7 +238,10 @@ function anFigures(a) {
 }
 function anConsensus(a) {
   const c = a.consensus || {}, b = c.bank_actions_30d;
-  if (c.bull_share == null && c.target_upside_pct == null && c.rev_up_30d == null) { $("#an_cons").innerHTML = `<p class="muted small">Pas d'avis d'analystes pour cette valeur.</p>`; return; }
+  if (c.bull_share == null && c.target_upside_pct == null && c.rev_up_30d == null) {
+    $("#an_cons").innerHTML = `<p class="muted small">${a.quote_type && a.quote_type !== "EQUITY" ? "Les analystes suivent les sociétés, pas les fonds ni les cryptos : l'avis s'appuie ici sur les performances, les frais et le risque." : "Pas d'avis d'analystes pour cette valeur."}</p>`;
+    return;
+  }
   const bull = c.bull_share != null ? Math.round(c.bull_share * 100) : null;
   $("#an_cons").innerHTML = `<div data-pub>
     ${bull != null ? `<div class="an-bull"><div class="an-bull-h"><span>Conseillent d'acheter</span><b>${bull} %</b></div>

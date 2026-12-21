@@ -2249,10 +2249,11 @@ select, input, textarea { transition: border-color .2s var(--fx-out), box-shadow
 /* ---------- analyse d'actions (analyse.js) ---------- */
 .an-search { position: relative; z-index: 30; margin: 0 0 14px; }
 .an-search input { width: 100%; font-size: 1rem; padding: .75rem 1rem; border-radius: var(--r-m); }
-.an-sugg { position: absolute; left: 0; right: 0; top: calc(100% + 4px); list-style: none; margin: 0; padding: .3rem; background: var(--card-hi); border: 1px solid var(--line-2); border-radius: var(--r-m); box-shadow: var(--pop-shadow); animation: fxDlg .3s var(--fx-out, ease) both; }
+.an-sugg { position: absolute; left: 0; right: 0; top: calc(100% + 4px); list-style: none; margin: 0; padding: .3rem; max-height: min(60vh, 420px); overflow-y: auto; background: linear-gradient(var(--card-hi), var(--card-hi)), var(--bg-0, #111); -webkit-backdrop-filter: blur(24px); backdrop-filter: blur(24px); border: 1px solid var(--line-2); border-radius: var(--r-m); box-shadow: var(--pop-shadow); animation: fxDlg .3s var(--fx-out, ease) both; }
 .an-sugg a { display: flex; align-items: center; gap: .6rem; padding: .5rem .6rem; border-radius: 10px; color: var(--ink); }
 .an-sugg a:hover, .an-sugg a:focus { background: var(--card-2); text-decoration: none; }
-.an-sugg a span { min-width: 0; flex: 1; }
+.an-sugg a .an-sn { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.an-sugg .lg { width: 30px; height: 30px; }
 .an-sugg a small { color: var(--muted); margin-left: auto; white-space: nowrap; max-width: 38%; overflow: hidden; text-overflow: ellipsis; }
 .an-sugg li.muted { padding: .5rem .6rem; }
 .an-badge { display: inline-flex; align-items: center; gap: .3rem; font-weight: 600; font-size: .78rem; padding: .2rem .65rem; border-radius: 999px; white-space: nowrap; }
@@ -2338,3 +2339,16 @@ select, input, textarea { transition: border-color .2s var(--fx-out), box-shadow
 .an-fl li { display: grid; grid-template-columns: 1fr auto auto; gap: .6rem; align-items: center; }
 .an-fl-add { display: flex; gap: .4rem; flex-wrap: wrap; margin-top: .45rem; }
 .an-fl-add input { flex: 1 1 130px; min-width: 0; }
+
+[data-theme="glass"] .an-sugg { background: rgba(24, 26, 30, .94); }
+
+/* formulaires dans une carte étroite : les champs passent sur deux lignes au lieu d'être écrasés */
+.card:has(.cd-form) { container-type: inline-size; }
+@container (max-width: 720px) {
+  .cd-form, .bu-wf { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .cd-form > :first-child { grid-column: 1 / -1; }
+  .cd-form > .btn:last-child, .cd-form > button:last-child { grid-column: 1 / -1; justify-self: start; }
+}
+@container (max-width: 380px) {
+  .cd-form, .bu-wf { grid-template-columns: minmax(0, 1fr); }
+}

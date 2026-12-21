@@ -15,7 +15,7 @@ def test_projection(tmp_path, monkeypatch):
     assert p["series"][0]["nominal"] == 9000 and len(p["series"]) == 11
     assert p["settings"]["auto"]["livret"]["rate"] == 1.7 and "actions mondiales" in p["settings"]["auto"]["bourse"]["source"]
     end = p["series"][-1]
-    assert abs(end["nominal"] - (10000 * 1.06 ** 10 + 2000 - 3000 * 1.035 ** 10)) < 1
+    assert abs(end["nominal"] - (10000 * 1.06 ** 10 + 2000 - 3000)) < 1        # sans mensualité notée, la dette reste stable
     assert end["low"] < end["nominal"] < end["high"] and end["real"] < end["nominal"]
     p = c.put("/api/projection", json={"years": 10, "rates": {"bourse": 5}, "inflation": {"mode": "aucune"},
                                        "accounts": {pea["id"]: {"monthly": 200}, pret["id"]: {"monthly": 300, "rate": 0}}}).json()

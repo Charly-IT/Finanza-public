@@ -117,7 +117,10 @@ class Projection:
                 for r in rows:
                     v = vals[r["id"]]
                     if r["debt"]:                                 # la dette produit des intérêts, la mensualité la réduit
-                        v = max(0.0, v * (1 + r["rate"] / 100) ** (1 / 12) - r["monthly"]) if v > 0 else 0.0
+                        # sans mensualité notée, on ne sait pas comment elle est remboursée : elle reste stable (au lieu
+                        # de gonfler de ses intérêts comme si rien n'était jamais payé)
+                        if r["monthly"]:
+                            v = max(0.0, v * (1 + r["rate"] / 100) ** (1 / 12) - r["monthly"]) if v > 0 else 0.0
                         if vals[r["id"]] > 0:
                             invested += min(r["monthly"], vals[r["id"]])
                     else:

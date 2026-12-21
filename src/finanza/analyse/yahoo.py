@@ -20,7 +20,7 @@ TS = "https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/tim
 QS = "https://query2.finance.yahoo.com/v10/finance/quoteSummary/"
 CHART = "https://query1.finance.yahoo.com/v8/finance/chart/"
 MODULES = ("price,assetProfile,financialData,defaultKeyStatistics,earningsTrend,earningsHistory,"
-           "recommendationTrend,upgradeDowngradeHistory,calendarEvents,summaryDetail")
+           "recommendationTrend,upgradeDowngradeHistory,calendarEvents,summaryDetail,fundProfile")
 
 # Nos champs → noms des séries annuelles de Yahoo (le premier trouvé gagne)
 ROWS = {
@@ -126,7 +126,12 @@ class Yahoo:
 
     # --- blocs --------------------------------------------------------------------------------------
     def summary(self, ticker: str) -> dict:
-        d = self._call(QS + urllib.parse.quote(ticker) + "?modules=" + MODULES, 6 * 3600, crumb=True)
+        try:
+            d = self._call(QS + urllib.parse.quote(ticker) + "?modules=" + MODULES, 6 * 3600, crumb=True)
+        except SourceError as e:
+            if "404" in str(e):
+                raise SourceError(f"Aucune action ni aucun fonds ne porte le symbole {ticker}. Cherche-le par son nom.")
+            raise
         res = ((d or {}).get("quoteSummary") or {}).get("result") or []
         if not res:
             raise SourceError(f"Aucune donnée Yahoo pour {ticker}.")
@@ -190,6 +195,7 @@ class Yahoo:
     def load(self, ticker: str, benchmark: str) -> tuple[MarketData, dict]:
         s = self.summary(ticker)
         pr, prof, fd = s.get("price") or {}, s.get("assetProfile") or {}, s.get("financialData") or {}
+        fund = pr.get("quoteType") in ("ETF", "MUTUALFUND", "CRYPTOCURRENCY", "INDEX")
         quote_code, scale = _cur(pr.get("currency"))
         fin_code, _ = _cur(fd.get("financialCurrency") or pr.get("currency"))
         prices = self.prices(ticker, "2y", scale)
@@ -201,7 +207,7 @@ class Yahoo:
         f = Fundamentals(ticker=ticker, name=pr.get("longName") or pr.get("shortName") or ticker,
                          currency=fin_code, quote_currency=quote_code, sector=prof.get("sector") or "",
                          industry=prof.get("industry") or "", country=prof.get("country") or "",
-                         price=price, market_cap=cap, years=self.years(ticker))
+                         price=price, market_cap=cap, years=[] if fund else self.years(ticker))
         try:
             bench = self.prices(benchmark, "2y")
         except SourceError:
@@ -218,7 +224,7 @@ class Yahoo:
         md = MarketData(fundamentals=f, prices=prices, benchmark=bench, fin_to_usd=self.fx(fin_code, "USD"),
                         quote_to_eur=self.fx(quote_code, "EUR"), earnings_dates=sorted(set(earn)),
                         as_of=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"))
-        return md, pro_data(s, price)
+        return md, {**pro_data(s, price), "quote_type": pr.get("quoteType") or "EQUITY"}
 
 
 def pro_data(s: dict, price: Optional[float], today: Optional[dt.date] = None) -> dict:
@@ -227,6 +233,7 @@ def pro_data(s: dict, price: Optional[float], today: Optional[dt.date] = None) -
     fd, ks = s.get("financialData") or {}, s.get("defaultKeyStatistics") or {}
     out: dict = {"forward_pe": _raw(ks.get("forwardPE")) or _raw((s.get("summaryDetail") or {}).get("forwardPE")),
                  "short_pct": _raw(ks.get("shortPercentOfFloat")), "analysts": _raw(fd.get("numberOfAnalystOpinions"))}
+    out["fees"] = _raw(((s.get("fundProfile") or {}).get("feesExpensesInvestment") or {}).get("annualReportExpenseRatio"))
     target = _raw(fd.get("targetMeanPrice"))
     if target and price:
         out["target_upside_pct"] = (target / price - 1) * 100

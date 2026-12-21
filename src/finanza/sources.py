@@ -309,7 +309,7 @@ class Sources:
             {"q": q, "quotesCount": 8, "newsCount": 0}), 3600)
         return [{"symbol": x.get("symbol"), "name": x.get("longname") or x.get("shortname") or x.get("symbol"),
                  "type": x.get("typeDisp") or x.get("quoteType"), "exchange": x.get("exchDisp") or x.get("exchange")}
-                for x in d.get("quotes", []) if x.get("symbol")]
+                for x in d.get("quotes", []) if x.get("symbol") and x.get("quoteType") not in ("FUTURE", "OPTION")]
 
     def markets(self) -> list[dict]:
         names = dict(MARKETS)

@@ -128,3 +128,29 @@ def test_lecture_comptes_annuels(tmp_path):
     y = Yahoo(src, get=lambda url: data)
     ys = y.years("TEST")
     assert [x.year for x in ys] == ["2025-12", "2024-12"] and ys[0].revenue == 100.0 and ys[1].total_assets == 150.0
+
+
+def test_avis_fonds_et_crypto():
+    from finanza.analyse.fonds import judge_fund
+    p, b = _prices(1300, step=0.0004), _prices(1300, step=0.0004)
+    etf = judge_fund("ETF", "iShares Core MSCI World", p, b, fees=0.002)
+    assert etf["decision"] in ("Investir", "Attendre") and len(etf["pillars"]) == 3
+    lev = judge_fund("ETF", "GraniteShares 2x Long NVDA Daily ETF", p, b, fees=0.0105)
+    assert lev["decision"] == "Ne pas investir"
+    cher = judge_fund("ETF", "Fonds actif", p, b, fees=0.02)
+    assert cher["decision"] == "Ne pas investir"
+    btc = judge_fund("CRYPTOCURRENCY", "Bitcoin", p, b)
+    assert btc["decision"] != "Investir"
+    assert judge_fund("ETF", "Nouveau", _prices(50), b)["decision"] == "Pas assez de données"
+
+
+def test_symbole_inconnu_message_clair(tmp_path):
+    from finanza.sources import SourceError
+    db = Database(tmp_path / "t.db")
+    src = Sources(db)
+    db.kv_set("sources", {"yahoo": {"installed": True}})
+
+    def get(url):
+        raise SourceError("Yahoo a répondu 404.")
+    with pytest.raises(SourceError, match="Aucune action"):
+        Yahoo(src, get=get).summary("ZZZZ")

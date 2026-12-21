@@ -263,10 +263,12 @@ async function setSecurity(pane) {
       ${s.passkey_ok ? `<div class="actions"><button class="btn" id="sc_pk">Ajouter cet appareil</button></div>` : `<p class="muted small">Disponible avec une adresse nommée (https).</p>`}</section>
     <section class="card"><div class="card-h"><h2>Appareils connectés</h2></div>
       <ul class="list">${s.sessions.map((x) => `<li><span class="t">${esc(x.device || x.ua || "Appareil")}${x.current ? " · cet appareil" : ""}<small>${when(x.active || x.created)}</small></span>
-        <span class="r">${x.current ? "" : `<button class="btn secondary" data-ss="${esc(x.id)}">Déconnecter</button>`}</span></li>`).join("")}</ul></section>
+        <span class="r">${x.current ? "" : `<button class="btn secondary" data-ss="${esc(x.id)}">Déconnecter</button>`}</span></li>`).join("")}</ul>
+      ${s.sessions.length ? "" : `<p class="muted small">Aucun appareil connecté pour l'instant.</p>`}</section>
     <section class="card"><div class="card-h"><h2>Journal des connexions</h2></div>
       <ul class="list">${s.log.map((l) => `<li><span class="t">${esc(l.kind)}<small>${when(l.t)} · ${esc(l.device || "")}</small></span>
-        <span class="r ${l.ok ? "pos" : "neg"}">${l.ok ? "réussie" : "refusée"}</span></li>`).join("")}</ul></section>`;
+        <span class="r ${l.ok ? "pos" : "neg"}">${l.ok ? "réussie" : "refusée"}</span></li>`).join("")}</ul>
+      ${s.log.length ? "" : `<p class="muted small">Aucune connexion enregistrée.</p>`}</section>`;
   $("#sc_pin").addEventListener("submit", async (e) => {
     e.preventDefault();
     try { await send("/sec/pin", "PUT", { current: $("#sc_cur").value, pin: $("#sc_new").value }); toast("Code changé."); e.target.reset(); }

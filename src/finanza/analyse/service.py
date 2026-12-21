@@ -10,6 +10,7 @@ from ..sources import SourceError
 from . import avis as av
 from . import perf
 from .events import earnings_window
+from .fonds import judge_fund
 from .quality import assess_quality
 from .regime import market_regime
 from .yahoo import Yahoo
@@ -64,12 +65,17 @@ class Analyse:
                 pro["days_to_earnings"] = nxt["days"]
         quality = assess_quality(f)
         reg = market_regime(md.benchmark.close) if len(md.benchmark) else {}
-        out = av.judge(f, p5, b5, quality, pro, ctx={"regime": reg}, fin_to_usd=md.fin_to_usd)
+        qt = pro.get("quote_type") or "EQUITY"
+        if qt in ("ETF", "MUTUALFUND", "CRYPTOCURRENCY", "INDEX"):
+            out = judge_fund(qt, f.name or t, p5, b5, pro.get("fees"), reg)
+            quality = {}
+        else:
+            out = av.judge(f, p5, b5, quality, pro, ctx={"regime": reg}, fin_to_usd=md.fin_to_usd)
         close = md.prices.close
         prev = close[-2] if len(close) > 1 else None
         y0 = f.years[0] if f.years else None
         out.update({
-            "ticker": t, "name": f.name or t, "sector": f.sector, "industry": f.industry, "country": f.country,
+            "ticker": t, "name": f.name or t, "quote_type": qt, "sector": f.sector, "industry": f.industry, "country": f.country,
             "currency": f.quote_currency, "price": f.price, "change_pct": round((close[-1] / prev - 1) * 100, 2) if prev else None,
             "market_cap": f.market_cap, "financial_currency": f.currency,
             "figures": {
@@ -79,7 +85,10 @@ class Analyse:
                 "revenue": y0.revenue if y0 else None, "net_income": y0.net_income if y0 else None,
                 "high_52w": max(md.prices.high[-252:]) if md.prices.high else None,
                 "low_52w": min(md.prices.low[-252:]) if md.prices.low else None,
-                "quality": quality.get("grade"),
+                "quality": quality.get("grade"), "fees_pct": round(pro["fees"] * 100, 2) if pro.get("fees") is not None else None,
+                "cagr_pct": round(out["cagr"] * 100, 1) if out.get("cagr") is not None else None, "cagr_years": out.get("cagr_years"),
+                "volatility_pct": round(out["volatility"] * 100, 0) if out.get("volatility") is not None else None,
+                "drawdown_pct": round(out["drawdown"] * 100, 0) if out.get("drawdown") is not None else None,
             },
             "consensus": {k: pro.get(k) for k in ("bull_share", "bull_share_chg", "rev_up_30d", "rev_down_30d", "eps_chg_90d_1y",
                                                   "surprise_avg_pct", "bank_actions_30d", "analysts", "target_upside_pct")},
@@ -89,8 +98,11 @@ class Analyse:
         self.db.cache_set(f"avis:{t}", out)
         return {**out, "followed": self.followed(t)}
 
+    def _cached(self, ticker: str) -> Optional[dict]:
+        return self.db.cache_get(f"avis:{ticker}", 7 * 86400)
+
     def brief(self, ticker: str) -> Optional[dict]:
-        a = self.db.cache_get(f"avis:{ticker}", 7 * 86400)
+        a = self._cached(ticker)
         return {k: a.get(k) for k in ("decision", "score", "headline", "pepite")} if a else None
 
     # --- cours --------------------------------------------------------------------------------------
@@ -132,7 +144,8 @@ class Analyse:
         for w in items:
             q = quotes.get(w["ticker"]) or {}
             out.append({**w, "price": q.get("price"), "currency": q.get("currency"), "change_pct": q.get("change_pct"),
-                        "spark": q.get("spark"), "avis": self.brief(w["ticker"])})
+                        "spark": q.get("spark"), "avis": self.brief(w["ticker"]),
+                        "next_results": ((((self._cached(w["ticker"]) or {}).get("events") or {}).get("next") or {}).get("date"))})
         return out
 
     def watch_add(self, ticker: str, name: str = "") -> list[dict]:
