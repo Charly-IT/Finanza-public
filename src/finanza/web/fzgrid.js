@@ -4,7 +4,10 @@
    droite) ; la disposition est gardée sur le serveur, page par page. Sur téléphone : une colonne, l'ordre seul compte.
    Préfixe fzg / FZG_. Chargé avant app.js ; utilise $, esc, api, toast, shIcon. */
 
-const FZG_ROW = 76, FZG_GAP = 16, FZG_COLS = 12, FZG_MAX_H = 16;
+/* Trame de 46 px (30 + 16 d'espace). Une hauteur enregistrée vaut deux pas : les dispositions d'avant la 1.13 restent identiques. */
+const FZG_ROW = 30, FZG_GAP = 16, FZG_U = FZG_ROW + FZG_GAP, FZG_COLS = 12, FZG_MAX_H = 32, FZG_AUTO_MAX = 90;
+let FZG_MEM = {};
+try { FZG_MEM = JSON.parse(sessionStorage.getItem("fzgMem") || "{}"); } catch { /* rien */ }
 const FZG = { layouts: null, edit: false, saveT: null };
 const FZG_SNAP = [3, 4, 6, 8, 9, 12];        // largeurs par défaut : quelques tailles seulement, pour une grille nette
 
@@ -78,25 +81,49 @@ async function fzgApply(root = document.getElementById("app")) {
       c.dataset.w12 = w12;
       const span = Math.max(1, Math.ceil(w12 / f));
       c.style.gridColumn = `span ${span}`;
-      let h = sz.h || +c.dataset.h || 0;
-      const auto = !h, base = h;
-      if (auto) {                                 // hauteur par défaut : ce qu'il faut au contenu, arrondi à la trame
-        c.style.gridRow = "span 1";
-        h = Math.ceil((c.scrollHeight + (c.offsetHeight - c.clientHeight) + 2 + FZG_GAP) / (FZG_ROW + FZG_GAP));
-      } else {                                    // une carte n'est jamais plus petite que son contenu : rien ne défile dedans
-        c.style.gridRow = `span ${h}`;
-        h = Math.max(h, Math.ceil((c.scrollHeight + (c.offsetHeight - c.clientHeight) + 2 + FZG_GAP) / (FZG_ROW + FZG_GAP)));
-      }
-      placed.push({ c, span, auto, base, o: order.indexOf(k), h: Math.max(1, Math.min(FZG_MAX_H, h)) });
+      const user = sz.h ? Math.round(sz.h * 2) : 0, base = Math.round((+c.dataset.h || 0) * 2);
+      const body = c.classList.contains("cd-card") ? c.querySelector(":scope > .cd-b") : null, waiting = !!body && !body.childElementCount;
+      c.style.gridRow = "span 1";
+      let need = Math.ceil((c.scrollHeight + (c.offsetHeight - c.clientHeight) + 2 + FZG_GAP) / FZG_U);
+      const mem = `${page}:${k}:${w12}`;
+      const side = !waiting && c.querySelector(".dm-u-l");     // mesurée sur son texte : la courbe, elle, remplit la place donnée
+      if (side && side.scrollHeight) need = Math.max(Math.ceil(([...side.children].reduce((n, x) => Math.max(n, x.offsetTop + x.offsetHeight), 0) - side.offsetTop + 48 + FZG_GAP) / FZG_U), Math.round(base * .9), 6);
+      if (waiting) need = FZG_MEM[mem] || base || need;         // pas encore remplie : sa dernière hauteur connue, pour que rien ne bouge
+      else FZG_MEM[mem] = need;
+      placed.push({ c, span, user, base, o: order.indexOf(k), h: Math.max(1, Math.min(FZG_AUTO_MAX, user ? Math.max(user, need) : need)) });
     });
-    placed.sort((a, b) => a.o - b.o);              // cartes d'une même ligne sans hauteur gardée : celle de la plus haute,
-    for (let i = 0; i < placed.length;) {          // pour que les lignes restent alignées
+    try { sessionStorage.setItem("fzgMem", JSON.stringify(FZG_MEM)); } catch { /* rien */ }
+    placed.sort((x, y) => x.o - y.o);
+    /* Une rangée = les cartes qui remplissent la largeur ; toutes prennent la hauteur de la plus haute. Les petites cartes
+       prévues l'une sous l'autre au bout de la rangée se partagent cette même hauteur. */
+    for (let i = 0; i < placed.length;) {
       let j = i, used = 0;
       while (j < placed.length && used + placed[j].span <= cols) used += placed[j++].span;
       if (j === i) j = i + 1;
-      const row = placed.slice(i, j), top = Math.max(...row.map((x) => x.h)), tall = Math.max(0, ...row.map((x) => x.base));
-      // cartes prévues à la même hauteur (ou sans hauteur) : celle de la plus haute ; les petites cartes empilées gardent la leur
-      row.forEach((x) => { x.c.style.gridRow = `span ${x.auto || x.base === tall ? top : x.h}`; });
+      const row = placed.slice(i, j), tall = Math.max(...row.map((x) => x.base));
+      // cartes courtes d'un côté de la rangée (à droite, ou à gauche) : celles qui suivent se rangent dessous
+      let t = row.length, k = 0;
+      while (t > 1 && row[t - 1].base && row[t - 1].base < tall) t--;
+      if (t === row.length) while (k < row.length - 1 && row[k].base && row[k].base < tall) k++;
+      const short = t < row.length ? row.slice(t) : row.slice(0, k), layers = [short], room = short.reduce((n, x) => n + x.span, 0);
+      if (short.length && used === cols) {
+        for (let sum = short[0].base; j < placed.length;) {
+          const layer = []; let w = 0, q = j;
+          while (q < placed.length && placed[q].base && w + placed[q].span <= room) { w += placed[q].span; layer.push(placed[q++]); }
+          if (!layer.length || w !== room || sum + layer[0].base > tall) break;
+          sum += layer[0].base; layers.push(layer); j = q;
+        }
+      }
+      const heads = layers.length > 1 ? row.filter((x) => !short.includes(x)) : row, piles = layers.length > 1 ? layers : [];
+      const high = piles.map((l) => Math.max(...l.map((x) => x.h)));
+      const top = Math.max(...heads.map((x) => x.h), high.reduce((n, x) => n + x, 0));
+      heads.forEach((x) => { x.c.style.gridRow = `span ${x.user ? x.h : top}`; });
+      let left = top;
+      piles.forEach((l, n) => {
+        const h = n === piles.length - 1 ? left : high[n] + Math.floor((top - high.reduce((u, x) => u + x, 0)) / piles.length);
+        left -= h;
+        l.forEach((x) => { x.c.style.gridRow = `span ${x.user ? x.h : h}`; });
+      });
       i = j;
     }
     requestAnimationFrame(() => cards.forEach((c) => c.classList.toggle("fzg-more", cols > 1 && c.scrollHeight - c.clientHeight > 4 && c.scrollTop + c.clientHeight < c.scrollHeight - 4)));
@@ -120,7 +147,7 @@ function fzgState(g) {
   const size = {};
   cards.forEach((c) => {
     const w = +c.dataset.w12, h = +(c.style.gridRow.match(/span (\d+)/) || [])[1];
-    if (w && h) size[c.dataset.fzk] = { w, h };
+    if (w && h) size[c.dataset.fzk] = { w, h: h / 2 };
   });
   const prev = (FZG.layouts || {})[g.dataset.fzgPage] || {};
   return { order: cards.map((c) => c.dataset.fzk), size: fzgWide(g) ? size : (prev.size || {}) };
@@ -224,7 +251,7 @@ function fzgResize(e, g, c) {
     c.style.gridColumn = `span ${w}`;
     c.style.gridRow = `span ${h}`;
     c.dataset.w12 = Math.min(FZG_COLS, Math.max(2, w * f));
-    c.dataset.fzgSize = `${c.dataset.w12}/12 × ${h}`;
+    c.dataset.fzgSize = `${c.dataset.w12}/12 × ${String(h / 2).replace(".", ",")}`;
   };
   const up = () => {
     c.classList.remove("fzg-sizing");

@@ -15,7 +15,7 @@ MAX_PAGES = 30
 
 # Tableaux de bord par défaut : (id, nom, icône, [(type de carte, largeur sur 12, hauteur)]).
 DASHBOARDS = (     # (type, largeur sur 12, hauteur en lignes de la grille) : disposition reprise du Finanza d'origine
-    ("accueil", "Accueil", "home", [("vue", 9, 5), ("a-venir", 3, 5), ("d-placements", 6, 4), ("d-epargne", 3, 4),
+    ("accueil", "Accueil", "home", [("vue", 8, 5), ("a-venir", 4, 5), ("d-placements", 6, 4), ("d-epargne", 3, 4),
                                     ("d-crypto", 3, 2), ("d-banque", 3, 2), ("budget-mois", 4, 3), ("objectifs", 8, 3)]),
     ("depenses", "Dépenses", "wallet", [("s-revenus", 3, 2), ("s-depense", 3, 2), ("s-reste", 3, 2), ("s-noncl", 3, 2),
                                         ("budget-categories", 8, 6), ("budget-mois", 4, 6), ("operations", 8, 6), ("budget-evolution", 4, 6)]),
@@ -173,7 +173,7 @@ class Workspace:
             size = {}
             for k, v in list((body.get("size") or {}).items())[:80]:
                 try:
-                    size[key(k)] = {"w": max(1, min(12, int(v["w"]))), "h": max(1, min(16, int(v["h"])))}
+                    size[key(k)] = {"w": max(1, min(12, int(v["w"]))), "h": max(.5, min(16, round(float(v["h"]) * 2) / 2))}
                 except (KeyError, TypeError, ValueError):
                     continue
             L[page] = {"order": order, "size": size}

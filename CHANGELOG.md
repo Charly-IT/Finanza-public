@@ -2,6 +2,20 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 1.13.0
+
+Nouvelle finition visuelle, sur toutes les pages et dans les 4 thèmes.
+
+- **Cartes à la bonne taille** : leur hauteur suit leur contenu, sans grands vides, et elles restent alignées par rangée. Tes dispositions enregistrées ne changent pas.
+- **Redimensionnement deux fois plus fin** en mode Disposition.
+- **Un seul chiffre fort par carte**, graisses allégées, libellés en double retirés.
+- **Courbes plus calmes** : trait fin, sans halo.
+- **Couleurs cohérentes** : Placements, Épargne, Biens et Dettes gardent la même couleur partout.
+- **Téléphone** : chiffres clés deux par deux, onglets sur une seule ligne qui défile, titre repris dans le bandeau au défilement, filtres du Budget lisibles en entier.
+- Projection réorganisée ; Budget utilise toute la largeur ; le bouton pour signaler un problème s'appelle « Support » dans le menu.
+
+Pour profiter des nouvelles tailles sur une page que tu as déjà réorganisée : Disposition, puis Réinitialiser la page.
+
 ## 1.12.0
 
 - **Signaler un problème** : un bouton en bas du menu, dans Réglages › Aide, et sur la page quand une erreur s'affiche. Tu décris ce qui se passe, Finanza prépare le rapport, et tu le relis sur GitHub avant de le publier.

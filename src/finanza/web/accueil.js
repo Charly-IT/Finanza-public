@@ -42,7 +42,7 @@ function dmAccTiles(list, perf) {
   return `<div class="dm-accs">${list.map((a) => {
     const p = perf && perf.find((x) => x.id === a.id);
     return `<div class="dm-acc"><span class="t">${esc(a.name)}</span><b>${a.balance == null ? "—" : cdMoney(a.balance)}</b>
-      <small class="${p ? dmCls(p.gain) : "muted"}">${p && p.gain_pct != null ? dmPct(p.gain_pct) : esc(a.institution || a.type_label)}</small></div>`;
+      <small class="${p ? dmCls(p.gain) : "muted"}">${p && p.gain_pct != null ? dmPct(p.gain_pct) : esc(a.institution || (a.type_label !== a.name ? a.type_label : ""))}</small></div>`;
   }).join("")}</div>`;
 }
 const dmEmpty = (b, k, txt) => {          /* domaine sans compte : calme, un seul lien discret */
@@ -169,9 +169,7 @@ Object.assign(CD_DRAW, {
     const perf = (await dmPerf()).accounts, g = dmGain(list, perf);
     const tot = list.reduce((s, a) => s + (a.balance || 0), 0);
     b.innerHTML = `${dmHead("placements", tot, g ? ` <small class="${dmCls(g.gain)}">${cdMoney(g.gain, { sign: true, dec: 0 })}${g.pct != null ? ` · ${dmPct(g.pct)}` : ""}</small>` : "")}
-      ${dmAccTiles(list, perf)}
-      ${g ? `<div class="dm-facts"><div><span>Plus-value</span><b class="${dmCls(g.gain)}">${cdMoney(g.gain, { sign: true })}</b></div>
-        <div><span>Comptes</span><b>${list.length}</b></div></div>` : ""}`;
+      ${dmAccTiles(list, perf)}`;
   },
 
   async "d-epargne"(b, ctx) {
@@ -263,11 +261,10 @@ Object.assign(CD_DRAW, {
     b.innerHTML = `<div class="dm-u"><div class="dm-u-l">
         <div class="dm-kick">Placements · ${list.map((a) => esc(a.name)).slice(0, 3).join(" + ")}${list.length > 3 ? "…" : ""}</div>
         <div class="dm-total">${cdMoney(tot, { dec: 0 })}</div>
-        ${g ? `<div class="dm-chg"><span class="${dmCls(g.gain)}">${cdMoney(g.gain, { sign: true, dec: 0 })}${g.pct != null ? ` · ${dmPct(g.pct)}` : ""} de plus-value</span></div>` : ""}
         ${dmChipsHtml(S)}
         <div class="dm-facts">
           <div><span>Investi</span><b>${cost ? cdMoney(cost, { dec: 0 }) : "—"}</b></div>
-          <div><span>Plus-value</span><b class="${g ? dmCls(g.gain) : ""}">${g ? cdMoney(g.gain, { sign: true, dec: 0 }) : "—"}</b></div>
+          <div><span>Plus-value</span><b class="${g ? dmCls(g.gain) : ""}">${g ? cdMoney(g.gain, { sign: true, dec: 0 }) : "—"}</b>${g && g.pct != null ? `<small class="${dmCls(g.gain)}">${dmPct(g.pct)}</small>` : ""}</div>
           <div><span>Comptes</span><b>${list.length}</b></div></div>
         ${g ? "" : `<p class="muted small dm-lead">Note tes prix de revient dans la fiche de chaque compte pour voir ta plus-value.</p>`}
       </div>${DM_CHART_HTML}</div>`;
@@ -301,7 +298,7 @@ Object.assign(CD_DRAW, {
       return ls.length ? ls.map((l) => ({ name: l.name || l.symbol, sub: a.name, value: l.value, pct: l.gain_pct, gain: l.gain, kind, sym: l.symbol, isin: l.isin }))
         : [{ name: a.name, sub: a.type_label, value: a.balance, pct: null, gain: null, kind, sym: null }];
     }).sort((x, y) => (y.value || 0) - (x.value || 0));
-    b.innerHTML = `<ul class="list dm-lines">${rows.map((r) => `<li>${lgIcon(r.kind, r.sym, r.name, r.isin)}<span class="t">${esc(r.name)}<small>${esc(r.sub)}</small></span>
+    b.innerHTML = `<ul class="list dm-lines">${rows.map((r) => `<li>${lgIcon(r.kind, r.sym, r.name, r.isin)}<span class="t">${esc(r.name)}${r.sub && r.sub !== r.name ? `<small>${esc(r.sub)}</small>` : ""}</span>
       <span class="r"><b>${cdMoney(r.value)}</b><small class="${dmCls(r.gain)}">${r.pct != null ? dmPct(r.pct) : ""}</small></span></li>`).join("")}</ul>`;
   },
 

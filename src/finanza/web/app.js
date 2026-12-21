@@ -40,6 +40,7 @@ const SH_ICONS = {
   sync: '<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/>',
 };
 Object.assign(SH_ICONS, {
+  pause: '<path d="M9 6v12M15 6v12"/>',
   help: '<path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.4-4.6A8.5 8.5 0 1 1 21 11.5z"/><path d="M12 8v4M12 15h.01"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
@@ -104,7 +105,7 @@ function shBuild() {
     <nav class="sd-nav sd-tools" aria-label="Outils"><span class="sd-h">Outils</span>${Object.entries(TOOLS).filter(([k]) => ouShown(k)).map(([k, t]) => `<a class="sd-sp" href="#/${k}" data-route="t-${k}">${shIcon(t.icon)}<span>${esc(t.title)}</span></a>`).join("")}</nav>
     <div class="sd-foot">
       <a class="sd-sp" href="#/reglages" data-route="settings">${shIcon("gear")}<span>Réglages</span></a>
-      <a class="sd-sp" href="#" role="button" data-support>${shIcon("help")}<span>Signaler un problème</span></a>
+      <a class="sd-sp" href="#" role="button" title="Signaler un problème" data-support>${shIcon("help")}<span>Support</span></a>
       <span class="sd-ver">Finanza ${esc(state.version)}</span></div>`;
   $("#top").innerHTML = `<div class="tb-row">
       <a class="logo" href="#/"><span class="mark">${shIcon("mark")}</span><span class="logo-t" id="sh-title">Finanza</span></a>
@@ -123,7 +124,7 @@ function shBuild() {
     `<a href="#/p/${esc(p.id)}" data-route="p-${esc(p.id)}">${shIcon(p.icon)}<span>${esc(p.name)}</span></a>`).join("")}
     ${Object.entries(TOOLS).filter(([k]) => ouShown(k)).map(([k, t]) => `<a href="#/${k}" data-route="t-${k}">${shIcon(t.icon)}<span>${esc(t.title)}</span></a>`).join("")}
     <a href="#/reglages" data-route="settings">${shIcon("gear")}<span>Réglages</span></a>
-    <a href="#" role="button" data-support>${shIcon("help")}<span>Signaler un problème</span></a></div>`;
+    <a href="#" role="button" title="Signaler un problème" data-support>${shIcon("help")}<span>Support</span></a></div>`;
   $("#sh-more").addEventListener("click", () => { $("#sheet").classList.add("open"); $("#sheet-back").classList.add("open"); });
   if (typeof lkWireTop === "function") lkWireTop();
   cdWireCur();
@@ -160,7 +161,8 @@ async function renderSettings(app, r) {
   app.innerHTML = `<div class="topline"><h1>Réglages</h1></div>
     <nav class="seg" role="tablist">${SET_TABS.map(([k, l]) => `<a href="#/reglages/${k}" role="tab" aria-selected="${k === r.tab}">${l}</a>`).join("")}</nav>
     <div id="set_pane" class="set-pane"></div>`;
-  const pane = $("#set_pane");
+  const pane = $("#set_pane"), cur = app.querySelector('.seg [aria-selected="true"]');
+  if (cur) cur.parentElement.scrollLeft = cur.offsetLeft - (cur.parentElement.clientWidth - cur.offsetWidth) / 2;       // onglet actif visible sur téléphone
   if (r.tab === "apparence") return setTheme(pane);
   if (r.tab === "profil") return setProfile(pane);
   if (r.tab === "securite") return setSecurity(pane);
@@ -352,6 +354,8 @@ async function render() {
   } catch (e) { spNote(e.name || "Error", "app.js", 0); app.innerHTML = `<p class="empty">${esc(e.message)}</p><p><button class="btn secondary small" type="button" data-support>${shIcon("help")}<span>Signaler un problème</span></button></p>`; }
 }
 window.addEventListener("hashchange", () => { window.scrollTo(0, 0); render(); });
+/* Téléphone : le nom de la page passe dans le bandeau quand le grand titre est sorti de l'écran */
+window.addEventListener("scroll", () => document.body.classList.toggle("sh-past", window.scrollY > 56), { passive: true });
 $("#sheet-back").addEventListener("click", shClose);
 $("#sheet").addEventListener("click", (e) => { if (e.target.closest("a")) shClose(); });
 (async () => {

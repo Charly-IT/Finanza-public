@@ -2,7 +2,7 @@
    Finanza conseille ; il ne passe aucun ordre. Préfixe an. */
 
 const AN_CLS = { "Investir": "good", "Attendre": "mid", "Ne pas investir": "bad", "Pas assez de données": "unk" };
-const AN_ICON = { "Investir": "✓", "Attendre": "‖", "Ne pas investir": "✕", "Pas assez de données": "?" };
+const AN_ICON = { "Investir": "check", "Attendre": "pause", "Ne pas investir": "close", "Pas assez de données": "help" };
 const AN_LINE = { 1: ["✓", "pos"], 0: ["•", "muted"], "-1": ["✕", "neg"] };
 const AN_RANGES = [["1m", "1M"], ["6m", "6M"], ["1a", "1A"], ["5a", "5A"], ["max", "Max"]];
 const anNum = (v, d = 1) => (v == null || !Number.isFinite(+v) ? "—" : (+v).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }));
@@ -16,7 +16,7 @@ function anBadge(a, big = false) {
   if (!a || !a.decision) return "";
   if (a.pepite) return `<span class="an-badge gem${big ? " big" : ""}">Pépite${a.score != null && !big ? ` · ${a.score}` : ""}</span>`;
   const c = AN_CLS[a.decision] || "unk";
-  return `<span class="an-badge ${c}${big ? " big" : ""}">${AN_ICON[a.decision] || "?"}&nbsp;<span>${esc(a.decision)}</span>${a.score != null && !big ? ` · ${a.score}` : ""}</span>`;
+  return `<span class="an-badge ${c}${big ? " big" : ""}">${shIcon(AN_ICON[a.decision] || "help")}<span>${esc(a.decision)}</span>${a.score != null && !big ? ` · ${a.score}` : ""}</span>`;
 }
 const AN_HEAD = { "Investir": "Les points forts l'emportent nettement.", "Attendre": "Le dossier est correct, mais ce n'est pas le bon moment.", "Ne pas investir": "Trop de points faibles pour investir.", "Pas assez de données": "Pas assez de données fiables pour se prononcer." };
 function anReason(h, a) {

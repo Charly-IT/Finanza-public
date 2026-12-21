@@ -335,12 +335,10 @@ class FzChart {
       const area = new Path2D(path);
       area.lineTo(xAt(n - 1), y1); area.lineTo(xAt(0), y1); area.closePath();
       const gr = ctx.createLinearGradient(0, y0, 0, y1);
-      gr.addColorStop(0, fzcAlpha(col, 0.30)); gr.addColorStop(0.6, fzcAlpha(col, 0.08)); gr.addColorStop(1, fzcAlpha(col, 0));
+      gr.addColorStop(0, fzcAlpha(col, 0.14)); gr.addColorStop(0.6, fzcAlpha(col, 0.05)); gr.addColorStop(1, fzcAlpha(col, 0));
       ctx.fillStyle = gr; ctx.fill(area);
-      ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.lineJoin = "round"; ctx.lineCap = "round";
-      ctx.shadowColor = fzcAlpha(col, 0.45); ctx.shadowBlur = 10; ctx.shadowOffsetY = 3;
+      ctx.strokeStyle = col; ctx.lineWidth = 1.8; ctx.lineJoin = "round"; ctx.lineCap = "round";
       ctx.stroke(path);
-      ctx.shadowBlur = 0; ctx.shadowOffsetY = 0;
     }
     ctx.restore();
     // dernier cours : trait pointillé + étiquette sur l'axe

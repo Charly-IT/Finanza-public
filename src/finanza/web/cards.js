@@ -140,8 +140,8 @@ const CD_DRAW = {
     const g = w.groups.filter((x) => x.id !== "dettes" && x.value > 0);
     if (!g.length) return cdNoAccount(b, "La répartition apparaît dès que tes comptes ont un solde.");
     const tot = g.reduce((s, x) => s + x.value, 0);
-    b.innerHTML = `<div class="cd-stack" aria-hidden="true">${g.map((x, i) => `<i class="cd-c${i}" style="width:${(x.value / tot) * 100}%"></i>`).join("")}</div>
-      <ul class="cd-rep">${g.map((x, i) => `<li><span class="cd-sw cd-c${i}"></span><span class="t">${esc(x.label)}</span>
+    b.innerHTML = `<div class="cd-stack" aria-hidden="true">${g.map((x, i) => `<i class="cd-g-${x.id}" style="width:${(x.value / tot) * 100}%"></i>`).join("")}</div>
+      <ul class="cd-rep">${g.map((x, i) => `<li><span class="cd-sw cd-g-${x.id}"></span><span class="t">${esc(x.label)}</span>
         <span class="p">${Math.round((x.value / tot) * 100)} %</span><b>${cdMoney(x.value)}</b></li>`).join("")}</ul>`;
   },
   evolution(b, { w }) {
