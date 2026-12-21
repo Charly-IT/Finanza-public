@@ -16,6 +16,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import __version__
 from . import security as sec
+from . import support
 from .accounts import Accounts, Cards
 from .db import Database, default_data_dir
 from .onboarding import Onboarding
@@ -158,6 +159,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
                         t()
                     except Exception as e:                # noqa: BLE001  une tâche en panne n'arrête pas les autres
                         print("Tâche de fond :", t.__name__, e)
+                        support.note(f"tâche {t.__name__}", e)
                 _t.sleep(30)
         threading.Thread(target=loop, name="finanza-fond", daemon=True).start()
     app.state.workspace, app.state.guard = ws, guard_
@@ -213,7 +215,12 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
         if path.startswith("/api/") and path != "/api/health" and request.headers.get("x-fz-bg") != "1":
             import time as _t
             upd.last_use = _t.time()
-        resp = await call_next(request)
+        try:
+            resp = await call_next(request)
+        except Exception as exc:                          # noqa: BLE001  gardée pour « Signaler un problème », puis traitée comme avant
+            route = request.scope.get("route")
+            support.note(f"{request.method} {getattr(route, 'path', '?')}", exc)
+            raise
         if path.startswith("/api/"):
             if request.method != "GET" and resp.status_code < 400 and not path.startswith(("/api/auth", "/api/sec")):
                 ws.bump_rev()
@@ -234,6 +241,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
             raise HTTPException(422, str(exc))
         except (TypeError, AttributeError, OverflowError) as exc:      # valeur du mauvais type : refusée, et notée dans le journal
             print("Demande refusée :", getattr(fn, "__qualname__", fn), repr(exc)[:200])
+            support.note("demande refusée", exc)
             raise HTTPException(422, "Demande invalide.")
 
     # --- verrou ------------------------------------------------------------------------------
@@ -842,6 +850,11 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     @app.delete("/api/dca/{pid}")
     def dca_delete(pid: str):
         return src_guard(dca.delete, pid)
+
+    # --- signaler un problème : prépare le rapport, n'envoie rien ---------------------------------------
+    @app.get("/api/support")
+    def support_report():
+        return support.report(ws, src)
 
     # --- outils affichés dans le menu --------------------------------------------------------------------
     @app.get("/api/outils")

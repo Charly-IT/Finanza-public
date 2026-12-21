@@ -56,6 +56,8 @@ async function setHelp(pane) {
   let folder = "";
   try { folder = (await api("/backups")).folder.replace(/[\\/]sauvegardes$/, ""); } catch { /* verrouillé */ }
   pane.innerHTML = `<section class="card hp">${HP.map(([t, body], i) => `<details ${i === 0 ? "open" : ""}><summary>${esc(t)}</summary><div class="hp-b">${body}</div></details>`).join("")}</section>
+    <section class="card"><div class="card-h"><h2>Support</h2></div><p class="muted small">Un bug, un chiffre faux, une idée ? Le rapport ne contient ni montant ni nom, et tu le relis avant de l'envoyer.</p>
+      <div class="actions"><button class="btn" type="button" data-support>${shIcon("help")}<span>Signaler un problème</span></button></div></section>
     <section class="card"><div class="card-h"><h2>À propos</h2></div>
       <p class="muted small hp-about">Finanza ${esc(state.version)} · logiciel libre et gratuit (licence MIT).<br>
         Dossier des données : <code>${esc(folder)}</code><br>

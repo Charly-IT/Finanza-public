@@ -2,6 +2,11 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 1.12.0
+
+- **Signaler un problème** : un bouton en bas du menu, dans Réglages › Aide, et sur la page quand une erreur s'affiche. Tu décris ce qui se passe, Finanza prépare le rapport, et tu le relis sur GitHub avant de le publier.
+- Le rapport technique est facultatif : version, système, page ouverte, sources en panne et emplacement des erreurs dans le code. Jamais de montant, de nom, de compte ni de dossier. Finanza n'envoie rien tout seul.
+
 ## 1.11.1
 
 Test complet de la 1.11 : corrections.

@@ -70,6 +70,11 @@ Puis ouvre http://127.0.0.1:8780. Les données vont dans `~/.finanza` (ou dans l
 Pour publier une version : écris `notes/<version>.md`, puis lance `outils/publier.ps1 -Version <version>`.
 Le script met la version à jour partout, vérifie, puis envoie l'étiquette : GitHub fabrique l'installateur et le publie.
 
+## Signaler un problème
+
+Dans Finanza : **Signaler un problème**, en bas du menu. Le rapport ne contient ni montant ni nom, et tu le relis avant de le publier.
+Ou directement sur [GitHub](https://github.com/Charly-IT/Finanza-public/issues).
+
 ## Principes
 
 - **Local** : un petit serveur sur ton ordinateur, une base SQLite. Rien n'est envoyé ailleurs, sauf ce que tu actives : synchronisation (fichier chiffré) et notifications sur le téléphone.

@@ -40,6 +40,7 @@ const SH_ICONS = {
   sync: '<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/>',
 };
 Object.assign(SH_ICONS, {
+  help: '<path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.4-4.6A8.5 8.5 0 1 1 21 11.5z"/><path d="M12 8v4M12 15h.01"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
@@ -103,6 +104,7 @@ function shBuild() {
     <nav class="sd-nav sd-tools" aria-label="Outils"><span class="sd-h">Outils</span>${Object.entries(TOOLS).filter(([k]) => ouShown(k)).map(([k, t]) => `<a class="sd-sp" href="#/${k}" data-route="t-${k}">${shIcon(t.icon)}<span>${esc(t.title)}</span></a>`).join("")}</nav>
     <div class="sd-foot">
       <a class="sd-sp" href="#/reglages" data-route="settings">${shIcon("gear")}<span>Réglages</span></a>
+      <a class="sd-sp" href="#" role="button" data-support>${shIcon("help")}<span>Signaler un problème</span></a>
       <span class="sd-ver">Finanza ${esc(state.version)}</span></div>`;
   $("#top").innerHTML = `<div class="tb-row">
       <a class="logo" href="#/"><span class="mark">${shIcon("mark")}</span><span class="logo-t" id="sh-title">Finanza</span></a>
@@ -120,7 +122,8 @@ function shBuild() {
   $("#sheet").innerHTML = `<div class="sh-grip" aria-hidden="true"></div><h4>Pages</h4><div class="grid">${pages.map((p) =>
     `<a href="#/p/${esc(p.id)}" data-route="p-${esc(p.id)}">${shIcon(p.icon)}<span>${esc(p.name)}</span></a>`).join("")}
     ${Object.entries(TOOLS).filter(([k]) => ouShown(k)).map(([k, t]) => `<a href="#/${k}" data-route="t-${k}">${shIcon(t.icon)}<span>${esc(t.title)}</span></a>`).join("")}
-    <a href="#/reglages" data-route="settings">${shIcon("gear")}<span>Réglages</span></a></div>`;
+    <a href="#/reglages" data-route="settings">${shIcon("gear")}<span>Réglages</span></a>
+    <a href="#" role="button" data-support>${shIcon("help")}<span>Signaler un problème</span></a></div>`;
   $("#sh-more").addEventListener("click", () => { $("#sheet").classList.add("open"); $("#sheet-back").classList.add("open"); });
   if (typeof lkWireTop === "function") lkWireTop();
   cdWireCur();
@@ -346,7 +349,7 @@ async function render() {
     else if (r.tool) await TOOLS[r.tool].render(app, r);
     else renderPage(app, r);
     app.focus({ preventScroll: true });
-  } catch (e) { app.innerHTML = `<p class="empty">${esc(e.message)}</p>`; }
+  } catch (e) { spNote(e.name || "Error", "app.js", 0); app.innerHTML = `<p class="empty">${esc(e.message)}</p><p><button class="btn secondary small" type="button" data-support>${shIcon("help")}<span>Signaler un problème</span></button></p>`; }
 }
 window.addEventListener("hashchange", () => { window.scrollTo(0, 0); render(); });
 $("#sheet-back").addEventListener("click", shClose);

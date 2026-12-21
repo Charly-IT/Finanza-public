@@ -2400,3 +2400,12 @@ form + p.muted, .btn + p.muted, .actions + p.muted, form + div + p.muted { margi
 .ou-coin b, .ou-coin small { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 760px) { .ou-coin b, .ou-coin small { max-width: 84px; } .ou-coins td, .ou-coins th { padding-left: .25rem; padding-right: .25rem; } }
 body.fz-hide [data-money] { -webkit-text-security: disc; }
+
+/* signaler un problème */
+.sp-f { display: grid; gap: .8rem; padding: 0 1.2rem 1.2rem; overflow-y: auto; }
+.sp-f > label:not(.al-sw) { display: grid; gap: .3rem; font-size: .8rem; font-weight: 600; color: var(--ink-2); }
+.sp-f input:not([type=checkbox]), .sp-f textarea, .sp-f select { width: 100%; font: inherit; font-weight: 400; font-size: .92rem; padding: .55rem .7rem; border-radius: 10px; border: 1px solid var(--line-2); background: var(--card-2); color: var(--ink); }
+.sp-f textarea { resize: vertical; } .sp-f p { margin: 0; } .sp-f .actions { margin: 0; }
+.sp-warn { color: var(--mid); }
+.sp-see summary { cursor: pointer; font-size: .88rem; font-weight: 600; }
+.sp-see pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .78rem; max-height: 220px; overflow-y: auto; margin: .5rem 0 0; padding: .7rem; border-radius: 10px; background: var(--card-2); }
