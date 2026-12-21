@@ -20,6 +20,19 @@ function goRow(g, full) {
     ${full && g.pace != null && !g.reached ? `<p class="muted small go-pace">Rythme des 3 derniers mois : ${g.pace >= 0 ? "+" : "−"}${cdMoney(Math.abs(g.pace))} / mois${g.eta ? `, arrivée probable le ${cdDate(g.eta)}` : ""}.</p>` : ""}`;
 }
 
+/* Synthèse de tous les objectifs : épargné, visé, effort par mois */
+function goSummary(list) {
+  const tgt = list.reduce((s, g) => s + g.target, 0), cur = list.reduce((s, g) => s + Math.min(g.current, g.target), 0);
+  const pct = tgt > 0 ? Math.round((cur / tgt) * 100) : 0, done = list.filter((g) => g.reached).length;
+  const month = list.filter((g) => !g.reached).reduce((s, g) => s + (g.monthly_needed || 0), 0);
+  return `<section class="card go-sum" data-k="go-sum" data-w="4"><div class="card-h"><h2>Vue d'ensemble</h2><span class="more">${done} / ${list.length} atteint${done > 1 ? "s" : ""}</span></div>
+    <div class="dm-ring"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="17" class="bg"/>
+      <circle cx="21" cy="21" r="17" class="fg" stroke-dasharray="${(pct / 100) * 106.8} 106.8"/></svg><span>${pct} %</span>
+      <div><small class="muted">Épargné</small><b data-pub>${cdMoney(cur, { dec: 0 })}</b><small class="muted" data-pub>sur ${cdMoney(tgt, { dec: 0 })}</small></div></div>
+    <div class="dm-facts"><div><span>Effort / mois</span><b data-pub>${month ? cdMoney(month, { dec: 0 }) : "—"}</b></div>
+      <div><span>Reste à mettre</span><b data-pub>${cdMoney(Math.max(0, tgt - cur), { dec: 0 })}</b></div></div></section>`;
+}
+
 async function goRender(app) {
   $("#sh-title").textContent = "Objectifs";
   document.title = "Objectifs · Finanza";
@@ -28,9 +41,9 @@ async function goRender(app) {
   app.innerHTML = `<div class="topline"><h1>Objectifs</h1><span class="spacer"></span>
       <button class="btn" type="button" id="go_new">${shIcon("plus")}<span>Nouvel objectif</span></button></div>
     <div id="go_form"></div>
-    ${list.length ? `<ul class="go-list">${list.map((g) => `<li class="card" data-id="${g.id}">${goRow(g, true)}
+    ${list.length ? `<div class="dash go-list">${goSummary(list)}${list.map((g) => `<section class="card go-card" data-k="go-${g.id}" data-w="4" data-id="${g.id}">${goRow(g, true)}
         <div class="actions"><button class="btn secondary small" type="button" data-edit>Modifier</button>
-          <button class="btn secondary small" type="button" data-del>Supprimer</button></div></li>`).join("")}</ul>`
+          <button class="btn secondary small" type="button" data-del>Supprimer</button></div></section>`).join("")}</div>`
       : `<section class="card"><div class="cd-empty"><p>Un objectif, c'est un montant à atteindre (un voyage, un apport, un fonds d'urgence), avec ou sans date.
         Relie-le à tes comptes : Finanza calcule l'effort mensuel et te dit si tu es dans les temps.</p></div></section>`}`;
   const form = (g) => {
@@ -62,7 +75,7 @@ async function goRender(app) {
     box.scrollIntoView({ block: "nearest" });
   };
   $("#go_new").addEventListener("click", () => form(null));
-  app.querySelectorAll(".go-list li").forEach((li) => {
+  app.querySelectorAll(".go-list .go-card").forEach((li) => {
     const g = list.find((x) => x.id === li.dataset.id);
     li.querySelector("[data-edit]").addEventListener("click", () => form(g));
     bkConfirm(li.querySelector("[data-del]"), "Supprimer ?", async () => { await api(`/goals/${g.id}`, { method: "DELETE" }); goRender(app); });

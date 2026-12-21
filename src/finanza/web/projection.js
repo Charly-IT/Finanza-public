@@ -50,7 +50,8 @@ async function pjRender(app, r, years) {
   }
   app.innerHTML = `<div class="topline"><h1>Projection</h1><span class="spacer"></span>
       <label class="pj-h">Horizon <select id="pj_y" class="bu-sel">${PJ_YEARS.map((y) => `<option value="${y}" ${y === p.years ? "selected" : ""}>${y} ans</option>`).join("")}</select></label></div>
-    <section class="card pj-top">
+    <div class="dash" id="pj_grid"><section class="card pj-top" data-k="pj-top" data-w="8" data-h="5">
+      <div class="card-h"><h2>Patrimoine projeté</h2></div>
       <div class="pj-kpis">
         <div><small>Dans ${p.years} ans (${e.year})</small><b class="cd-big" data-pub>${cdMoney(e.nominal, { dec: 0 })}</b>
           <span class="muted small">soit ${cdMoney(e.real, { dec: 0 })} d'aujourd'hui</span></div>
@@ -63,13 +64,13 @@ async function pjRender(app, r, years) {
       ${p.milestones.length ? `<p class="pj-miles">${p.milestones.map((m) => `<span>${cdMoney(m.amount, { dec: 0 })} <b>${m.year}</b></span>`).join("")}</p>` : ""}
       <p class="muted small">Inflation : ${pjNum(p.inflation.value)} % par an (${esc(p.inflation.source)}). Les rendements passés ne garantissent pas les rendements futurs.</p>
     </section>
-    <section class="card"><div class="card-h"><h2>Tes comptes</h2></div>
+    <section class="card pj-side" data-k="pj-accs" data-w="4" data-h="9"><div class="card-h"><h2>Tes comptes</h2></div>
       <p class="muted small bu-intro">Laisse le rendement vide pour utiliser la règle du type de compte. Pour un emprunt, le versement est la mensualité.</p>
       <ul class="list pj-accs">${p.accounts.map((a) => `<li data-id="${a.id}"><span class="t">${esc(a.name)}<small>${esc(a.type_label)} · ${cdMoney(a.debt ? -a.balance : a.balance)}</small></span>
         <label>Rendement<span class="pj-in"><input data-k="rate" inputmode="decimal" value="${a.own_rate ? pjNum(a.rate) : ""}" placeholder="${pjNum(s.rates[a.type])}"><em>% / an</em></span></label>
         <label>${a.debt ? "Mensualité" : "Versement"}<span class="pj-in"><input data-k="monthly" inputmode="decimal" value="${a.monthly ? pjNum(a.monthly) : ""}" placeholder="0"><em>€ / mois</em></span></label></li>`).join("")}</ul>
     </section>
-    <section class="card"><div class="card-h"><h2>Règles de calcul</h2></div>
+    <section class="card" data-k="pj-rules" data-w="8" data-h="4"><div class="card-h"><h2>Règles de calcul</h2></div>
       <p class="muted small bu-intro">Rendement annuel moyen retenu pour chaque type de compte. Pour un emprunt, c'est son taux d'intérêt.</p>
       <div class="pj-rates">${p.types.map((t) => `<label>${esc(t.label)}<span class="pj-in"><input data-rate="${t.id}" inputmode="decimal" value="${pjNum(s.rates[t.id])}"><em>%</em></span></label>`).join("")}</div>
       <div class="cd-form pj-infl"><label>Inflation<select id="pj_im" class="bu-sel">
@@ -77,7 +78,7 @@ async function pjRender(app, r, years) {
           <option value="manuel" ${s.inflation.mode === "manuel" ? "selected" : ""}>Taux choisi</option>
           <option value="aucune" ${s.inflation.mode === "aucune" ? "selected" : ""}>Ne pas en tenir compte</option></select></label>
         <label>Taux choisi<span class="pj-in"><input id="pj_iv" inputmode="decimal" value="${pjNum(s.inflation.value)}"><em>% / an</em></span></label></div>
-    </section>`;
+    </section></div>`;
   const redraw = () => pjRender(app, r, +$("#pj_y").value);
   const save = async (body) => { try { await send("/projection", "PUT", body); redraw(); } catch (err) { toast(err.message); redraw(); } };
   $("#pj_y").addEventListener("change", () => save({ years: +$("#pj_y").value }));

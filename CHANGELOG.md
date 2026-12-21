@@ -2,6 +2,15 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 1.6.0
+
+Budget, Objectifs et Projection passent en cartes, comme les tableaux de bord.
+
+- Budget : les opérations à gauche, le budget du mois et les dépenses par catégorie à droite.
+- Objectifs : une carte Vue d'ensemble (épargné, visé, effort par mois, reste à mettre), puis une carte par objectif.
+- Projection : la courbe en grande carte, Tes comptes à côté, Règles de calcul dessous.
+- Les cartes se déplacent et se redimensionnent avec Disposition, et grandissent à la taille de leur contenu.
+
 ## 1.5.1
 
 Les cartes ne défilent plus à l'intérieur.

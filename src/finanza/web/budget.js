@@ -47,7 +47,8 @@ async function buOps(pane, f = {}) {
       <a class="btn" href="#/budget/importer">${shIcon("up")}<span>Importer un relevé</span></a></div></section>`;
     return;
   }
-  pane.innerHTML = `<section class="card">
+  pane.innerHTML = `<div class="dash" id="bu_grid"><section class="card" data-k="bu-ops" data-w="8" data-h="7">
+      <div class="card-h"><h2>Opérations</h2></div>
       <div class="bu-filters">
         <select id="bu_m" class="bu-sel"><option value="">Tous les mois</option>${d.months.map((m) => `<option value="${m}" ${m === f.month ? "selected" : ""}>${buMonthName(m)}</option>`).join("")}</select>
         <select id="bu_c" class="bu-sel"><option value="">Toutes les catégories</option><option value="none" ${f.cat === "none" ? "selected" : ""}>Sans catégorie</option>
@@ -66,7 +67,11 @@ async function buOps(pane, f = {}) {
           <label>Montant<input id="bu_aa" inputmode="decimal" placeholder="-12,50" required></label>
           <label>Date<input id="bu_ad" type="date" value="${cdToday()}"></label>
           <button class="btn" type="submit">Ajouter</button></form></details>
-    </section>`;
+    </section>
+    <section class="card" data-k="bu-mois" data-w="4" data-h="3"><div class="card-h"><h2>Budget du mois</h2></div><div class="cd-b" id="bu_side_m"></div></section>
+    <section class="card" data-k="bu-cats" data-w="4" data-h="4"><div class="card-h"><h2>Par catégorie</h2></div><div class="cd-b" id="bu_side_c"></div></section></div>`;
+  Promise.resolve(CD_DRAW["budget-mois"](pane.querySelector("#bu_side_m"), {})).catch(() => {});
+  Promise.resolve(CD_DRAW["budget-categories"](pane.querySelector("#bu_side_c"), {})).catch(() => {});
   const again = (extra = {}) => buOps(pane, { month: pane.querySelector("#bu_m").value, cat: pane.querySelector("#bu_c").value, q: pane.querySelector("#bu_q").value, ...extra });
   pane.querySelector("#bu_m").addEventListener("change", () => again());
   pane.querySelector("#bu_c").addEventListener("change", () => again());
