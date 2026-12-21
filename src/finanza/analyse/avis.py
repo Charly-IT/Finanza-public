@@ -207,7 +207,7 @@ def judge(f: Fundamentals, prices: Prices, bench: Prices, quality: dict, pro: di
     reg, st = (ctx.get("regime") or {}).get("state"), (ctx.get("stress") or {}).get("state")
     if reg or st:
         bad = reg == "Défensif" or st == "Stress"
-        now.add(-1 if bad else 0, 1, "Marché : tendance " + str(reg or "n.d.").lower() + (f", stress {str(st).lower()}" if st else ""), "market")
+        now.add(-1 if bad else 0, 1, "Marché : tendance " + {"Favorable": "favorable", "Prudent": "prudente", "Défensif": "défensive"}.get(reg, "non évaluée") + (f", stress {str(st).lower()}" if st else ""), "market")
     sp = pro.get("short_pct")
     if sp is not None and sp >= .1:
         now.add(-1, 1, f"{_n(sp * 100, 0)} % des actions vendues à découvert : des pros parient sur la baisse", "short")

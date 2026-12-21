@@ -432,3 +432,72 @@ def test_cartes_et_outils(tmp_path):
     for t in ("suivi", "etf-monde", "plan", "impots", "paie", "veille", "dca"):
         assert c.post(f"/api/cards/{pid}", json={"type": t}).status_code == 200, t
     assert c.put("/api/outils", json={"crypto": True}).json() == {"crypto": True}
+
+
+# --- 1.11.1 -------------------------------------------------------------------------------------------------------------------
+def test_montant_absurde_ne_bloque_rien(tmp_path):
+    c = _client(tmp_path)
+    for bad in ("9" * 400, 1e308, "NaN"):
+        assert c.post("/api/budget/tx", json={"label": "x", "amount": bad}).status_code == 422
+    assert c.post("/api/budget/tx", json={"label": "x", "amount": 5, "cat": {"a": 1}}).status_code == 422
+    assert c.post("/api/budget/tx", json={"label": "x", "amount": 5, "cat": "inconnue"}).status_code == 422
+    assert c.put("/api/projection", json={"rates": "abc"}).status_code == 422 and c.put("/api/impots", json={"add": "abc"}).status_code == 422
+    assert c.get("/api/budget/tx").status_code == c.get("/api/plan").status_code == 200
+
+
+def test_fiche_avec_cumul_annuel():
+    r = paie.parse(["""BULLETIN DE PAIE  novembre 2026
+Salaire brut                      2 100,55        23 106,05
+Net à payer avant impôt           1 640,10        18 041,10
+Impôt sur le revenu prélevé à la source   1 700,00   3,50   59,50   654,50
+Net payé                          1 580,60        17 386,60"""])
+    assert (r["gross"], r["net"], r["tax"], r["paid"]) == (2100.55, 1640.10, 59.50, 1580.60)
+
+
+def test_devises_sans_bce(tmp_path):
+    """Maroc, Sénégal, Côte d'Ivoire : ni la BCE ni CoinGecko ne publient leur monnaie."""
+    from finanza.sources import Sources
+    db = Database(tmp_path / "t.db")
+    db.kv_set("sources", {k: {"installed": 1} for k in ("yahoo", "coingecko", "frankfurter")})
+
+    def get(url, body=None):
+        if "frankfurter" in url:
+            assert "base=EUR" in url
+            return {"base": "EUR", "date": "2026-12-21", "rates": {"USD": 1.1}}
+        if "coingecko" in url:
+            assert "vs_currencies=eur" in url
+            return {"bitcoin": {"eur": 40000, "eur_24h_change": 1}}
+        return {"chart": {"result": [{"meta": {"regularMarketPrice": 10.8, "currency": "MAD"}, "indicators": {"quote": [{}]}}]}}
+    s = Sources(db, get)
+    assert s.coins(["bitcoin"], "XOF")["bitcoin"]["price"] == pytest.approx(40000 * 655.957)
+    assert s.convert(655.957, "XOF", "EUR") == pytest.approx(1) and s.convert(1, "EUR", "MAD") == pytest.approx(10.8)
+    assert s.convert(1.1, "USD", "XOF") == pytest.approx(655.957) and s.rates("MAD")["rates"]["USD"] == pytest.approx(1.1 / 10.8)
+
+
+def test_logo_crypto_suivie_par_yahoo(tmp_path):
+    from finanza.logos import Logos
+    db, urls = Database(tmp_path / "t.db"), []
+    db.cache_set("logo:stock:BTC-EUR:miss", 1)                           # ancien échec : ne bloque plus
+    db.cache_set("coin_images", {"bitcoin": "https://coin-images.coingecko.com/coins/images/1/small/bitcoin.png"})
+    lg = Logos(db, lambda u: urls.append(u) or (b"png", "image/png"))
+    assert lg.get("stock", "BTC-EUR") == (b"png", "image/png") and "bitcoin.png" in urls[0]
+
+
+def test_service_sature_garde_la_derniere_reponse(tmp_path):
+    from finanza.sources import SourceError, Sources
+    db = Database(tmp_path / "t.db")
+    db.kv_set("sources", {"frankfurter": {"installed": 1}})
+    s = Sources(db, lambda u: {"base": "EUR", "date": "2026-12-21", "rates": {"USD": 1.1}})
+    s.rates("EUR")
+
+    def down(u):
+        raise SourceError("Le service a répondu 429")
+    s.get = down
+    for age, ok in ((2 * 3600, True), (7 * 3600, False)):
+        with db._tx() as c:
+            c.execute("UPDATE cache SET stored_at = ?", (__import__("time").time() - age,))
+        if ok:
+            assert s.rates("EUR")["rates"]["USD"] == 1.1
+        else:
+            with pytest.raises(SourceError):
+                s.rates("EUR")

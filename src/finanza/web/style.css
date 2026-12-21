@@ -2399,3 +2399,4 @@ select, input, textarea { transition: border-color .2s var(--fx-out), box-shadow
 form + p.muted, .btn + p.muted, .actions + p.muted, form + div + p.muted { margin-top: .7rem; }
 .ou-coin b, .ou-coin small { max-width: 220px; overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 760px) { .ou-coin b, .ou-coin small { max-width: 84px; } .ou-coins td, .ou-coins th { padding-left: .25rem; padding-right: .25rem; } }
+body.fz-hide [data-money] { -webkit-text-security: disc; }

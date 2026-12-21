@@ -94,7 +94,7 @@ def judge_fund(kind: str, name: str, prices: Prices, bench: Prices, fees: Option
         now.add(1 if r1 > 0 else 0, 1, f"Sur un an : {'+' if r1 >= 0 else ''}{_n(r1 * 100, 0)} %", "1y")
     st = (regime or {}).get("state")
     if st and not crypto:
-        now.add(-1 if st == "Défensif" else 0, 1, f"Marché mondial : tendance {st.lower()}", "market")
+        now.add(-1 if st == "Défensif" else 0, 1, f"Marché mondial : tendance " + {"Favorable": "favorable", "Prudent": "prudente", "Défensif": "défensive"}.get(st, "non évaluée"), "market")
 
     # ---------- coût et risque ----------
     vol = _vol(c, yd)

@@ -58,6 +58,11 @@ class Logos:
     def get(self, kind: str, ident: str) -> Optional[tuple[bytes, str]]:
         """(image, type) ou None si pas de logo."""
         ident = ident.strip()
+        m = re.fullmatch(r"([A-Z0-9]{2,10})-(?:EUR|USD|GBP|CHF|CAD)", ident)
+        if kind == "stock" and m:                       # crypto suivie par son code Yahoo (BTC-EUR)
+            from .exchanges import COIN_IDS
+            if m.group(1) in COIN_IDS:
+                kind, ident = "crypto", COIN_IDS[m.group(1)]
         if not self.enabled():                  # source désinstallée : rien n'est demandé, l'initiale s'affiche
             return None
         key = f"logo:{kind}:{ident}"

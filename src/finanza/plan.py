@@ -109,8 +109,7 @@ class Plan:
         capacity = s["amount"] if s["amount"] is not None else auto
         accs = [{**a, "base": self._base(a["id"], first)} for a in self.acc.list()]
         ps = self.proj.settings()
-        cur = (self.db.kv_get("profile", None) or {}).get("currency") or "EUR"
-        money = lambda v: f"{v:,.0f}".replace(",", " ") + (" €" if cur == "EUR" else f" {cur}")  # noqa: E731
+        money = lambda v: f"§{v:.0f}§"  # noqa: E731  mis en forme par l'interface, dans la devise affichée
         steps, warn = [], []
         left = capacity or 0.0
 

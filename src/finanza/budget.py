@@ -20,6 +20,7 @@ from typing import Optional
 
 from .db import Database
 
+AMOUNT_MAX = 1e11
 KINDS = {"depense": "Dépense", "revenu": "Revenu", "interne": "Mouvement interne"}
 SUGGESTED = (
     ("Logement", "depense", "home"), ("Courses", "depense", "receipt"), ("Transports", "depense", "compass"),
@@ -78,7 +79,7 @@ def parse_amount(s) -> Optional[float]:
     if s is None:
         return None
     if isinstance(s, (int, float)):
-        return float(s)
+        return float(s) if abs(s) <= AMOUNT_MAX else None       # montant absurde, infini ou NaN : refusé
     t = str(s).strip().replace("\u00a0", "").replace("\u202f", "").replace(" ", "").replace("€", "").replace("EUR", "")
     if not t or not re.fullmatch(r"[+\-]?[\d.,]+[+\-]?", t):
         return None
@@ -93,6 +94,8 @@ def parse_amount(s) -> Optional[float]:
     try:
         v = float(t)
     except ValueError:
+        return None
+    if v > AMOUNT_MAX:
         return None
     return -v if neg else v
 
@@ -390,6 +393,8 @@ class Budget:
         label = re.sub(r"\s+", " ", str(body.get("label") or "")).strip()[:140]
         if amt is None or not label:
             raise ValueError("Indique un libellé et un montant.")
+        if body.get("cat") and body["cat"] not in [c["id"] for c in self.categories()]:
+            raise ValueError("Catégorie inconnue.")
         t = {"id": _id("t"), "h": _id("m"), "date": d, "label": label, "amount": round(amt, 2),
              "account": str(body.get("account") or ""), "cat": body.get("cat") or self._match(label), "manual": bool(body.get("cat"))}
         txs = self._tx()

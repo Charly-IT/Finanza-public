@@ -8,6 +8,7 @@ const ouFact = (k, v, cls = "") => `<div><span>${k}</span><b class="${cls}">${v}
 const ouTitle = (t) => { $("#sh-title").textContent = t; document.title = `${t} · Finanza`; };
 const ouErr = (el, e) => { el.innerHTML = `<div class="cd-empty"><p>${esc(e.message)}</p>${/installée/.test(e.message) ? `<a class="btn secondary small" href="#/reglages/sources">Voir les sources</a>` : ""}</div>`; };
 const ouGrid = (app) => { if (typeof fzgApply === "function") fzgApply(app); };
+const ouTxt = (s) => esc(s).replace(/§([\d.]+)§/g, (_m, v) => cdMoney(+v, { dec: 0 }));       // montants du serveur, dans la devise affichée
 const ouV = (f, n) => f.querySelector(`[name=${n}]`).value;
 
 /* Champ « titre » avec propositions : renvoie le symbole choisi dans data-sym */
@@ -47,7 +48,7 @@ function ouSteps(p) {
   if (!p.steps.length) return `<div class="cd-empty"><p>Rien à mettre de côté ce mois-ci : tes dépenses atteignent tes revenus.</p><a class="btn secondary small" href="#/budget">Voir le budget</a></div>`;
   return `<ul class="list ou-steps">${p.steps.map((s) => `<li class="${s.done ? "ok" : ""}"><button type="button" class="ou-ck" data-st="${esc(s.id)}" data-on="${s.done ? "" : "1"}" aria-pressed="${s.done}"
       aria-label="${s.done ? "Marquer à faire" : "Marquer fait"} : ${esc(s.title)}">${shIcon("check")}</button>
-    <span class="t">${s.link ? `<a href="${s.link}">${esc(s.title)}</a>` : esc(s.title)}<small>${s.auto ? "Repéré dans tes comptes" : esc(s.why)}</small></span><b class="r">${cdMoney(s.amount, { dec: 0 })}</b></li>`).join("")}</ul>`;
+    <span class="t">${s.link ? `<a href="${s.link}">${esc(s.title)}</a>` : esc(s.title)}<small>${s.auto ? "Repéré dans tes comptes" : ouTxt(s.why)}</small></span><b class="r">${cdMoney(s.amount, { dec: 0 })}</b></li>`).join("")}</ul>`;
 }
 function ouWireSteps(el, redraw) {
   el.querySelectorAll("[data-st]").forEach((b) => b.addEventListener("click", async () => {
@@ -63,7 +64,7 @@ async function ouPlan(app, _r, data) {
     <section class="card" data-k="ou-plan" data-w="8"><div class="card-h"><h2>${esc(ouMonth(p.month))}</h2>${p.capacity ? `<span class="more">${pct} % fait</span>` : ""}</div>
       ${p.capacity ? `<div class="ou-hero"><b class="cd-big">${cdMoney(p.capacity, { dec: 0 })}</b><span class="muted small">à mettre de côté ce mois-ci${p.amount != null ? " (montant choisi)" : ""}</span></div>
       <div class="bu-bar"><i class="${pct >= 100 ? "done" : ""}" style="width:${pct}%"></i></div>` : ""}
-      ${ouSteps(p)}${p.warnings.map((w) => `<p class="muted small">${esc(w)}</p>`).join("")}
+      ${ouSteps(p)}${p.warnings.map((w) => `<p class="muted small">${ouTxt(w)}</p>`).join("")}
       ${p.steps.length ? `<p class="muted small">Une ligne se coche seule quand le virement apparaît dans tes comptes. Finanza ne fait aucun virement.</p>` : ""}</section>
     <section class="card" data-k="ou-base" data-w="4"><div class="card-h"><h2>Calcul</h2></div>
       <div class="dm-facts">${ouFact("Revenus", cdMoney(p.income, { dec: 0 }))}${ouFact("Dépenses", cdMoney(p.spent, { dec: 0 }))}${ouFact("Capacité", cdMoney(p.auto, { dec: 0 }))}</div>
@@ -72,7 +73,7 @@ async function ouPlan(app, _r, data) {
       <div class="ou-row"><b>${cdMoney(p.cushion, { dec: 0 })}</b><span class="muted small">${p.cushion_target ? `sur ${cdMoney(p.cushion_target, { dec: 0 })}` : "sur tes livrets"}</span></div>
       <div class="bu-bar"><i class="${cp >= 100 ? "done" : ""}" style="width:${cp}%"></i></div>
       <form class="cd-form" id="ou_ps" autocomplete="off"><label>Coussin visé (mois de dépenses)<input name="m" inputmode="numeric" value="${p.cushion_months}" required></label>
-        <label>Montant à placer<input name="a" inputmode="decimal" value="${p.amount ?? ""}" placeholder="Automatique"></label><button class="btn secondary" type="submit">Enregistrer</button></form></section>
+        <label>Montant à placer<input name="a" data-money inputmode="decimal" value="${p.amount ?? ""}" placeholder="Automatique"></label><button class="btn secondary" type="submit">Enregistrer</button></form></section>
   </div>`;
   ouWireSteps(app, (d) => ouPlan(app, _r, d));
   $("#ou_ps").addEventListener("submit", async (e) => {

@@ -100,7 +100,7 @@ function dmChips(S) {
     const ref = old[old.length - 1];
     return ref && ref.date >= day(days + slack) ? last.value - ref.value : null;
   };
-  const out = [[at(1, 3), "depuis hier"], [at(30, 15), "sur 30 jours"], [at(365, 90), "sur 1 an"]].filter(([v], i, a) => v != null && Math.abs(v) >= 0.5 && !a.slice(0, i).some(([u]) => u === v));
+  const out = [[at(1, 0), "depuis hier"], [at(30, 15), "sur 30 jours"], [at(365, 90), "sur 1 an"]].filter(([v], i, a) => v != null && Math.abs(v) >= 0.5 && !a.slice(0, i).some(([u]) => u === v));
   if (!out.length && S.length > 1) {
     const prev = S[S.length - 2], d = last.value - prev.value;
     if (Math.abs(d) >= 0.5) out.push([d, `depuis le ${new Date(prev.date).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}`]);
@@ -150,11 +150,11 @@ Object.assign(CD_DRAW, {
       ...accs.filter((a) => a.stale).map((a) => ({ icon: "sync", t: "Solde à mettre à jour", s: a.name, href: "#/reglages/comptes", r: "à faire", rs: a.date ? cdAge(a.age_days) : "" })),
       ...goals.filter((g) => g.date && !g.reached).sort((x, y) => (x.date < y.date ? -1 : 1)).map((g) => ({
         icon: g.icon || "target", t: g.name, s: `Reste ${cdMoney(g.left, { dec: 0 })}${g.monthly_needed ? ` · ${cdMoney(g.monthly_needed, { dec: 0 })} / mois` : ""}`,
-        href: "#/objectifs", r: new Date(`${g.date}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }), rs: `J−${days(g.date)}`,
+        href: "#/objectifs", r: new Date(`${g.date}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }), rs: `J−${days(g.date)}`, d: g.date,
       })),
       ...pays.items.filter((u) => !u.done && u.days >= 0 && u.days <= 60).slice(0, 4).map((u) => ({ icon: "receipt", t: u.text.replace(/\.$/, ""), s: u.estimated ? "Date estimée" : "Impôts", href: "#/impots", r: short(u.date), rs: `J−${days(u.date)}`, d: u.date })),
       ...suivi.filter((x) => soon(x.next_results)).map((x) => ({ icon: "bars", t: `Résultats de ${x.name}`, s: x.ticker, href: `#/analyse/${encodeURIComponent(x.ticker)}`, r: short(x.next_results), rs: `J−${days(x.next_results)}`, d: x.next_results })),
-    ].sort((x, y) => (x.d && y.d ? (x.d < y.d ? -1 : 1) : 0));
+    ].sort((x, y) => (x.d || "").localeCompare(y.d || ""));
     if (!ev.length) {
       b.innerHTML = `<div class="dm-none"><div>${shIcon("cal")}<p>Rien de prévu.</p><a class="dm-add" href="#/objectifs">${shIcon("plus")}<span>Fixer un objectif</span></a></div></div>`;
       return;

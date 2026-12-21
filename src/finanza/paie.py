@@ -83,6 +83,20 @@ def pdf_text(raw: bytes) -> list[str]:
         raise ValueError("PDF illisible.")
 
 
+def _all(lines: list[str], field: str) -> list[float]:
+    """Tous les montants de la première ligne reconnue (base, taux, montant du mois, cumul de l'année…)."""
+    for p in WORDS[field]:
+        rx = re.compile(p)
+        for i, ln in enumerate(lines):
+            n = _plain(ln)
+            m = rx.search(n)
+            if m and not any(x in n[max(0, m.start() - 25):m.end() + 12] for x in NOT[field]):
+                pos = AMT.findall(ln) or (AMT.findall(lines[i + 1]) if i + 1 < len(lines) else [])
+                if pos:
+                    return [round(abs(_num(x)), 2) for x in pos]
+    return []
+
+
 def _find(lines: list[str], field: str) -> Optional[float]:
     for p in WORDS[field]:
         rx = re.compile(p)
@@ -123,6 +137,13 @@ def _month(text: str) -> Optional[str]:
 def _one(text: str) -> dict:
     lines = [x for x in text.splitlines() if x.strip()]
     out = {k: _find(lines, k) for k in FIELDS}
+    # une fiche affiche souvent le cumul de l'année à côté du mois : les bons montants sont ceux qui se vérifient (net - impôt = versé)
+    every = {k: _all(lines, k) for k in FIELDS}
+    hit = next(((n, t, p) for p in every["paid"] for n in every["net"] for t in [*every["tax"], 0.0] if p and abs(n - t - p) < 0.02), None)
+    if hit:
+        out["net"], out["tax"], out["paid"] = hit[0], hit[1] if every["tax"] else out["tax"], hit[2]
+    if out["paid"] and (g := [x for x in every["gross"] if x >= out["paid"]]):
+        out["gross"] = min(g)
     out["month"] = _month(text)
     if out["paid"] is None and out["net"] is not None:
         out["paid"] = round(out["net"] - (out["tax"] or 0), 2)

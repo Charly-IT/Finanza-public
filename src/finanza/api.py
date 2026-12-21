@@ -232,6 +232,9 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
             raise HTTPException(404, "Introuvable.")
         except ValueError as exc:
             raise HTTPException(422, str(exc))
+        except (TypeError, AttributeError, OverflowError) as exc:      # valeur du mauvais type : refusée, et notée dans le journal
+            print("Demande refusée :", getattr(fn, "__qualname__", fn), repr(exc)[:200])
+            raise HTTPException(422, "Demande invalide.")
 
     # --- verrou ------------------------------------------------------------------------------
     def _session(request: Request, method: str) -> JSONResponse:
@@ -432,7 +435,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     def account_exchange(aid: str, body: dict):
         """Relie un compte à une plateforme crypto, en lecture seule. La clé est essayée avant d'être gardée."""
         ex = body.get("exchange")
-        if ex not in EXCHANGES:
+        if not isinstance(ex, str) or ex not in EXCHANGES:
             raise HTTPException(422, "Choisis la plateforme.")
         guard(acc.history, aid)
         creds = {f: str(body.get(f) or "").strip() for f in EXCHANGES[ex]["fields"]}

@@ -8,16 +8,19 @@ const AN_RANGES = [["1m", "1M"], ["6m", "6M"], ["1a", "1A"], ["5a", "5A"], ["max
 const anNum = (v, d = 1) => (v == null || !Number.isFinite(+v) ? "—" : (+v).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }));
 const anPct = (v, d = 1, sign = true) => (v == null ? "—" : `${sign && v > 0 ? "+" : ""}${anNum(v, d)} %`);
 const anPx = (v, cur) => (v == null ? "—" : new Intl.NumberFormat("fr-FR", { style: "currency", currency: cur || "EUR", currencyDisplay: "narrowSymbol", maximumFractionDigits: v >= 1000 ? 0 : 2 }).format(v));
-const anBig = (v, cur) => (v == null ? "—" : v >= 1e12 ? `${anNum(v / 1e12, 2)} T${cur ? ` ${cur}` : ""}` : v >= 1e9 ? `${anNum(v / 1e9, 1)} Md${cur ? ` ${cur}` : ""}` : `${anNum(v / 1e6, 0)} M${cur ? ` ${cur}` : ""}`);
+const anBig = (v, cur) => (v == null ? "—" : v >= 1e12 ? `${anNum(v / 1e12, 2)} T${cur ? ` ${cur}` : ""}` : v >= 1e9 ? `${anNum(v / 1e9, 1)} ${AN_BN}${cur ? ` ${cur}` : ""}` : `${anNum(v / 1e6, 0)} M${cur ? ` ${cur}` : ""}`);
+const AN_BN = { en: "bn", es: "mil M", de: "Mrd", it: "Mld", pt: "mil M", nl: "mld" }[I18N_LANG] || "Md";
 const anCol = (s) => (s == null ? "var(--muted)" : s >= 65 ? "var(--good)" : s >= 50 ? "var(--mid)" : "var(--bad)");
 
 function anBadge(a, big = false) {
   if (!a || !a.decision) return "";
   if (a.pepite) return `<span class="an-badge gem${big ? " big" : ""}">Pépite${a.score != null && !big ? ` · ${a.score}` : ""}</span>`;
   const c = AN_CLS[a.decision] || "unk";
-  return `<span class="an-badge ${c}${big ? " big" : ""}">${AN_ICON[a.decision] || "?"} ${esc(a.decision)}${a.score != null && !big ? ` · ${a.score}` : ""}</span>`;
+  return `<span class="an-badge ${c}${big ? " big" : ""}">${AN_ICON[a.decision] || "?"}&nbsp;<span>${esc(a.decision)}</span>${a.score != null && !big ? ` · ${a.score}` : ""}</span>`;
 }
-function anReason(h) {
+const AN_HEAD = { "Investir": "Les points forts l'emportent nettement.", "Attendre": "Le dossier est correct, mais ce n'est pas le bon moment.", "Ne pas investir": "Trop de points faibles pour investir.", "Pas assez de données": "Pas assez de données fiables pour se prononcer." };
+function anReason(h, a) {
+  if (I18N_D && a) return AN_HEAD[a.decision] || "";            // phrase composée par le serveur, en français : version simple traduite
   const s = String(h || "").replace(/^(Oui, c'est une pépite|Oui|Non|Pas maintenant)\s*[.:]\s*/i, "").trim();
   return s ? s[0].toUpperCase() + s.slice(1) : "";
 }
@@ -202,7 +205,7 @@ function anVerdict(a) {
   el.innerHTML = `<div class="an-top"><div><div class="card-h" style="margin:0"><h2>Avis de Finanza</h2></div>
       <div class="an-verdict">${anBadge(a, true)}${a.potentiel != null ? `<span class="chip">Potentiel ${a.potentiel}/100</span>` : ""}</div></div>
       ${a.score != null ? `<div class="an-ringw">${anRing(a.score)}<small>conviction</small></div>` : ""}</div>
-    <p class="an-head">${esc(anReason(a.headline))}</p>
+    <p class="an-head">${esc(anReason(a.headline, a))}</p>
     ${a.pillars.length ? `<div class="an-pils">${a.pillars.map((p) => anPillar(p, open)).join("")}</div>` : ""}
     <details class="an-why"><summary>Pourquoi, risques et ce qui ferait changer d'avis</summary>
       ${t.pourquoi && t.pourquoi.length ? `<p class="small"><b>Pourquoi</b></p><ul class="an-ul">${li(t.pourquoi)}</ul>` : ""}

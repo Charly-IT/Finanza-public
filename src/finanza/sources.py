@@ -104,6 +104,11 @@ SYMBOL_RE = re.compile(r"[A-Za-z0-9.^=\-]{1,20}")
 COIN_RE = re.compile(r"[a-z0-9\-]{1,60}")
 
 
+STALE_S = 6 * 3600                  # âge maximal d'une réponse gardée quand le service ne répond plus
+CFA = 655.957                       # franc CFA pour 1 euro : parité fixe officielle
+EXOTIC = ("MAD", "XOF")             # devises que ni la BCE ni CoinGecko ne publient : calculées à partir de l'euro
+
+
 class SourceError(Exception):
     pass
 
@@ -176,6 +181,9 @@ class Sources:
         except SourceError as e:
             rec["last_error"], rec["error_at"] = str(e), int(time.time())
             self.db.kv_set("sources", st)
+            old = self.db.cache_get(key, STALE_S)            # service saturé ou coupure : la dernière réponse connue, si elle est récente
+            if old is not None:
+                return old
             raise
         rec["last_ok"] = int(time.time())
         rec.pop("last_error", None)
@@ -329,6 +337,9 @@ class Sources:
         ids = [i for i in ids if COIN_RE.fullmatch(i or "")]
         if not ids:
             return {}
+        if cur in EXOTIC:
+            k = self.per_eur(cur)
+            return {i: {**v, "price": v["price"] * k} for i, v in self.coins(ids, "EUR").items()}
         c = cur.lower()
         d = self._call("coingecko", "https://api.coingecko.com/api/v3/simple/price?" + urllib.parse.urlencode(
             {"ids": ",".join(sorted(set(ids))), "vs_currencies": c, "include_24hr_change": "true"}), 300)
@@ -366,6 +377,9 @@ class Sources:
     # --- Frankfurter (taux BCE) ------------------------------------------------------------------------
     def crypto_market(self, cur: str) -> dict:
         """Les 50 plus grosses cryptos, et l'état du marché entier."""
+        if cur in EXOTIC:
+            k, m = self.per_eur(cur), self.crypto_market("EUR")
+            return {**m, "cap": m["cap"] * k if m["cap"] else None, "coins": [{**x, "price": x["price"] * k, "cap": (x["cap"] or 0) * k} for x in m["coins"]]}
         c = cur.lower()
         rows = self._call("coingecko", "https://api.coingecko.com/api/v3/coins/markets?" + urllib.parse.urlencode(
             {"vs_currency": c, "order": "market_cap_desc", "per_page": 50, "page": 1, "price_change_percentage": "24h,7d,30d", "sparkline": "true"}), 600)
@@ -379,7 +393,14 @@ class Sources:
         return {"coins": out, "cap": (g.get("total_market_cap") or {}).get(c), "change": pct(g.get("market_cap_change_percentage_24h_usd")),
                 "btc_share": pct((g.get("market_cap_percentage") or {}).get("btc")), "eth_share": pct((g.get("market_cap_percentage") or {}).get("eth"))}
 
+    def per_eur(self, cur: str) -> float:
+        """Combien d'unités de cette devise pour 1 euro (dirham : cours Yahoo ; franc CFA : parité fixe)."""
+        return CFA if cur == "XOF" else self.quote(f"EUR{cur}=X")["price"]
+
     def rates(self, base: str) -> dict:
+        if base in EXOTIC:
+            k, d = self.per_eur(base), self.rates("EUR")
+            return {"base": base, "date": d["date"], "rates": {"EUR": 1 / k, **{c: r / k for c, r in d["rates"].items()}}}
         d = self._call("frankfurter", f"https://api.frankfurter.dev/v1/latest?base={urllib.parse.quote(base)}", 3600)
         if "rates" not in d:
             raise SourceError("Devise non prise en charge.")
@@ -390,6 +411,10 @@ class Sources:
             return amount
         if not self.installed("frankfurter"):
             raise SourceError(f"Cours en {frm} : installe la source Frankfurter pour le convertir en {to}.")
+        if frm in EXOTIC:
+            amount, frm = amount / self.per_eur(frm), "EUR"
+            if to == "EUR":
+                return amount
         r = self.rates(to)["rates"]
         if frm not in r:
             raise SourceError(f"Devise {frm} non prise en charge.")
