@@ -80,7 +80,7 @@ IDS = tuple(s["id"] for s in CATALOG)
 
 MARKETS = (("^FCHI", "CAC 40"), ("^GSPC", "S&P 500"), ("^IXIC", "Nasdaq"), ("CW8.PA", "MSCI World (CW8)"),
            ("GC=F", "Or"), ("BZ=F", "Pétrole Brent"))
-COINS = ("bitcoin", "ethereum", "solana", "binancecoin", "ripple", "cardano")
+COINS = {"bitcoin": "BTC", "ethereum": "ETH", "solana": "SOL", "binancecoin": "BNB", "ripple": "XRP", "cardano": "ADA"}    # nom CoinGecko → code Yahoo
 CURRENCIES = ("USD", "GBP", "CHF", "JPY", "CAD")
 BTC_RE = re.compile(r"(bc1[a-z0-9]{20,90}|[13][a-km-zA-HJ-NP-Z1-9]{25,34})")
 ETH_RE = re.compile(r"0x[0-9a-fA-F]{40}")
@@ -135,7 +135,7 @@ def _http_json(url: str, body: Optional[dict] = None, text: bool = False):
             raw = r.read(20_000_000).decode("utf-8")
             return raw if text else json.loads(raw)
     except urllib.error.HTTPError as e:
-        raise SourceError(f"Le service a répondu {e.code}" + (" (trop de demandes, réessaie dans quelques minutes)." if e.code == 429 else "."))
+        raise SourceError("Le service reçoit trop de demandes. Réessaie dans quelques minutes." if e.code == 429 else f"Le service a répondu {e.code}.")
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         why = getattr(e, "reason", e)
         if isinstance(why, ssl.SSLError):
@@ -341,8 +341,16 @@ class Sources:
             k = self.per_eur(cur)
             return {i: {**v, "price": v["price"] * k} for i, v in self.coins(ids, "EUR").items()}
         c = cur.lower()
-        d = self._call("coingecko", "https://api.coingecko.com/api/v3/simple/price?" + urllib.parse.urlencode(
-            {"ids": ",".join(sorted(set(ids))), "vs_currencies": c, "include_24hr_change": "true"}), 300)
+        try:
+            d = self._call("coingecko", "https://api.coingecko.com/api/v3/simple/price?" + urllib.parse.urlencode(
+                {"ids": ",".join(sorted(set(ids))), "vs_currencies": c, "include_24hr_change": "true"}), 300)
+        except SourceError:                                  # CoinGecko saturé : Yahoo connaît aussi les principales cryptos
+            if not self.installed("yahoo") or not set(ids) <= set(COINS):
+                raise
+            out = {i: self.quote(f"{COINS[i]}-{cur.upper()}") for i in dict.fromkeys(ids)}
+            if any(not q.get("price") or q.get("currency") != cur.upper() for q in out.values()):
+                raise
+            return {i: {"price": q["price"], "change_pct": q.get("change_pct") or 0} for i, q in out.items()}
         return {k: {"price": v.get(c), "change_pct": round(v.get(f"{c}_24h_change") or 0, 2)} for k, v in d.items() if v.get(c) is not None}
 
     def _coin_id(self, sym: str) -> Optional[str]:

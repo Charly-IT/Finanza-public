@@ -84,7 +84,7 @@ class Yahoo:
             with self._op.open(req, timeout=15) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
-            raise SourceError(f"Yahoo a répondu {e.code}" + (" (trop de demandes, réessaie dans quelques minutes)." if e.code == 429 else "."))
+            raise SourceError("Yahoo reçoit trop de demandes. Réessaie dans quelques minutes." if e.code == 429 else f"Yahoo a répondu {e.code}.")
         except (urllib.error.URLError, TimeoutError, OSError):
             raise SourceError("Yahoo est injoignable. Réessaie plus tard.")
 

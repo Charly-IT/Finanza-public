@@ -59,6 +59,18 @@ await q("POST", "/admin/api/compte", { id, action: "suspendre" }, { c }); assert
 await q("POST", "/admin/api/compte", { id, action: "reactiver" }, { c }); const j3 = (await q("POST", "/v1/connexion", N)).d.jeton;
 assert.equal((await q("DELETE", "/v1/moi", null, { j: j3 })).s, 200); assert.equal((await q("POST", "/v1/connexion", N)).s, 401);
 assert.equal((await q("GET", `/admin/api/comptes?q=${suf}`, null, { c })).d.trouves, 0);
+// mot de passe admin : l'ancien est exigé, les autres sessions tombent
+const patron = deux.findIndex((x) => x.s === 201) ? null : P;
+if (patron) {
+  const K = cle();
+  assert.equal((await q("POST", "/admin/api/mot-de-passe", { ancienne: P.cle, cle: K })).s, 401);
+  assert.equal((await q("POST", "/admin/api/mot-de-passe", { ancienne: cle(), cle: K }, { c })).s, 403);
+  assert.equal((await q("POST", "/admin/api/mot-de-passe", { ancienne: P.cle, cle: K }, { c, o: "https://ailleurs.example" })).s, 403);
+  r = await q("POST", "/admin/api/mot-de-passe", { ancienne: P.cle, cle: K }, { c }); assert.equal(r.s, 200);
+  assert.equal((await q("GET", "/admin/api/comptes", null, { c })).s, 401); assert.equal((await q("GET", "/admin/api/comptes", null, { c: r.c })).d.moi, "patron");
+  assert.equal((await q("POST", "/admin/api/connexion", P)).s, 401); assert.equal((await q("POST", "/admin/api/connexion", { ...P, cle: K })).s, 200);
+  await q("POST", "/admin/api/deconnexion", {}, { c: r.c }); assert.equal((await q("GET", "/admin/api/comptes", null, { c: r.c })).s, 401);
+}
 await q("POST", "/admin/api/deconnexion", {}, { c }); assert.equal((await q("GET", "/admin/api/comptes", null, { c })).s, 401);
 assert.equal((await fetch(`${B}/__scheduled?cron=*`)).status, 200);
 for (const p of ["/admin", "/confidentialite"]) { const x = await fetch(B + p); assert.equal(x.status, 200); assert.match(x.headers.get("content-security-policy"), /frame-ancestors 'none'/); assert.ok(!(await x.text()).includes("__NONCE__")); }

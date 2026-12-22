@@ -29,7 +29,7 @@ async function srInstall(id, btn) {
 function srItem(s, full = true) {
   const needs = s.needs.filter((n) => !srOn(n));
   const state = s.installed
-    ? s.last_error && (s.error_at || 0) > (s.last_ok || 0) ? `<span class="pill gd-sk">Erreur</span>` : `<span class="pill gd-ok">${shIcon("check")}Installée</span>`
+    ? s.last_error && (s.error_at || 0) > (s.last_ok || 0) ? `<span class="pill gd-sk">Erreur</span>` : ""
     : "";
   return `<li class="sr-item ${s.installed ? "on" : ""}" data-sr="${s.id}">
     <div class="sr-top"><span class="gd-pi">${shIcon(SR_ICON[s.category] || "globe")}</span>

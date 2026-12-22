@@ -148,6 +148,7 @@ const ADM = {
   "POST /admin/api/premier": async (req, env) => {                        // une seule fois : la base refuse un deuxième admin
     const o = await corps(req, ["pseudo", "cle", "code"]);
     await limite(env, `adm:${await ip(req, env)}`, 5, 3600);
+    if (await env.DB.prepare("SELECT 1 FROM comptes WHERE role = 'admin'").first()) throw new Refus(409, "Le compte admin existe déjà.");
     if (!env.CODE_ADMIN || env.CODE_ADMIN.length < 16 || !egal(await sha(o.code || ""), await sha(env.CODE_ADMIN))) throw new Refus(401, "Code d'installation incorrect.");
     const id = await creer(env, o, "admin");
     return json({ ok: true }, 201, { "Set-Cookie": poser(req, await ouvrir(env, id, "admin"), SESSION.admin) });
@@ -158,12 +159,22 @@ const ADM = {
     await env.DB.prepare("UPDATE comptes SET vu_le = ? WHERE id = ?").bind(jour(), c.id).run();
     return json({ ok: true }, 200, { "Set-Cookie": poser(req, await ouvrir(env, c.id, "admin"), SESSION.admin) });
   },
+  "POST /admin/api/mot-de-passe": async (req, env) => {                   // l'ancien mot de passe est redemandé ; les autres appareils sont déconnectés
+    const c = await lire(env, cookie(req), "admin"), o = await corps(req, ["ancienne", "cle"]);
+    if (!CLE.test(o.ancienne || "") || !CLE.test(o.cle || "")) throw new Refus(400, "Demande invalide.");
+    await limite(env, `chg:${c.id}`, 10, 900);
+    if (!egal(await sha(`${c.sel}:${o.ancienne}`), c.hash)) throw new Refus(403, "Mot de passe actuel incorrect.");
+    const sel = alea(16);
+    await env.DB.batch([env.DB.prepare("UPDATE comptes SET sel = ?, hash = ? WHERE id = ?").bind(sel, await sha(`${sel}:${o.cle}`), c.id),
+      env.DB.prepare("DELETE FROM sessions WHERE compte = ?").bind(c.id), env.DB.prepare("DELETE FROM essais WHERE k = ?").bind(`chg:${c.id}`)]);
+    return json({ ok: true }, 200, { "Set-Cookie": poser(req, await ouvrir(env, c.id, "admin"), SESSION.admin) });
+  },
   "POST /admin/api/deconnexion": async (req, env) => {
     await env.DB.prepare("DELETE FROM sessions WHERE jeton = ?").bind(await sha(cookie(req) || "")).run();
     return json({ ok: true }, 200, { "Set-Cookie": poser(req, "", 0) });
   },
   "GET /admin/api/comptes": async (req, env) => {
-    await lire(env, cookie(req), "admin");
+    const moi = await lire(env, cookie(req), "admin");
     const u = new URL(req.url).searchParams, q = (u.get("q") || "").trim().toLowerCase().slice(0, 60), p = Math.max(0, Math.min(9999, parseInt(u.get("page")) || 0));
     const filtre = "role <> 'admin' AND (?1 = '' OR instr(pseudo_k, ?1) OR instr(lower(coalesce(email, '')), ?1))", il = (n) => jour(Date.now() - n * JOUR * 1000);
     const [rows, n, s, pays, vers] = await env.DB.batch([
@@ -172,7 +183,7 @@ const ADM = {
       env.DB.prepare("SELECT count(*) total, coalesce(sum(vu_le >= ?1), 0) actifs7, coalesce(sum(vu_le >= ?2), 0) actifs30, coalesce(sum(cree_le >= ?2), 0) nouveaux30, coalesce(sum(statut = 'suspendu'), 0) suspendus FROM comptes WHERE role <> 'admin'").bind(il(7), il(30)),
       env.DB.prepare("SELECT coalesce(pays, '?') k, count(*) n FROM comptes WHERE role <> 'admin' GROUP BY 1 ORDER BY 2 DESC LIMIT 6"),
       env.DB.prepare("SELECT coalesce(version, '?') k, count(*) n FROM comptes WHERE role <> 'admin' GROUP BY 1 ORDER BY 2 DESC LIMIT 6")]);
-    return json({ comptes: rows.results, trouves: n.results[0].n, page: p, chiffres: s.results[0], pays: pays.results, versions: vers.results });
+    return json({ moi: moi.pseudo, comptes: rows.results, trouves: n.results[0].n, page: p, chiffres: s.results[0], pays: pays.results, versions: vers.results });
   },
   "POST /admin/api/compte": async (req, env) => {
     await lire(env, cookie(req), "admin");

@@ -221,7 +221,7 @@ function setPages(pane) {
     })));
     li.querySelector("[data-del]").addEventListener("click", act(() => {
       const p = ps.find((x) => x.id === id);
-      if (!confirm(`Supprimer la page « ${p.name} » et sa disposition ?`)) throw new Error("Rien n'a été supprimé.");
+      if (!confirm(tr(`Supprimer la page « ${p.name} » et sa disposition ?`))) throw new Error("Rien n'a été supprimé.");
       return api(`/pages/${id}`, { method: "DELETE" });
     }));
   });

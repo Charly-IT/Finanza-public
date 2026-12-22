@@ -1656,7 +1656,8 @@ input[type="file"]::file-selector-button { margin-right: .7rem; padding: .55rem 
 .set-pane { display: flex; flex-direction: column; gap: 16px; margin-top: 16px; }
 .set-pages li { display: flex; align-items: center; gap: 8px; }
 .set-pages .pg-name { flex: 1; min-width: 0; }
-.set-pages .pg-icon { width: 7.5rem; }
+.set-pages .pg-icon { width: 9.75rem; }
+@media (max-width:760px) { .set-pages .pg-icon { width: 6.5rem; } }
 .set-pages .icon-btn:disabled { opacity: .35; cursor: default; }
 #pg_add { display: flex; gap: 8px; margin-top: 12px; }
 #pg_add input { flex: 1; min-width: 0; }

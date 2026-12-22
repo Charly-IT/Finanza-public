@@ -53,6 +53,20 @@ def short_name(name: str) -> str:
     return " ".join(s.split()[:3]).strip(" .-'")
 
 
+GENERIC = {"societe", "compagnie", "credit", "banque", "banco", "banca", "bank", "deutsche", "general", "american", "united", "first", "national", "royal", "air", "the", "les", "new"}
+
+
+def search_name(name: str) -> str:
+    """Le nom qu'emploie la presse : « LVMH » plutôt que « LVMH Moët Hennessy », mais « Air Liquide » en entier."""
+    w = name.split()
+    return " ".join(w[:2]) if w and (_plain(w[0]) in GENERIC or len(w[0]) < 4) else w[0] if w else ""
+
+
+def about(title: str, name: str) -> bool:
+    """Le titre parle-t-il vraiment de la société ? Google rapproche aussi des articles qui ne la citent qu'au passage."""
+    return re.search(r"(?<!\w)" + re.escape(_plain(search_name(name))) + r"(?!\w)", _plain(title)) is not None
+
+
 def read_feed(xml: str, now: float) -> list[dict]:
     try:
         root = ET.fromstring(xml)
@@ -84,7 +98,7 @@ class News:
         return urllib.parse.urlencode({"hl": lang, "gl": c, "ceid": f"{c}:{lang}"})
 
     def companies(self) -> list[dict]:
-        """Sociétés détenues puis suivies (les fonds, indices et cryptos ne donnent pas d'actualité utile)."""
+        """Sociétés détenues puis suivies (les fonds et indices ne donnent pas d'actualité utile)."""
         out, seen = [], set()
         held = [{"ticker": x["symbol"], "name": x.get("name"), "held": True} for a in self.acc.list() for x in a.get("positions") or [] if x["kind"] == "bourse"]
         for w in held + self.ana._watch():
@@ -103,7 +117,7 @@ class News:
         jobs = [] if only else [(None, f"{BASE}/headlines/section/topic/BUSINESS?{ed}")]
         for c in comps:
             if not only or c["ticker"] == only:
-                jobs.append((c, f"{BASE}/search?{urllib.parse.urlencode({'q': chr(34) + c['name'] + chr(34) + ' ' + STOCK[lang] + ' when:7d'})}&{ed}"))
+                jobs.append((c, f"{BASE}/search?{urllib.parse.urlencode({'q': chr(34) + search_name(c['name']) + chr(34) + ' ' + STOCK[lang] + ' when:7d'})}&{ed}"))
         items, ids, err = [], set(), None
         for c, url in jobs:
             try:
@@ -111,6 +125,7 @@ class News:
             except SourceError as e:
                 err = str(e)
                 continue
+            got = [x for x in got if c is None or about(x["title"], c["name"])]
             for x in sorted(got, key=lambda x: -x["at"])[:12 if c is None else 5]:
                 if x["id"] in ids or now - x["at"] > 10 * 86400:
                     continue

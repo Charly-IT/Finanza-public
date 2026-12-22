@@ -501,3 +501,31 @@ def test_service_sature_garde_la_derniere_reponse(tmp_path):
         else:
             with pytest.raises(SourceError):
                 s.rates("EUR")
+
+
+def test_veille_ne_garde_que_les_titres_sur_la_societe():
+    assert veille.search_name("LVMH Moët Hennessy") == "LVMH" and veille.search_name("Air Liquide") == "Air Liquide"
+    assert veille.search_name("Société Générale") == "Société Générale" and veille.search_name("") == ""
+    assert veille.about("Le luxe recule, LVMH en tête", "LVMH Moët Hennessy") and veille.about("Airbus : contrat record", "Airbus")
+    assert not veille.about("Les Bourses européennes terminent en hausse", "LVMH Moët Hennessy")
+    assert not veille.about("Un ananas chez Applebee", "Apple") and not veille.about("L'air du temps", "Air Liquide")
+
+
+def test_cryptos_quand_coingecko_sature(tmp_path):
+    from finanza.sources import SourceError, Sources
+    db = Database(tmp_path / "t.db")
+    db.kv_set("sources", {"coingecko": {"installed": 1}, "yahoo": {"installed": 1}})
+
+    def get(u, *a):
+        if "coingecko" in u:
+            raise SourceError("Le service reçoit trop de demandes.")
+        return {"chart": {"result": [{"meta": {"regularMarketPrice": 100.0, "chartPreviousClose": 80.0, "currency": "EUR"}}]}}
+    s = Sources(db, get)
+    b = s.crypto_board("EUR")
+    assert len(b) == 6 and b[0] == {"symbol": "bitcoin", "name": "Bitcoin", "price": 100.0, "change_pct": 25.0}
+    for ids, cur in ((["bitcoin", "dogecoin"], "EUR"), (["bitcoin"], "GBP")):      # crypto inconnue de Yahoo, ou autre devise : pas de faux prix
+        try:
+            s.coins(ids, cur)
+            raise AssertionError("aurait dû échouer")
+        except SourceError:
+            pass

@@ -13,22 +13,25 @@ button{font:inherit;font-weight:600;border:1px solid var(--line);background:var(
 .deux{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin-bottom:.8rem}.deux ul{list-style:none;margin:0;padding:0}.deux li{display:flex;justify-content:space-between;padding:.2rem 0}
 .outils{display:grid;grid-template-columns:1fr 13rem;gap:.7rem;margin-bottom:.8rem}table{width:100%;border-collapse:collapse}th{font-size:.8rem;font-weight:600;color:var(--mut);text-align:left}th,td{padding:.6rem .5rem;border-bottom:1px solid var(--line);vertical-align:middle}tr:last-child td{border-bottom:0}
 td .n{font-weight:600}td small{display:block;color:var(--mut)}.act{display:flex;gap:.4rem;justify-content:flex-end;flex-wrap:wrap}.act button{font-size:.82rem;min-height:34px}.susp{color:var(--bad)}.pages{display:flex;align-items:center;justify-content:space-between;margin-top:.8rem}
-dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);max-width:27rem;padding:1.3rem}dialog::backdrop{background:#0008}dialog .act{margin-top:1rem}code{font-size:1.15rem;font-weight:600;user-select:all;word-break:break-all}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);max-width:27rem;padding:1.3rem}dialog::backdrop{background:#0008}dialog .act{margin-top:1rem}dialog form{display:grid;gap:.8rem;min-width:min(20rem,70vw)}code{font-size:1.15rem;font-weight:600;user-select:all;word-break:break-all}
 @media(max-width:760px){.kpi{grid-template-columns:1fr 1fr}.deux,.outils{grid-template-columns:1fr}thead{display:none}tr{display:grid;grid-template-columns:1fr 1fr;padding:.8rem 0;border-bottom:1px solid var(--line)}tr:last-child{border:0}td{border:0;padding:.2rem 0}td[data-l]::before{content:attr(data-l) " : ";color:var(--mut)}td:first-child,td:last-child{grid-column:1/-1}.act{justify-content:flex-start;margin-top:.4rem}}
 </style></head><body>
 <main id="porte" class="porte" hidden><section class="card"><h1 id="pt">Finanza · Admin</h1><p class="mut sm" id="pi"></p>
 <form id="pf"><label id="lc">Code d'installation<input name="code" type="password" autocomplete="off"></label><label>Pseudo<input name="pseudo" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="20"></label>
 <label>Mot de passe<input name="mdp" type="password" required></label><label id="l2">Encore une fois<input name="mdp2" type="password" autocomplete="new-password"></label><p class="err" id="pe" role="alert"></p><button class="p" id="pb">Entrer</button></form></section></main>
-<main id="tab" hidden><header><h1>Utilisateurs</h1><button id="sortir">Se déconnecter</button></header>
+<main id="tab" hidden><header><h1>Utilisateurs</h1><button id="chg">Mot de passe</button><button id="sortir">Se déconnecter</button></header>
 <div class="kpi" id="kpi"></div><div class="deux"><section class="card"><h2>Pays</h2><ul id="pays"></ul></section><section class="card"><h2>Versions</h2><ul id="vers"></ul></section></div>
 <div class="outils"><input id="q" type="search" placeholder="Pseudo ou e-mail" aria-label="Chercher un utilisateur"><select id="tri" aria-label="Trier"><option value="recent">Derniers inscrits</option><option value="vu">Dernière activité</option><option value="pseudo">Pseudo</option></select></div>
 <section class="card"><table><thead><tr><th>Utilisateur</th><th>Pays</th><th>Langue</th><th>Version</th><th>Inscription</th><th>Activité</th><th></th></tr></thead><tbody id="liste"></tbody></table><p class="mut" id="vide" hidden></p></section>
 <div class="pages"><button id="av">Précédent</button><span class="mut sm" id="np"></span><button id="ap">Suivant</button></div>
 <p class="mut sm">Seuls ceux qui ont créé un compte apparaissent ici. Leurs données financières restent sur leur ordinateur : ce serveur ne les reçoit pas.</p></main>
 <dialog id="dl"><h2 id="dt"></h2><p id="dm"></p><p><code id="dc"></code></p><div class="act"><button id="dn">Annuler</button><button id="do" class="p"></button></div></dialog>
+<dialog id="dp"><h2>Changer mon mot de passe</h2><form id="fp"><label>Mot de passe actuel<input name="a" type="password" autocomplete="current-password" required></label>
+<label>Nouveau mot de passe<input name="n" type="password" autocomplete="new-password" minlength="12" required></label><label>Encore une fois<input name="n2" type="password" autocomplete="new-password" required></label>
+<p class="err" id="ep" role="alert"></p><div class="act"><button type="button" id="xp">Annuler</button><button class="p" id="op">Changer</button></div></form></dialog>
 <script nonce="__NONCE__">
 const $=(i)=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
-let premier=false,page=0,att;
+let premier=false,page=0,att,moi="";
 async function api(ch,m="GET",o){const r=await fetch("/admin/api/"+ch,{method:m,credentials:"same-origin",headers:o?{"Content-Type":"application/json"}:{},body:o?JSON.stringify(o):undefined});const d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(d.detail||"Le serveur ne répond pas.");e.s=r.status;throw e}return d}
 async function cle(p,m){const e=new TextEncoder(),k=await crypto.subtle.importKey("raw",e.encode(m.normalize("NFKC")),"PBKDF2",false,["deriveBits"]);
 const b=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",iterations:600000,salt:e.encode("finanza-comptes:v1:"+p.trim().toLowerCase())},k,256);return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
@@ -43,7 +46,7 @@ if(premier&&f.mdp.value.length<12){$("pe").textContent="12 caractères au moins.
 $("pb").disabled=true;try{const o={pseudo:f.pseudo.value.trim(),cle:await cle(f.pseudo.value,f.mdp.value)};if(premier)o.code=f.code.value.trim();await api(premier?"premier":"connexion","POST",o);f.reset();await voir()}catch(x){$("pe").textContent=x.message}finally{$("pb").disabled=false}});
 function lignes(ul,l,nom){ul.replaceChildren(...(l.length?l.map(x=>{const li=el("li");li.append(el("span",nom(x.k)),el("b",x.n));return li}):[el("li","Rien pour l'instant","mut")]))}
 async function voir(){let d;try{d=await api("comptes?"+new URLSearchParams({q:$("q").value,tri:$("tri").value,page}))}catch(x){if(x.s===401)return porte();throw x}
-$("porte").hidden=true;$("tab").hidden=false;const c=d.chiffres;
+$("porte").hidden=true;$("tab").hidden=false;moi=d.moi;const c=d.chiffres;
 $("kpi").replaceChildren(...[["Comptes",c.total],["Actifs sur 7 jours",c.actifs7],["Actifs sur 30 jours",c.actifs30],["Inscrits sur 30 jours",c.nouveaux30]].map(([t,n])=>{const s=el("section",null,"card");s.append(el("span",t,"mut sm"),el("b",n.toLocaleString("fr-FR")));return s}));
 lignes($("pays"),d.pays,pays);lignes($("vers"),d.versions,(v)=>v==="?"?"Inconnue":v);
 $("liste").replaceChildren(...d.comptes.map(ligne));$("vide").hidden=d.comptes.length>0;$("vide").textContent=$("q").value?"Aucun utilisateur trouvé.":"Aucun compte pour l'instant.";
@@ -58,6 +61,9 @@ async function agir(u,action){await api("compte","POST",{id:u.id,action});await 
 function demande(t,m,ok,f){$("dt").textContent=t;$("dm").textContent=m;$("dc").textContent="";$("do").textContent=ok;$("do").hidden=false;$("dn").textContent="Annuler";
 $("do").onclick=async()=>{$("do").disabled=true;try{const c=await f();if(typeof c==="string"){$("dm").textContent="Code à envoyer à l'e-mail du compte. Il ne sera plus affiché.";$("dc").textContent=c;$("do").hidden=true;$("dn").textContent="Fermer"}else $("dl").close()}catch(x){$("dm").textContent=x.message}finally{$("do").disabled=false}};$("dl").showModal()}
 $("dn").onclick=()=>$("dl").close();$("dl").addEventListener("close",()=>{$("dc").textContent=""});
+$("chg").onclick=()=>{$("fp").reset();$("ep").textContent="";$("dp").showModal()};$("xp").onclick=()=>$("dp").close();$("dp").addEventListener("close",()=>$("fp").reset());
+$("fp").addEventListener("submit",async(e)=>{e.preventDefault();const f=e.target,er=(t)=>{$("ep").textContent=t};if(f.n.value!==f.n2.value)return er("Les deux mots de passe sont différents.");if(f.n.value===f.a.value)return er("Choisis un mot de passe différent de l'actuel.");
+er("");$("op").disabled=true;try{await api("mot-de-passe","POST",{ancienne:await cle(moi,f.a.value),cle:await cle(moi,f.n.value)});$("dp").close();demande("Mot de passe changé","Les autres appareils ont été déconnectés.","",()=>{});$("do").hidden=true;$("dn").textContent="Fermer"}catch(x){er(x.message)}finally{$("op").disabled=false}});
 $("sortir").onclick=async()=>{await api("deconnexion","POST",{});porte()};
 $("q").addEventListener("input",()=>{clearTimeout(att);att=setTimeout(()=>{page=0;voir()},300)});$("tri").onchange=()=>{page=0;voir()};$("av").onclick=()=>{page--;voir()};$("ap").onclick=()=>{page++;voir()};
 voir().catch(x=>{$("porte").hidden=false;$("pe").textContent=x.message});
