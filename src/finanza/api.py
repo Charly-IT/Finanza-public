@@ -89,6 +89,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     bank = Bank(db, acc, bud)
     from .analyse.service import Analyse
     ana = Analyse(db, src)
+    from .compte import Compte, serveur as serveur_comptes
     from .dca import Dca
     from .ia import LocalAI
     from .impots import Taxes
@@ -101,11 +102,13 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     plan = Plan(db, acc, bud, goals, proj, paie)
     news = News(db, src, ws, acc, ana, ai)
     sync = Sync(db, Vault(db), bk, ws.bump_rev)
+    compte = Compte(db, ws)
     alerts.taxes, alerts.dca, alerts.ana, alerts.mobile = taxes, dca, ana, mobile
     if defaults_on:
         defaults.upgrade_alerts(db, alerts)
     tasks: list = []                                      # tâches de fond : (fonction, toutes les n secondes), lancées aussi au démarrage
     app = FastAPI(title="Finanza", version=__version__)
+    app.state.compte = compte
     app.state.sources, app.state.backups, app.state.tasks, app.state.alerts = src, bk, tasks, alerts
     tasks.append((bk.auto, 900))
     tasks.append((alerts.check, 900))
@@ -134,6 +137,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
             _t.sleep(3)
             os._exit(0)                                  # l'installateur remplace les fichiers, puis relance Finanza
     tasks.append((sync.run, 120))
+    tasks.append((compte.tick, 3600))                      # ne fait rien sans compte
     tasks.append((fiches_paye, 300))
     tasks.append((soldes_auto, 1800))
     tasks.append((dca.record, 3600))
@@ -261,7 +265,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     @app.get("/api/health")
     def health():
-        return {"ok": True, "version": __version__}
+        return {"ok": True, "version": __version__, "comptes": bool(serveur_comptes())}
 
     @app.get("/api/auth/status")
     def auth_status(request: Request):
@@ -855,6 +859,26 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     @app.get("/api/support")
     def support_report():
         return support.report(ws, src)
+
+    # --- compte Finanza, facultatif ----------------------------------------------------------------------
+    @app.get("/api/compte")
+    def compte_get():
+        return compte.state()
+
+    @app.post("/api/compte/{action}")
+    def compte_do(action: str, body: dict):
+        f = {"inscription": compte.signup, "connexion": compte.login, "code": compte.reset, "email": compte.email}.get(action)
+        if f is None:
+            raise HTTPException(404, "Introuvable.")
+        return guard(f, body)
+
+    @app.delete("/api/compte/session")
+    def compte_logout():
+        return guard(compte.logout)
+
+    @app.delete("/api/compte")
+    def compte_delete():
+        return guard(compte.delete)
 
     # --- outils affichés dans le menu --------------------------------------------------------------------
     @app.get("/api/outils")

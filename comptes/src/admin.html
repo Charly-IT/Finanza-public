@@ -1,0 +1,64 @@
+<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Utilisateurs · Finanza</title>
+<style nonce="__NONCE__">
+:root{--bg:#f5f3f7;--card:#fff;--line:#e4dfe9;--ink:#1c1a20;--mut:#6b6573;--acc:#7a479f;--on:#fff;--bad:#b3261e;--good:#1d7a46;--soft:#f0ecf4;color-scheme:light}
+@media(prefers-color-scheme:dark){:root{--bg:#0f0e13;--card:#18171d;--line:#2b2833;--ink:#eceaf0;--mut:#9a94a5;--acc:#cfa9ea;--on:#1c1423;--bad:#f28b82;--good:#7fd4a0;--soft:#221f29;color-scheme:dark}}
+*{box-sizing:border-box}[hidden]{display:none!important}body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:1.5rem 1rem 4rem}header{display:flex;align-items:center;gap:1rem;margin-bottom:1.2rem}h1{font-size:1.45rem;font-weight:600;margin:0;flex:1}h2{font-size:.95rem;font-weight:600;margin:0 0 .6rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:1.1rem}.mut{color:var(--mut)}.sm{font-size:.85rem}
+.porte{max-width:25rem;margin:12vh auto 0;display:grid;gap:.9rem}.porte form{display:grid;gap:.8rem}label{display:grid;gap:.3rem;font-size:.85rem;color:var(--mut)}
+input,select{font:inherit;color:var(--ink);background:var(--soft);border:1px solid var(--line);border-radius:9px;padding:.55rem .7rem;width:100%;min-height:42px}
+button{font:inherit;font-weight:600;border:1px solid var(--line);background:var(--soft);color:var(--ink);border-radius:9px;padding:.45rem .8rem;min-height:38px;cursor:pointer}button.p{background:var(--acc);color:var(--on);border-color:transparent}button.d{color:var(--bad)}button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}.err{color:var(--bad);margin:0;min-height:1.4em}
+.kpi{display:grid;grid-template-columns:repeat(4,1fr);gap:.8rem;margin-bottom:.8rem}.kpi b{display:block;font-size:1.7rem;font-weight:600;font-variant-numeric:tabular-nums}
+.deux{display:grid;grid-template-columns:1fr 1fr;gap:.8rem;margin-bottom:.8rem}.deux ul{list-style:none;margin:0;padding:0}.deux li{display:flex;justify-content:space-between;padding:.2rem 0}
+.outils{display:grid;grid-template-columns:1fr 13rem;gap:.7rem;margin-bottom:.8rem}table{width:100%;border-collapse:collapse}th{font-size:.8rem;font-weight:600;color:var(--mut);text-align:left}th,td{padding:.6rem .5rem;border-bottom:1px solid var(--line);vertical-align:middle}tr:last-child td{border-bottom:0}
+td .n{font-weight:600}td small{display:block;color:var(--mut)}.act{display:flex;gap:.4rem;justify-content:flex-end;flex-wrap:wrap}.act button{font-size:.82rem;min-height:34px}.susp{color:var(--bad)}.pages{display:flex;align-items:center;justify-content:space-between;margin-top:.8rem}
+dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);color:var(--ink);max-width:27rem;padding:1.3rem}dialog::backdrop{background:#0008}dialog .act{margin-top:1rem}code{font-size:1.15rem;font-weight:600;user-select:all;word-break:break-all}
+@media(max-width:760px){.kpi{grid-template-columns:1fr 1fr}.deux,.outils{grid-template-columns:1fr}thead{display:none}tr{display:grid;grid-template-columns:1fr 1fr;padding:.8rem 0;border-bottom:1px solid var(--line)}tr:last-child{border:0}td{border:0;padding:.2rem 0}td[data-l]::before{content:attr(data-l) " : ";color:var(--mut)}td:first-child,td:last-child{grid-column:1/-1}.act{justify-content:flex-start;margin-top:.4rem}}
+</style></head><body>
+<main id="porte" class="porte" hidden><section class="card"><h1 id="pt">Finanza · Admin</h1><p class="mut sm" id="pi"></p>
+<form id="pf"><label id="lc">Code d'installation<input name="code" type="password" autocomplete="off"></label><label>Pseudo<input name="pseudo" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="20"></label>
+<label>Mot de passe<input name="mdp" type="password" required></label><label id="l2">Encore une fois<input name="mdp2" type="password" autocomplete="new-password"></label><p class="err" id="pe" role="alert"></p><button class="p" id="pb">Entrer</button></form></section></main>
+<main id="tab" hidden><header><h1>Utilisateurs</h1><button id="sortir">Se déconnecter</button></header>
+<div class="kpi" id="kpi"></div><div class="deux"><section class="card"><h2>Pays</h2><ul id="pays"></ul></section><section class="card"><h2>Versions</h2><ul id="vers"></ul></section></div>
+<div class="outils"><input id="q" type="search" placeholder="Pseudo ou e-mail" aria-label="Chercher un utilisateur"><select id="tri" aria-label="Trier"><option value="recent">Derniers inscrits</option><option value="vu">Dernière activité</option><option value="pseudo">Pseudo</option></select></div>
+<section class="card"><table><thead><tr><th>Utilisateur</th><th>Pays</th><th>Langue</th><th>Version</th><th>Inscription</th><th>Activité</th><th></th></tr></thead><tbody id="liste"></tbody></table><p class="mut" id="vide" hidden></p></section>
+<div class="pages"><button id="av">Précédent</button><span class="mut sm" id="np"></span><button id="ap">Suivant</button></div>
+<p class="mut sm">Seuls ceux qui ont créé un compte apparaissent ici. Leurs données financières restent sur leur ordinateur : ce serveur ne les reçoit pas.</p></main>
+<dialog id="dl"><h2 id="dt"></h2><p id="dm"></p><p><code id="dc"></code></p><div class="act"><button id="dn">Annuler</button><button id="do" class="p"></button></div></dialog>
+<script nonce="__NONCE__">
+const $=(i)=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
+let premier=false,page=0,att;
+async function api(ch,m="GET",o){const r=await fetch("/admin/api/"+ch,{method:m,credentials:"same-origin",headers:o?{"Content-Type":"application/json"}:{},body:o?JSON.stringify(o):undefined});const d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(d.detail||"Le serveur ne répond pas.");e.s=r.status;throw e}return d}
+async function cle(p,m){const e=new TextEncoder(),k=await crypto.subtle.importKey("raw",e.encode(m.normalize("NFKC")),"PBKDF2",false,["deriveBits"]);
+const b=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",iterations:600000,salt:e.encode("finanza-comptes:v1:"+p.trim().toLowerCase())},k,256);return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+const jour=(d)=>d?new Date(d+"T12:00").toLocaleDateString("fr-FR",{day:"numeric",month:"short",year:"numeric"}):"—";
+const pays=(c)=>{try{return c&&c!=="?"?new Intl.DisplayNames("fr",{type:"region"}).of(c):"Inconnu"}catch{return c}};
+const langue=(c)=>{try{return c?new Intl.DisplayNames("fr",{type:"language"}).of(c):"—"}catch{return c}};
+async function porte(){const{pret}=await api("etat");premier=!pret;$("tab").hidden=true;$("porte").hidden=false;
+$("lc").hidden=$("l2").hidden=!premier;$("pi").textContent=premier?"Première ouverture : crée ton compte admin. Il n'y en aura qu'un.":"";$("pb").textContent=premier?"Créer le compte admin":"Entrer";
+const f=$("pf");f.code.required=f.mdp2.required=premier;f.mdp.autocomplete=premier?"new-password":"current-password";f.mdp.minLength=premier?12:1;f.pseudo.focus()}
+$("pf").addEventListener("submit",async(e)=>{e.preventDefault();const f=e.target;$("pe").textContent="";
+if(premier&&f.mdp.value.length<12){$("pe").textContent="12 caractères au moins.";return}if(premier&&f.mdp.value!==f.mdp2.value){$("pe").textContent="Les deux mots de passe sont différents.";return}
+$("pb").disabled=true;try{const o={pseudo:f.pseudo.value.trim(),cle:await cle(f.pseudo.value,f.mdp.value)};if(premier)o.code=f.code.value.trim();await api(premier?"premier":"connexion","POST",o);f.reset();await voir()}catch(x){$("pe").textContent=x.message}finally{$("pb").disabled=false}});
+function lignes(ul,l,nom){ul.replaceChildren(...(l.length?l.map(x=>{const li=el("li");li.append(el("span",nom(x.k)),el("b",x.n));return li}):[el("li","Rien pour l'instant","mut")]))}
+async function voir(){let d;try{d=await api("comptes?"+new URLSearchParams({q:$("q").value,tri:$("tri").value,page}))}catch(x){if(x.s===401)return porte();throw x}
+$("porte").hidden=true;$("tab").hidden=false;const c=d.chiffres;
+$("kpi").replaceChildren(...[["Comptes",c.total],["Actifs sur 7 jours",c.actifs7],["Actifs sur 30 jours",c.actifs30],["Inscrits sur 30 jours",c.nouveaux30]].map(([t,n])=>{const s=el("section",null,"card");s.append(el("span",t,"mut sm"),el("b",n.toLocaleString("fr-FR")));return s}));
+lignes($("pays"),d.pays,pays);lignes($("vers"),d.versions,(v)=>v==="?"?"Inconnue":v);
+$("liste").replaceChildren(...d.comptes.map(ligne));$("vide").hidden=d.comptes.length>0;$("vide").textContent=$("q").value?"Aucun utilisateur trouvé.":"Aucun compte pour l'instant.";
+const nb=Math.max(1,Math.ceil(d.trouves/50));$("np").textContent=`Page ${page+1} sur ${nb}`;$("av").disabled=page===0;$("ap").disabled=page+1>=nb}
+function ligne(u){const tr=el("tr"),a=el("td");a.append(el("span",u.pseudo,"n"));if(u.statut==="suspendu")a.append(el("small","Suspendu","susp"));if(u.email)a.append(el("small",u.email));
+const td=(l,x)=>{const t=el("td",x);t.dataset.l=l;return t},b=el("td"),z=el("div",null,"act"),bt=(t,f,c)=>{const x=el("button",t,c);x.addEventListener("click",f);z.append(x)};
+if(u.email)bt("Mot de passe oublié",()=>demande("Mot de passe oublié",`Créer un code pour ${u.pseudo} ? Envoie-le uniquement à ${u.email}, jamais sur GitHub. Il est valable 24 heures.`,"Créer le code",async()=>{const r=await api("compte","POST",{id:u.id,action:"code"});return r.code}));
+u.statut==="suspendu"?bt("Réactiver",()=>agir(u,"reactiver")):bt("Suspendre",()=>demande("Suspendre",`${u.pseudo} ne pourra plus se connecter à son compte. Son application continue de marcher sur son ordinateur.`,"Suspendre",()=>agir(u,"suspendre")));
+bt("Supprimer",()=>demande("Supprimer",`Le compte ${u.pseudo} sera effacé définitivement.`,"Supprimer",()=>agir(u,"supprimer")),"d");b.append(z);
+tr.append(a,td("Pays",pays(u.pays)),td("Langue",langue(u.langue)),td("Version",u.version||"—"),td("Inscription",jour(u.cree_le)),td("Activité",jour(u.vu_le)),b);return tr}
+async function agir(u,action){await api("compte","POST",{id:u.id,action});await voir()}
+function demande(t,m,ok,f){$("dt").textContent=t;$("dm").textContent=m;$("dc").textContent="";$("do").textContent=ok;$("do").hidden=false;$("dn").textContent="Annuler";
+$("do").onclick=async()=>{$("do").disabled=true;try{const c=await f();if(typeof c==="string"){$("dm").textContent="Code à envoyer à l'e-mail du compte. Il ne sera plus affiché.";$("dc").textContent=c;$("do").hidden=true;$("dn").textContent="Fermer"}else $("dl").close()}catch(x){$("dm").textContent=x.message}finally{$("do").disabled=false}};$("dl").showModal()}
+$("dn").onclick=()=>$("dl").close();$("dl").addEventListener("close",()=>{$("dc").textContent=""});
+$("sortir").onclick=async()=>{await api("deconnexion","POST",{});porte()};
+$("q").addEventListener("input",()=>{clearTimeout(att);att=setTimeout(()=>{page=0;voir()},300)});$("tri").onchange=()=>{page=0;voir()};$("av").onclick=()=>{page--;voir()};$("ap").onclick=()=>{page++;voir()};
+voir().catch(x=>{$("porte").hidden=false;$("pe").textContent=x.message});
+</script></body></html>

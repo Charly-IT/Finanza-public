@@ -77,7 +77,7 @@ Ou directement sur [GitHub](https://github.com/Charly-IT/Finanza-public/issues).
 
 ## Principes
 
-- **Local** : un petit serveur sur ton ordinateur, une base SQLite. Rien n'est envoyé ailleurs, sauf ce que tu actives : synchronisation (fichier chiffré) et notifications sur le téléphone.
+- **Local** : un petit serveur sur ton ordinateur, une base SQLite. Rien n'est envoyé ailleurs, sauf ce que tu actives : synchronisation (fichier chiffré), notifications sur le téléphone et compte Finanza (facultatif, sans aucune donnée financière : voir [comptes/](comptes/LISEZMOI.md)).
 - **Gratuit** : uniquement des sources de données et des bibliothèques gratuites.
 - **Lecture seule** : Finanza lit tes comptes et calcule. Il ne passe aucun ordre, aucun virement.
 

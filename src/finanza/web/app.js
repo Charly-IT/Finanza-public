@@ -154,12 +154,12 @@ function renderPage(app, r) {
 }
 
 /* ---------- réglages ---------- */
-const SET_TABS = [["guide", "Mise en route"], ["pages", "Pages"], ["comptes", "Comptes"], ["sources", "Sources"], ["alertes", "Alertes"], ["ia", "IA locale"], ["appareils", "Appareils"], ["apparence", "Apparence"], ["profil", "Profil"], ["securite", "Sécurité"], ["sauvegarde", "Sauvegarde"], ["maj", "Mises à jour"], ["aide", "Aide"]];
+const SET_TABS = [["guide", "Mise en route"], ["pages", "Pages"], ["comptes", "Comptes"], ["sources", "Sources"], ["alertes", "Alertes"], ["ia", "IA locale"], ["appareils", "Appareils"], ["apparence", "Apparence"], ["profil", "Profil"], ["moncompte", "Mon compte"], ["securite", "Sécurité"], ["sauvegarde", "Sauvegarde"], ["maj", "Mises à jour"], ["aide", "Aide"]];
 async function renderSettings(app, r) {
   $("#sh-title").textContent = "Réglages";
   document.title = "Réglages · Finanza";
   app.innerHTML = `<div class="topline"><h1>Réglages</h1></div>
-    <nav class="seg" role="tablist">${SET_TABS.map(([k, l]) => `<a href="#/reglages/${k}" role="tab" aria-selected="${k === r.tab}">${l}</a>`).join("")}</nav>
+    <nav class="seg" role="tablist">${SET_TABS.filter(([k]) => k !== "moncompte" || state.comptes).map(([k, l]) => `<a href="#/reglages/${k}" role="tab" aria-selected="${k === r.tab}">${l}</a>`).join("")}</nav>
     <div id="set_pane" class="set-pane"></div>`;
   const pane = $("#set_pane"), cur = app.querySelector('.seg [aria-selected="true"]');
   if (cur) cur.parentElement.scrollLeft = cur.offsetLeft - (cur.parentElement.clientWidth - cur.offsetWidth) / 2;       // onglet actif visible sur téléphone
@@ -172,6 +172,7 @@ async function renderSettings(app, r) {
   if (r.tab === "sources") return setSources(pane);
   if (r.tab === "alertes") return setAlerts(pane);
   if (r.tab === "aide") return setHelp(pane);
+  if (r.tab === "moncompte") return setMyAccount(pane);
   if (r.tab === "ia") return setAI(pane);
   if (r.tab === "appareils") return setDevices(pane);
   if (r.tab === "sauvegarde") return setBackup(pane);
@@ -360,7 +361,7 @@ $("#sheet-back").addEventListener("click", shClose);
 $("#sheet").addEventListener("click", (e) => { if (e.target.closest("a")) shClose(); });
 (async () => {
   shSetTheme(shTheme());
-  try { state.version = (await (await fetch("/api/health")).json()).version || ""; } catch { /* hors ligne */ }
+  try { const h = await (await fetch("/api/health")).json(); state.version = h.version || ""; state.comptes = !!h.comptes; } catch { /* hors ligne */ }
   if (typeof lkBoot === "function") await lkBoot();
   await render();
   if (typeof gdBoot === "function") gdBoot();

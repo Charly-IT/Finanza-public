@@ -1,0 +1,13 @@
+{
+  "name": "finanza-comptes",
+  "private": true,
+  "description": "Comptes facultatifs de Finanza : aucune donnée financière.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev --local --port 8797",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4.36.0"
+  }
+}

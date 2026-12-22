@@ -1,0 +1,16 @@
+# Serveur de comptes de Finanza (Cloudflare, offre gratuite). Voir LISEZMOI.md pour la mise en ligne.
+name = "finanza-comptes"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+CONTACT = "https://github.com/Charly-IT/Finanza-public/issues"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "finanza-comptes"
+database_id = "b49715ea-65fb-4d61-8d0d-eb3e77d8af85"
+
+[triggers]
+crons = ["17 3 * * *"]   # ménage de nuit : sessions finies, comptes inactifs depuis 2 ans

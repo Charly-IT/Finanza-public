@@ -44,8 +44,10 @@ const HP = [
     en réinstallant Finanza.</p>`],
   ["Sauvegarde et changement de PC", `<p>Une copie est faite chaque jour ; les 30 dernières sont gardées. Pour changer de PC : <a href="#/reglages/sauvegarde">Réglages › Sauvegarde</a>,
     <b>Exporter mes données</b>, puis <b>Importer un export</b> sur l'autre PC. Ton code et tes appareils de déverrouillage restent propres à chaque PC.</p>`],
-  ["Confidentialité et sécurité", `<p>Tout reste sur ton ordinateur, dans le dossier de données indiqué plus bas. Finanza n'a pas de compte en ligne, pas de publicité, pas de mesure d'audience.
+  ["Confidentialité et sécurité", `<p>Tout reste sur ton ordinateur, dans le dossier de données indiqué plus bas. Finanza n'a ni publicité, ni mesure d'audience.
     Les seules connexions sont celles des sources de données (désinstallables), de tes comptes reliés, et la vérification des mises à jour sur GitHub.</p>
+    <p data-comptes>Le <a href="#/reglages/moncompte">compte Finanza</a> est facultatif. Il garde ton pseudo, ton e-mail si tu le donnes, ta langue, ton pays, ta version, ton système
+    et ton dernier jour d'activité, jamais tes finances. Sans compte, rien de tout cela n'est envoyé.</p>
     <p>Finanza ne demande jamais tes identifiants de banque, et refuse les phrases de récupération et les clés privées des portefeuilles crypto.
     Le code de verrouillage se règle dans <a href="#/reglages/securite">Réglages › Sécurité</a>.</p>`],
   ["Mises à jour", `<p>Finanza installe les nouvelles versions quand tu ne t'en sers pas depuis 30 minutes, puis se relance. Tu peux préférer les installer toi-même.
@@ -53,6 +55,7 @@ const HP = [
 ];
 
 async function setHelp(pane) {
+  setTimeout(() => { if (!state.comptes) pane.querySelectorAll("[data-comptes]").forEach((x) => x.remove()); });
   let folder = "";
   try { folder = (await api("/backups")).folder.replace(/[\\/]sauvegardes$/, ""); } catch { /* verrouillé */ }
   pane.innerHTML = `<section class="card hp">${HP.map(([t, body], i) => `<details ${i === 0 ? "open" : ""}><summary>${esc(t)}</summary><div class="hp-b">${body}</div></details>`).join("")}</section>

@@ -2,6 +2,14 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 1.14.0
+
+Compte Finanza, facultatif.
+
+- **Mon compte**, dans les Réglages : un pseudo, un mot de passe, et un e-mail si tu veux pouvoir récupérer ton compte. Finanza marche toujours entièrement sans.
+- **Aucune donnée financière n'est envoyée** : seulement ta langue, ton pays, ta version de Finanza et ton système, une fois par jour au plus. Tu vois exactement ce qui part, et tu supprimes ton compte quand tu veux.
+- Le mot de passe ne quitte pas ton ordinateur.
+
 ## 1.13.0
 
 Nouvelle finition visuelle, sur toutes les pages et dans les 4 thèmes.

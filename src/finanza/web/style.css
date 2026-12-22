@@ -2449,3 +2449,8 @@ b, strong, th { font-weight: 600; }
 .pj-src.auto { color: var(--muted); font-weight: 400; }
 /* une couleur par domaine, la même partout */
 .cd-g-liquidites { background: #8a8f9c; } .cd-g-epargne { background: var(--good); } .cd-g-placements { background: var(--accent); } .cd-g-biens { background: var(--mid); } .cd-g-dettes { background: var(--bad); }
+
+/* Réglages › Mon compte */
+.mc .set-form { margin-top: .9rem; }
+.mc-dl { margin: .6rem 0; display: grid; gap: .1rem; max-width: 26rem; } .mc-dl div { display: flex; justify-content: space-between; gap: 1rem; padding: .35rem 0; border-bottom: 1px solid var(--line); }
+.mc-dl dt { color: var(--muted); } .mc-dl dd { margin: 0; font-weight: 600; } .mc-see summary { cursor: pointer; padding: .4rem 0; font-size: .88rem; } .mc-ok { margin: .3rem 0 0; }
