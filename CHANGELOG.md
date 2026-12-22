@@ -2,6 +2,15 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 1.14.1
+
+Finanza entièrement traduit, et des corrections.
+
+- **Six langues complètes** : l'aide, les sources de données et les messages d'erreur sont maintenant traduits en anglais, espagnol, allemand, italien, portugais et néerlandais. Fini les textes restés en français ou en anglais.
+- **Veille** : un article n'apparaît sous une société que si son titre parle vraiment d'elle.
+- **Cryptos** : quand CoinGecko est saturé, les cours des principales cryptos viennent de Yahoo au lieu d'un message d'erreur.
+- **Réglages** : les noms des sources et des icônes ne sont plus coupés.
+
 ## 1.14.0
 
 Compte Finanza, facultatif.
