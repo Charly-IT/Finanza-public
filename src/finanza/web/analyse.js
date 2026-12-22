@@ -162,11 +162,13 @@ async function anStock(app, ticker) {
   let a;
   try { a = await api(`/avis/${encodeURIComponent(ticker)}`); }
   catch (e) {
+    if (!app.isConnected) return;
     $("#an_hd").innerHTML = `<div class="an-hd-in"><h1>${esc(ticker)}</h1></div>`;
     $("#an_avis").innerHTML = `<div class="cd-empty"><p>${esc(e.message)}</p>${/installée/.test(e.message) ? `<a class="btn secondary small" href="#/reglages/sources">Installer Yahoo Finance</a>` : ""}</div>`;
     $("#an_figs").innerHTML = $("#an_cons").innerHTML = `<p class="muted small">Indisponible.</p>`;
     return;
   }
+  if (!app.isConnected) return;
   if (!location.hash.startsWith(`#/analyse/${encodeURIComponent(ticker)}`) && !location.hash.startsWith(`#/analyse/${ticker}`)) return;
   document.title = `${a.name} · Finanza`;
   anHeader(a);
@@ -263,8 +265,10 @@ function anConsensus(a) {
 async function anChart(ticker) {
   const box = $("#an_chart");
   if (!box) return;
+  const rng = state.anRng || "1a";
   try {
-    const c = await api(`/cours/${encodeURIComponent(ticker)}?range=${state.anRng || "1a"}`);
+    const c = await api(`/cours/${encodeURIComponent(ticker)}?range=${rng}`);
+    if (!box.isConnected || rng !== (state.anRng || "1a")) return;          // période changée entre-temps
     if (!c.points.length) { box.innerHTML = `<p class="muted small">Pas de cours.</p>`; return; }
     fzChart(box, { key: `an-${ticker}-${c.range}`, height: 260, fmt: (v) => anPx(v, c.currency),
       points: c.points.map((p) => ({ t: p.t, o: p.o, h: p.h, l: p.l, c: p.c })) });

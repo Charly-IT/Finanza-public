@@ -19,6 +19,7 @@ function bkConfirm(btn, label, act) {
 async function setBackup(pane) {
   let b;
   try { b = await api("/backups"); } catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  if (!pane.isConnected) return;
   const last = b.items.find((x) => x.kind === "Automatique");
   pane.innerHTML = `<section class="card"><div class="card-h"><h2>Sauvegardes</h2><span class="more">${b.items.length}</span></div>
       <p class="muted small bk-intro">Une copie automatique chaque jour ; les ${b.keep} dernières sont gardées.${last ? ` Dernière : ${bkWhen(last.at)}.` : ""}<br>

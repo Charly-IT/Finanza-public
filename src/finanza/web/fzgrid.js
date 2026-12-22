@@ -278,7 +278,5 @@ const FZG_OBS = new MutationObserver((ms) => {
   clearTimeout(FZG.obsT);
   FZG.obsT = setTimeout(() => fzgApply(), 120);
 });
-document.addEventListener("DOMContentLoaded", () => {
-  const app = document.getElementById("app");
-  if (app) FZG_OBS.observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
-});
+function fzgWatch(app) { FZG_OBS.disconnect(); FZG_OBS.observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] }); }
+document.addEventListener("DOMContentLoaded", () => { const app = document.getElementById("app"); if (app) fzgWatch(app); });

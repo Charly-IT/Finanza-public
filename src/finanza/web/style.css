@@ -2174,7 +2174,8 @@ body.fzg-edit .cd-card[data-own] > .card-h h2 { display: none; }
 /* ---------- logos ---------- */
 .lg { position: relative; flex: 0 0 auto; width: 30px; height: 30px; border-radius: 9px; overflow: hidden; display: grid; place-items: center;
   background: hsl(var(--lg-h) 45% 32%); color: #fff; font-weight: 600; font-size: .82rem; margin-right: .65rem; }
-.lg img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #fff; }
+.lg img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; background: #fff; }
+.lg-dw svg { width: 72%; height: 72%; }
 .sr-q li, .dm-lines li { display: flex; align-items: center; }
 .sr-q li .t, .dm-lines li .t { flex: 1; min-width: 0; }
 .pj-src { display: block; font-size: .72rem; color: var(--muted); margin-top: .2rem; line-height: 1.25; }
@@ -2455,3 +2456,49 @@ b, strong, th { font-weight: 600; }
 .mc .set-form { margin-top: .9rem; }
 .mc-dl { margin: .6rem 0; display: grid; gap: .1rem; max-width: 26rem; } .mc-dl div { display: flex; justify-content: space-between; gap: 1rem; padding: .35rem 0; border-bottom: 1px solid var(--line); }
 .mc-dl dt { color: var(--muted); } .mc-dl dd { margin: 0; font-weight: 600; } .mc-see summary { cursor: pointer; padding: .4rem 0; font-size: .88rem; } .mc-ok { margin: .3rem 0 0; }
+
+/* chargement : n'apparaît que si la page tarde, pour ne pas clignoter */
+#app > .loading:only-child { animation: fade .2s .18s both; }
+
+/* ---------- thème Verre : pastille des onglets et boutons du haut ---------- */
+.hm-rng .seg .fx-pill { border-radius: 999px; }
+[data-theme="glass"] .seg { border-radius: 20px; }
+[data-theme="glass"] .seg .fx-pill { border-radius: 17px; background: rgba(255, 255, 255, .2); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .22), 0 2px 8px -2px rgba(0, 0, 0, .4); }
+@media (min-width: 1024px) {
+  /* pas de bandeau : les boutons flottent dans une pastille de verre, même quand Windows réduit la transparence */
+  [data-theme="glass"] .top.top { background: transparent; border-bottom-color: transparent; pointer-events: none; }
+  [data-theme="glass"] .tb-acc { pointer-events: auto; padding: 3px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .13); background: rgba(34, 37, 42, .78);
+    -webkit-backdrop-filter: blur(20px) saturate(160%); backdrop-filter: blur(20px) saturate(160%); }
+  [data-theme="glass"] .tb-acc .icon-btn { border-radius: 999px; width: 34px; height: 34px; }
+}
+@media (min-width: 1024px) and (prefers-reduced-transparency: reduce) {
+  [data-theme="glass"] .tb-acc { background: #24262a; -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
+/* ---------- listes déroulantes ----------
+   Vraies listes du navigateur (clavier, lecteur d'écran, saisie rapide), habillées comme les menus de l'app.
+   Un navigateur qui ne sait pas le faire (iPhone) garde sa liste d'origine. */
+select option, select optgroup { background: var(--bg-0); color: var(--ink); }
+@supports (appearance: base-select) {
+  select, ::picker(select) { appearance: base-select; }
+  select { display: inline-flex; align-items: center; justify-content: space-between; gap: .6rem; cursor: pointer; white-space: nowrap; overflow: hidden; text-align: left; }
+  select::picker-icon { content: ""; flex: none; width: 7px; height: 7px; margin: -4px 2px 0 0; border: solid var(--muted); border-width: 0 1.8px 1.8px 0; transform: rotate(45deg); transition: transform .25s var(--fx-out), margin .25s var(--fx-out); }
+  select:open::picker-icon { transform: rotate(225deg); margin-top: 4px; }
+  select:open { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+  ::picker(select) {
+    margin: 6px 0; padding: 5px; min-width: anchor-size(width); max-width: min(26rem, calc(100vw - 2rem)); max-height: min(21rem, 60vh); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin;
+    border: 1px solid var(--line-2); border-radius: 14px; background: linear-gradient(var(--card-hi), var(--card-hi)), var(--bg-0); color: var(--ink); box-shadow: var(--pop-shadow);
+    opacity: 0; transform: translateY(-5px); transition: opacity .16s var(--fx-out), transform .2s var(--fx-out), display .2s allow-discrete, overlay .2s allow-discrete;
+  }
+  ::picker(select):popover-open { opacity: 1; transform: none; }
+  @starting-style { ::picker(select):popover-open { opacity: 0; transform: translateY(-5px); } }
+  select option { display: flex; align-items: center; gap: .7rem; min-height: 36px; padding: .4rem .65rem; border-radius: 9px; background: transparent; color: var(--ink); font-size: .9rem; font-weight: 500; white-space: normal; cursor: pointer; }
+  select option:hover, select option:focus-visible { background: color-mix(in srgb, var(--ink) 9%, transparent); outline: none; }
+  select option:checked { background: var(--accent-soft); font-weight: 600; }
+  select option::checkmark { content: ""; order: 1; flex: none; margin-left: auto; width: 6px; height: 11px; border: solid var(--accent); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); }
+  select option:disabled { color: var(--muted); cursor: default; }
+  select optgroup { background: transparent; color: var(--muted); font-size: .76rem; font-weight: 600; }
+  select optgroup + optgroup { margin-top: .35rem; padding-top: .35rem; border-top: 1px solid var(--line); }
+  [data-theme="glass"] ::picker(select) { background: #25282d; }
+}
+@media (prefers-reduced-motion: reduce) { select::picker-icon { transition: none; } ::picker(select) { transition: none; } }

@@ -59,6 +59,7 @@ async function ouPlan(app, _r, data) {
   ouTitle("Plan du mois");
   await cdProfile();
   const p = data || await api("/plan");
+  if (!app.isConnected) return;
   const pct = p.capacity ? Math.min(100, Math.round((p.done / p.capacity) * 100)) : 0, cp = p.cushion_target ? Math.min(100, Math.round((p.cushion / p.cushion_target) * 100)) : 0;
   app.innerHTML = `<div class="topline"><h1>Plan du mois</h1></div><div class="dash" id="ou_grid">
     <section class="card" data-k="ou-plan" data-w="8"><div class="card-h"><h2>${esc(ouMonth(p.month))}</h2>${p.capacity ? `<span class="more">${pct} % fait</span>` : ""}</div>
@@ -126,6 +127,7 @@ async function ouTax(app, _r, data) {
   ouTitle("Impôts");
   await cdProfile();
   const c = data || await api("/impots");
+  if (!app.isConnected) return;
   app.innerHTML = `<div class="topline"><h1>Impôts</h1></div><div class="dash" id="ou_grid">
     <section class="card" data-k="ou-cal" data-w="7"><div class="card-h"><h2>Calendrier fiscal</h2><span class="more">${esc(c.country.name)}</span></div>
       ${c.items.length ? `<ul class="list ou-steps">${c.items.map(ouCalRow).join("")}</ul>` : `<p class="empty">Pas encore de calendrier pour ce pays : ajoute tes propres échéances.</p>`}
@@ -177,6 +179,7 @@ async function ouPay(app, _r, data) {
   ouTitle("Paie");
   await cdProfile();
   const s = data || await api("/paie"), l = s.last;
+  if (!app.isConnected) return;
   app.innerHTML = `<div class="topline"><h1>Paie</h1><span class="spacer"></span><label class="btn bk-file">${shIcon("up")}<span>Ajouter une fiche de paye</span><input type="file" id="ou_pf" accept=".pdf,application/pdf" multiple hidden></label></div>
     <div id="ou_pform"></div><div class="dash" id="ou_grid">
     <section class="card" data-k="ou-net" data-w="8"><div class="card-h"><h2>Salaire net</h2>${l ? `<span class="more">${esc(ouMonth(l.month))}</span>` : ""}</div>
@@ -245,6 +248,7 @@ async function ouWatch(app) {
   app.innerHTML = `<div class="topline"><h1>Veille</h1></div><p class="loading">Chargement…</p>`;
   let v;
   try { v = await api("/veille"); } catch (e) { app.innerHTML = `<div class="topline"><h1>Veille</h1></div><section class="card" id="ou_e"></section>`; ouErr($("#ou_e"), e); return; }
+  if (!app.isConnected) return;
   const mine = v.items.filter((x) => x.ticker), eco = v.items.filter((x) => !x.ticker);
   app.innerHTML = `<div class="topline"><h1>Veille</h1></div><div class="dash" id="ou_grid">
     <section class="card" data-k="ou-brief" data-w="12"><div class="card-h"><h2>L'essentiel du jour</h2>${v.brief ? `<span class="more">${new Date(v.brief.at).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>` : ""}</div>
@@ -273,6 +277,7 @@ async function ouCrypto(app) {
   let m, f = null;
   try { m = await api("/data/crypto-marche"); } catch (e) { app.innerHTML = `<div class="topline"><h1>Marché crypto</h1></div><section class="card" id="ou_e"></section>`; ouErr($("#ou_e"), e); return; }
   try { f = await api("/data/sentiment"); } catch { /* source facultative */ }
+  if (!app.isConnected) return;
   const fv = f && (f.value ?? (f.last || {}).value), fl = f && (f.label || (f.last || {}).label), ch = (v) => `<td class="${v == null ? "" : v >= 0 ? "pos" : "neg"}">${anPct(v, 1)}</td>`;
   app.innerHTML = `<div class="topline"><h1>Marché crypto</h1></div><div class="dash" id="ou_grid" data-pub>
     <section class="card" data-k="ou-cg" data-w="12"><div class="dm-facts">${ouFact("Valeur totale", m.cap ? cdMoney(m.cap / 1e9, { dec: 0 }).replace(/([€$£]|[A-Z]{3})/, "Md$1") : "—")}${ouFact("Sur 24 h", anPct(m.change), m.change >= 0 ? "pos" : "neg")}
@@ -292,6 +297,7 @@ async function ouDca(app, _r, data) {
   await cdProfile();
   let L, accs;
   try { [L, accs] = await Promise.all([data || api("/dca"), api("/accounts")]); } catch (e) { app.innerHTML = `<div class="topline"><h1>Achats réguliers</h1></div><section class="card" id="ou_e"></section>`; ouErr($("#ou_e"), e); return; }
+  if (!app.isConnected) return;
   const inv = accs.filter((a) => a.group === "placements"), px = (v, c) => anPx(v, c);
   app.innerHTML = `<div class="topline"><h1>Achats réguliers</h1></div><div class="dash" id="ou_grid">
     ${L.map((p) => `<section class="card" data-k="dca-${p.id}" data-w="6" data-id="${p.id}"><div class="card-h">${lgIcon("stock", p.ticker, p.name)}<h2>${esc(p.name)}</h2>${p.on ? "" : `<span class="pill gd-sk">En pause</span>`}</div>
@@ -359,6 +365,7 @@ function ouAiWire(el, redraw) {
 async function setAI(pane) {
   let s;
   try { s = await api("/ia"); } catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  if (!pane.isConnected) return;
   pane.innerHTML = `<section class="card" id="ou_ia"><div class="card-h"><h2>IA locale</h2></div>
       <p class="muted small bu-intro">Une petite IA gratuite (Ollama) qui tourne sur ce PC : tes données ne partent nulle part. Une fois installée, elle travaille seule : elle classe les opérations que tes règles ne reconnaissent pas et résume la veille chaque matin.</p>
       <div data-st>${ouAiBox(s)}</div>
@@ -381,6 +388,7 @@ async function setAI(pane) {
 async function setDevices(pane) {
   let s;
   try { s = await api("/synchro"); } catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  if (!pane.isConnected) return;
   const https = location.protocol === "https:", port = location.port || 8780;
   pane.innerHTML = `<section class="card" id="ou_sy"><div class="card-h"><h2>Autres PC</h2>${s.on ? `<span class="pill ${s.error ? "gd-sk" : "gd-ok"}">${s.error ? "À vérifier" : "Synchronisé"}</span>` : ""}</div>
       ${s.on ? `<p class="muted small">Dossier : <code>${esc(s.folder)}</code><br>${s.at ? `Dernier passage : ${new Date(s.at * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}. ` : ""}Finanza synchronise toutes les 2 minutes.</p>

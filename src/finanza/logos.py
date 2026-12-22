@@ -21,6 +21,10 @@ from .db import Database
 STOCK_RE = re.compile(r"[A-Z0-9][A-Z0-9.\-]{0,14}")
 COIN_RE = re.compile(r"[a-z0-9][a-z0-9\-]{0,59}")
 ISIN_RE = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
+# Un indice n'a pas d'image à son code : on prend le logo de la société qui le publie
+INDICES = {"^FCHI": "ENX.PA", "^SBF120": "ENX.PA", "^AEX": "ENX.PA", "^BFX": "ENX.PA", "^IXIC": "NDAQ", "^NDX": "NDAQ",
+           "^GDAXI": "DB1.DE", "^STOXX50E": "DB1.DE", "^STOXX": "DB1.DE", "^FTSE": "LSEG.L", "^RUT": "LSEG.L",
+           "CW8.PA": "MSCI"}          # le service donne encore la marque Lyxor, disparue
 KEEP_S = 60 * 86400          # un logo trouvé est gardé deux mois
 MISS_S = 7 * 86400           # un logo absent est redemandé une semaine plus tard
 MAX_BYTES = 200_000
@@ -63,6 +67,8 @@ class Logos:
             from .exchanges import COIN_IDS
             if m.group(1) in COIN_IDS:
                 kind, ident = "crypto", COIN_IDS[m.group(1)]
+        if kind == "stock":
+            ident = INDICES.get(ident, ident)
         if not self.enabled():                  # source désinstallée : rien n'est demandé, l'initiale s'affiche
             return None
         key = f"logo:{kind}:{ident}"

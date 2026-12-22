@@ -150,7 +150,7 @@ function renderPage(app, r) {
     <div class="dash" id="pg_grid"></div>
     <div class="cd-none" id="pg_empty" hidden></div>`;
   if (p.id === state.pages[0].id && typeof gdCard === "function") gdCard(app);
-  cdRenderPage(app, p).catch((e) => { $("#pg_grid").innerHTML = `<p class="empty">${esc(e.message)}</p>`; });
+  cdRenderPage(app, p).catch((e) => { app.querySelector("#pg_grid").innerHTML = `<p class="empty">${esc(e.message)}</p>`; });
 }
 
 /* ---------- réglages ---------- */
@@ -241,10 +241,11 @@ function setTheme(pane) {
 }
 
 async function setProfile(pane) {
-  const p = state.profile = await api("/profile");
+  const p = state.profile = await api("/profile"), pays = await api("/pays");
+  if (!pane.isConnected) return;
   pane.innerHTML = `<section class="card"><div class="card-h"><h2>Profil</h2></div>
     <form class="set-form" id="pf"><label for="pf_n">Prénom</label><input id="pf_n" maxlength="30" value="${esc(p.name)}">
-      <label for="pf_p">Pays</label><select id="pf_p" class="bu-sel">${(await api("/pays")).map((c) => `<option value="${c.code}" ${c.code === p.country ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
+      <label for="pf_p">Pays</label><select id="pf_p" class="bu-sel">${pays.map((c) => `<option value="${c.code}" ${c.code === p.country ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
       <label for="pf_c">Devise</label><input id="pf_c" maxlength="3" value="${esc(p.currency)}">
       <label for="pf_l">Langue</label><select id="pf_l" class="bu-sel">${Object.entries(I18N_NAMES).map(([k, n]) => `<option value="${k}" ${p.lang === k ? "selected" : ""}>${n}</option>`).join("")}</select>
       <div class="actions"><button class="btn" type="submit">Enregistrer</button></div></form></section>`;
@@ -261,6 +262,7 @@ async function setProfile(pane) {
 async function setSecurity(pane) {
   let s;
   try { s = await api("/sec"); } catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  if (!pane.isConnected) return;
   const when = (t) => (t ? new Date(typeof t === "number" ? t * 1000 : t).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "");
   pane.innerHTML = `<section class="card"><div class="card-h"><h2>Changer le code</h2></div>
       <form class="set-form" id="sc_pin"><label for="sc_cur">Code actuel</label><input id="sc_cur" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password">
@@ -324,6 +326,7 @@ async function setUpdate(pane, force = false) {
   pane.innerHTML = `<section class="card"><div class="card-h"><h2>Mises à jour</h2></div><p class="muted">Vérification…</p></section>`;
   let u;
   try { u = await api(`/update${force ? "?force=true" : ""}`); } catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  if (!pane.isConnected) return;
   pane.innerHTML = `<section class="card"><div class="card-h"><h2>Mises à jour</h2><span class="more">version ${esc(u.current)}</span></div>
     <p>${u.available ? `Version <b>${esc(u.latest)}</b> disponible.` : u.error ? esc(u.error) : "Tu as la dernière version."}</p>
     ${u.available && u.notes ? `<pre class="upd-notes">${esc(u.notes)}</pre>` : ""}
@@ -340,8 +343,16 @@ async function setUpdate(pane, force = false) {
 setInterval(updBanner, 6 * 3600 * 1000);
 
 /* ---------- démarrage ---------- */
-async function render() {
-  const app = $("#app");
+/* Chaque affichage a son propre conteneur : une page quittée pendant son chargement finit dans l'ancien, détaché, et ne recouvre plus la nouvelle. */
+function freshApp(nav) {
+  const old = $("#app"), app = old.cloneNode(false);
+  if (nav) app.innerHTML = `<p class="loading">Chargement…</p>`; else app.append(...old.childNodes);
+  old.replaceWith(app);
+  fxWatch(app); fzgWatch(app);
+  return app;
+}
+async function render(nav = false) {
+  const app = freshApp(nav);
   shClose();
   try {
     if (!state.pages.length) { [state.pages, state.tools] = await Promise.all([api("/pages"), api("/outils")]); shBuild(); }
@@ -351,10 +362,10 @@ async function render() {
     if (r.name === "settings") await renderSettings(app, r);
     else if (r.tool) await TOOLS[r.tool].render(app, r);
     else renderPage(app, r);
-    app.focus({ preventScroll: true });
-  } catch (e) { spNote(e.name || "Error", "app.js", 0); app.innerHTML = `<p class="empty">${esc(e.message)}</p><p><button class="btn secondary small" type="button" data-support>${shIcon("help")}<span>Signaler un problème</span></button></p>`; }
+    if (app.isConnected) app.focus({ preventScroll: true });
+  } catch (e) { if (!app.isConnected) return; spNote(e.name || "Error", "app.js", 0); app.innerHTML = `<p class="empty">${esc(e.message)}</p><p><button class="btn secondary small" type="button" data-support>${shIcon("help")}<span>Signaler un problème</span></button></p>`; }
 }
-window.addEventListener("hashchange", () => { window.scrollTo(0, 0); render(); });
+window.addEventListener("hashchange", () => { window.scrollTo(0, 0); render(true); });
 /* Téléphone : le nom de la page passe dans le bandeau quand le grand titre est sorti de l'écran */
 window.addEventListener("scroll", () => document.body.classList.toggle("sh-past", window.scrollY > 56), { passive: true });
 $("#sheet-back").addEventListener("click", shClose);

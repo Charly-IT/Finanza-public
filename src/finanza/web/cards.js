@@ -53,10 +53,20 @@ function cdWireCur() {
   });
 }
 /* Logo d'une action, d'un ETF ou d'une crypto (gardé sur ce PC) ; à défaut, son initiale sur une pastille colorée */
+/* Crypto saisie à la main : reconnue à son nom */
+const LG_COIN = { bitcoin: "bitcoin", btc: "bitcoin", ethereum: "ethereum", eth: "ethereum", solana: "solana", sol: "solana", bnb: "binancecoin", xrp: "ripple", cardano: "cardano", dogecoin: "dogecoin", litecoin: "litecoin" };
+/* Matières premières : pas de marque, donc un dessin (lingots, goutte, flamme) */
+const LG_BARS = '<path d="M8.6 6.5h6.8l1.5 4.6H7.1zM4.6 13h6l1.4 4.5H3.1zM13.4 13h6l1.5 4.5h-8.9z"/>', LG_DROP = '<path d="M12 3.8c3 3.7 5.4 6.8 5.4 10a5.4 5.4 0 0 1-10.8 0c0-3.2 2.4-6.3 5.4-10z"/>';
+const LG_NUM = (n) => `<text x="12" y="${n.length > 2 ? 15.6 : 16.6}" text-anchor="middle" font-size="${n.length > 2 ? 10 : 13}" font-weight="700">${n}</text>`;   // indices connus par leur nombre
+const LG_DRAW = { "^GSPC": ["#d0232f", "#ffffff", LG_NUM("500")], "^DJI": ["#1f6fb8", "#ffffff", LG_NUM("30")], "GC=F": ["#e2b13c", "#3b2a05", LG_BARS], "SI=F": ["#c3cad4", "#2c3440", LG_BARS], "PL=F": ["#d9dde3", "#39424e", LG_BARS], "HG=F": ["#c9794a", "#35180a", LG_BARS],
+  "BZ=F": ["#3f4a5a", "#ffffff", LG_DROP], "CL=F": ["#3f4a5a", "#ffffff", LG_DROP], "NG=F": ["#4b8fd8", "#ffffff", '<path d="M12.4 3.6c.5 3.2 4.9 5 4.9 9.9a5.3 5.3 0 0 1-10.6 0c0-2.200 1.100-3.700 2.300-4.900.2 1.300.8 2 1.500 2.300-.2-2.800.3-5.300 1.900-7.300z"/>'] };
 function lgIcon(kind, id, name, isin) {
+  if (kind === "crypto" && !id) id = LG_COIN[String(name || "").trim().toLowerCase()];
+  const dw = kind === "stock" && LG_DRAW[id];
+  if (dw) return `<span class="lg lg-dw" style="background:${dw[0]};color:${dw[1]}" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor">${dw[2]}</svg></span>`;
   const t = String(name || id || "?").replace(/^[^A-Za-zÀ-ÿ0-9]+/, "");
   const hue = [...t].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
-  const ok = (x) => x && /^[A-Za-z0-9.\-]+$/.test(x);
+  const ok = (x) => x && /^\^?[A-Za-z0-9.\-]+$/.test(x);
   const first = ok(id) ? `/api/logo/${kind}/${encodeURIComponent(id)}` : ok(isin) ? `/api/logo/isin/${encodeURIComponent(isin)}` : "";
   const alt = ok(id) && ok(isin) ? `/api/logo/isin/${encodeURIComponent(isin)}` : "";
   const img = first ? `<img src="${first}" alt="" loading="lazy" ${alt ? `data-alt="${alt}"` : ""} onload="this.classList.add('on')"
@@ -224,6 +234,7 @@ async function setAccounts(pane) {
   let accs, T;
   try { [accs, T] = await Promise.all([api("/accounts?archived=true"), cdTypes()]); }
   catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  if (!pane.isConnected) return;
   const act = accs.filter((a) => !a.archived), arch = accs.filter((a) => a.archived);
   const row = (a) => `<li><button type="button" class="cd-row" data-open="${esc(a.id)}">
       <span class="t">${esc(a.name)}<small>${esc(a.type_label)}${a.institution ? ` · ${esc(a.institution)}` : ""}${a.bank ? " · banque" : a.linked ? " · auto" : ""}</small></span>

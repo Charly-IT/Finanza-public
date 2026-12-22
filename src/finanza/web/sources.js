@@ -60,6 +60,7 @@ function srWire(root, redraw) {
 /* ---------- Réglages › Sources ---------- */
 async function setSources(pane, cat = "") {
   try { await srLoad(); } catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  if (!pane.isConnected) return;
   const cats = [...new Set(SR.list.map((s) => s.category))];
   const shown = SR.list.filter((s) => !cat || s.category === cat);
   const n = SR.list.filter((s) => s.installed).length;

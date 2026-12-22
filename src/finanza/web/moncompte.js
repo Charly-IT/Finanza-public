@@ -10,6 +10,7 @@ const mcDay = (d) => (d ? new Date(`${d}T12:00`).toLocaleDateString(I18N_LOCALE,
 async function setMyAccount(pane, mode = "inscription") {
   let s;
   try { s = await api("/compte"); } catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  if (!pane.isConnected) return;
   if (!s.enabled) { pane.innerHTML = `<section class="card"><p class="empty">Les comptes ne sont pas encore ouverts.</p></section>`; return; }
   if (s.account) return mcIn(pane, s);
   const neuf = mode === "inscription", code = mode === "code";

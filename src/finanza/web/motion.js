@@ -83,13 +83,15 @@ const FX_IO = "IntersectionObserver" in window ? new IntersectionObserver((es) =
   FX_IO.unobserve(e.target);
 }), { rootMargin: "0px 0px -40px 0px" }) : null;
 
+const FX_OBS = new MutationObserver(() => {
+  fxSoon();
+  if (FX_IO) document.querySelectorAll("#app .fx-in-late:not([data-fxo])").forEach((c) => { c.dataset.fxo = "1"; FX_IO.observe(c); });
+});
+function fxWatch(app) { FX_OBS.disconnect(); FX_OBS.observe(app, { childList: true, subtree: true }); fxSoon(); }
 function fxStart() {
   const app = document.getElementById("app");
   if (!app) return;
-  new MutationObserver(() => {
-    fxSoon();
-    if (FX_IO) app.querySelectorAll(".fx-in-late:not([data-fxo])").forEach((c) => { c.dataset.fxo = "1"; FX_IO.observe(c); });
-  }).observe(app, { childList: true, subtree: true });
+  fxWatch(app);
   window.addEventListener("resize", () => document.querySelectorAll(".seg").forEach(fxSeg));
   // Toast : glisse depuis le bas
   const t = document.getElementById("toast");

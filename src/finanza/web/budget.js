@@ -31,6 +31,7 @@ async function buRender(app, r) {
     <div id="bu_pane" class="set-pane"></div>`;
   const pane = $("#bu_pane");
   await buLoadCats();
+  if (!pane.isConnected) return;
   if (tab === "importer") return buImport(pane);
   if (tab === "categories") return buCategories(pane);
   if (tab === "regles") return buRules(pane);
@@ -41,6 +42,7 @@ async function buRender(app, r) {
 async function buOps(pane, f = {}) {
   const qs = new URLSearchParams({ month: f.month ?? "", cat: f.cat || "", q: f.q || "" });
   const d = await api(`/budget/tx?${qs}`);
+  if (!pane.isConnected) return;
   if (f.month === undefined && d.months.length) return buOps(pane, { ...f, month: d.months[0] });
   if (!d.months.length) {
     pane.innerHTML = `<section class="card"><div class="cd-empty"><p>Aucune opération. Importe le relevé CSV de ta banque pour commencer.</p>
@@ -105,6 +107,7 @@ async function buOps(pane, f = {}) {
 /* Import d'un relevé */
 async function buImport(pane) {
   const accs = (await api("/accounts")).filter((a) => ["courant", "livret", "epargne"].includes(a.type));
+  if (!pane.isConnected) return;
   pane.innerHTML = `<section class="card"><div class="card-h"><h2>Importer un relevé</h2></div>
       <p class="muted small bu-intro">Dans l'espace client de ta banque, télécharge tes opérations au format <b>CSV</b> (parfois appelé « Excel » ou « tableur »).
         Les colonnes sont reconnues toutes seules ; une opération déjà importée n'est jamais ajoutée deux fois.</p>
@@ -147,6 +150,7 @@ async function buImport(pane) {
 /* Catégories */
 async function buCategories(pane) {
   const r = await buLoadCats();
+  if (!pane.isConnected) return;
   const sug = r.suggested.filter((s) => !s.have);
   pane.innerHTML = `${!r.items.length ? `<section class="card"><div class="card-h"><h2>Pour commencer</h2></div>
       <p class="muted small bu-intro">Coche les catégories qui te servent. Tu pourras les renommer, en ajouter et en supprimer.</p>
@@ -187,6 +191,7 @@ async function buCategories(pane) {
 /* Règles */
 async function buRules(pane) {
   const rules = await api("/budget/rules");
+  if (!pane.isConnected) return;
   pane.innerHTML = `<section class="card"><div class="card-h"><h2>Règles de classement</h2><span class="more">${rules.length}</span></div>
       <p class="muted small bu-intro">Si le libellé contient le mot indiqué, l'opération va dans la catégorie choisie. Les règles s'appliquent à chaque import ;
         la plus récente l'emporte. Une catégorie choisie à la main n'est jamais changée.</p>

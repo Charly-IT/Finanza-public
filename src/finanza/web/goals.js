@@ -37,6 +37,7 @@ async function goRender(app) {
   $("#sh-title").textContent = "Objectifs";
   document.title = "Objectifs · Finanza";
   const [list, accs] = await Promise.all([api("/goals"), api("/accounts")]);
+  if (!app.isConnected) return;
   const own = accs.filter((a) => a.group !== "dettes");
   app.innerHTML = `<div class="topline"><h1>Objectifs</h1><span class="spacer"></span>
       <button class="btn" type="button" id="go_new">${shIcon("plus")}<span>Nouvel objectif</span></button></div>

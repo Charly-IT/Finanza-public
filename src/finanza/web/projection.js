@@ -41,6 +41,7 @@ async function pjRender(app, r, years) {
   document.title = "Projection · Finanza";
   let p;
   try { p = await api(`/projection${years ? `?years=${years}` : ""}`); } catch (e) { app.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  if (!app.isConnected) return;
   const e = p.end, s = p.settings;
   if (!p.accounts.length) {
     app.innerHTML = `<div class="topline"><h1>Projection</h1></div><section class="card"><div class="cd-empty">

@@ -283,6 +283,7 @@ async function gdCard(app) {
 async function setGuide(pane) {
   let s;
   try { s = await gdLoad(); } catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  if (!pane.isConnected) return;
   const chip = (x) => x.state === "done" ? `<span class="pill gd-ok">${shIcon("check")}Fait le ${gdWhen(x.at)}</span>`
     : x.state === "skipped" ? `<span class="pill gd-sk">Passée</span>` : `<span class="pill gd-td">À faire</span>`;
   pane.innerHTML = `<section class="card"><div class="card-h"><h2>Progression</h2><span class="more">${s.done} sur ${s.total}</span></div>

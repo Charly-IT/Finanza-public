@@ -19,6 +19,7 @@ async function setAlerts(pane) {
   let s;
   try { s = await send("/alerts", "PUT", { seen: true }); } catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
   alBell();
+  if (!pane.isConnected) return;
   pane.innerHTML = `<section class="card"><div class="card-h"><h2>Alertes</h2><span class="more">${s.rules.length}</span></div>
       <p class="muted small bu-intro">Finanza vérifie tes alertes toutes les 15 minutes, tant qu'il est ouvert ou lancé en arrière-plan.</p>
       <label class="al-sw"><input type="checkbox" id="al_win" ${s.windows ? "checked" : ""}> Notifications Windows</label>
