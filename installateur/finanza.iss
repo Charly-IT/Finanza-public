@@ -37,6 +37,10 @@ UsePreviousAppDir=yes
 PrivilegesRequired=lowest
 OutputDir=..\dist
 OutputBaseFilename=Finanza-Setup-{#AppVersion}
+; Fiche du fichier (Propriétés > Détails) : sans version ni auteur, un installateur paraît plus suspect aux antivirus
+VersionInfoVersion={#AppVersion}
+VersionInfoCopyright=© 2026 Les contributeurs de Finanza (licence MIT)
+VersionInfoOriginalFileName=Finanza-Setup-{#AppVersion}.exe
 SetupIconFile=finanza.ico
 UninstallFilesDir={code:Moteur}
 UninstallDisplayIcon={code:Moteur}\finanza.ico
