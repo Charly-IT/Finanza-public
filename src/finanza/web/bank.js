@@ -4,10 +4,20 @@ const BK2_COUNTRIES = [["FR", "France"], ["BE", "Belgique"], ["LU", "Luxembourg"
   ["NL", "Pays-Bas"], ["PT", "Portugal"], ["AT", "Autriche"], ["IE", "Irlande"], ["FI", "Finlande"], ["SE", "Suède"], ["DK", "Danemark"],
   ["NO", "Norvège"], ["PL", "Pologne"], ["EE", "Estonie"], ["LV", "Lettonie"], ["LT", "Lituanie"]];
 
+/* Un compte que la banque vient d'apporter est peut-être déjà noté à la main : tant qu'on ne sait pas, il compterait deux fois. */
+function bk2Same(list) {
+  if (!list.length) return "";
+  const twin = (x) => x.old.filter((o) => o.type === x.type).sort((a, b) => Math.abs((a.balance || 0) - (x.balance || 0)) - Math.abs((b.balance || 0) - (x.balance || 0)))[0];
+  return `<div class="bk2-same"><h3 class="cd-h3">Est-ce le même compte ?</h3>
+    <p class="muted small">Tu avais déjà noté un compte à la main. Si ta banque vient d'ajouter le même, réunis-les : il garde son nom et son historique, et n'est plus compté deux fois.</p>
+    <ul class="list">${list.map((x) => `<li data-id="${esc(x.id)}"><span class="t">${esc(x.name)}<small>${esc(x.bank)}${x.balance == null ? "" : ` · ${cdMoney(x.balance)}`}</small></span>
+      <span class="r"><select class="bu-sel" aria-label="Est-ce le même compte ?">${x.old.map((o) => `<option value="${esc(o.id)}" ${o === twin(x) ? "selected" : ""}>Le même que ${esc(o.name)}</option>`).join("")}
+        <option value="" ${twin(x) ? "" : "selected"}>Un autre compte</option></select><button class="btn small" type="button">Valider</button></span></li>`).join("")}</ul></div>`;
+}
+
 async function bk2Section(box, done) {
   let s;
   try { s = await api("/bank"); } catch { box.remove(); return; }
-  const today = cdToday();
   if (!s.configured) {
     box.innerHTML = `<div class="card-h"><h2>Connexion bancaire</h2></div>
       <p class="muted small bu-intro">Relie tes comptes courants et livrets : soldes et opérations se mettent à jour tout seuls, en lecture seule.
@@ -47,11 +57,12 @@ async function bk2Section(box, done) {
     });
     return;
   }
-  const soon = (d) => d && d <= new Date(Date.now() + 10 * 86400000).toISOString().slice(0, 10);
+  const soon = (d) => d && d <= new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
   box.innerHTML = `<div class="card-h"><h2>Connexion bancaire</h2><span class="more">${esc(s.app_name || "Enable Banking")}</span></div>
+    ${bk2Same(s.same)}
     ${s.sessions.length ? `<ul class="list bk2-ses">${s.sessions.map((x) => `<li data-id="${esc(x.id)}" data-bank="${esc(x.bank)}" data-country="${esc(x.country)}">
-        <span class="t">${esc(x.bank)}<small>${x.accounts.map(esc).join(", ") || "aucun compte"}${x.until ? ` · ${x.until < today ? `<span class="neg">accord expiré</span>` : `accord jusqu'au ${cdDate(x.until)}`}` : ""}</small></span>
-        <span class="r">${soon(x.until) ? `<button class="btn secondary small" type="button" data-renew>Renouveler</button>` : ""}
+        <span class="t">${esc(x.bank)}<small>${x.accounts.map(esc).join(", ") || "aucun compte"}${x.until ? ` · ${x.ended ? `<span class="neg">accord terminé</span>` : `accord jusqu'au ${cdDate(x.until)}`}` : ""}</small></span>
+        <span class="r">${x.ended || soon(x.until) ? `<button class="btn secondary small" type="button" data-renew>Renouveler</button>` : ""}
           <button class="icon-btn" type="button" data-del aria-label="Retirer ${esc(x.bank)}">${shIcon("trash")}</button></span></li>`).join("")}</ul>
       <p class="muted small">${s.last_sync ? `Dernière lecture : ${new Date(s.last_sync).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. ` : ""}Lecture toutes les 6 heures.
         ${s.error ? `<br><span class="neg">${esc(s.error)}</span>` : ""}</p>
@@ -64,6 +75,12 @@ async function bk2Section(box, done) {
     <div id="bk2_go"></div>
     <p class="actions"><button class="btn secondary small" type="button" id="bk2_forget">Oublier l'application</button></p>`;
   const again = () => { bk2Section(box, done); if (done) done(); };
+  if (s.same.length && box.closest("details")) box.closest("details").open = true;
+  box.querySelectorAll(".bk2-same li").forEach((li) => li.querySelector("button").addEventListener("click", async (e) => {
+    const old = li.querySelector("select").value;
+    e.currentTarget.disabled = true;
+    try { await send("/bank/same", "POST", { id: li.dataset.id, old }); toast(old ? "Comptes réunis." : "C'est noté."); again(); } catch (err) { toast(err.message); again(); }
+  }));
   const loadBanks = async () => {
     const inp = box.querySelector("#bk2_b");
     inp.placeholder = "Chargement…";

@@ -15,9 +15,10 @@ import ssl
 import time
 import urllib.parse
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from typing import Callable, Optional
 
-from .db import Database
+from .db import Database, atomic
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Finanza"
 TIMEOUT = 12
@@ -105,12 +106,17 @@ COIN_RE = re.compile(r"[a-z0-9\-]{1,60}")
 
 
 STALE_S = 6 * 3600                  # âge maximal d'une réponse gardée quand le service ne répond plus
+REST_S = 60                         # pause d'un service qui ne répond plus
 CFA = 655.957                       # franc CFA pour 1 euro : parité fixe officielle
 EXOTIC = ("MAD", "XOF")             # devises que ni la BCE ni CoinGecko ne publient : calculées à partir de l'euro
 
 
 class SourceError(Exception):
     pass
+
+
+class Unreachable(SourceError):
+    """Le service ne répond pas, ou plus : inutile de le redemander tout de suite."""
 
 
 def _ssl_context() -> ssl.SSLContext:
@@ -135,16 +141,18 @@ def _http_json(url: str, body: Optional[dict] = None, text: bool = False):
             raw = r.read(20_000_000).decode("utf-8")
             return raw if text else json.loads(raw)
     except urllib.error.HTTPError as e:
-        raise SourceError("Le service reçoit trop de demandes. Réessaie dans quelques minutes." if e.code == 429 else f"Le service a répondu {e.code}.")
+        if e.code == 429:
+            raise Unreachable("Le service reçoit trop de demandes. Réessaie dans quelques minutes.")
+        raise SourceError(f"Le service a répondu {e.code}.")
     except (urllib.error.URLError, TimeoutError, OSError) as e:
         why = getattr(e, "reason", e)
         if isinstance(why, ssl.SSLError):
             raise SourceError("Le certificat de sécurité du service n'a pas pu être vérifié.")
         if isinstance(why, (TimeoutError, socket.timeout)):
-            raise SourceError("Le service n'a pas répondu à temps. Réessaie plus tard.")
+            raise Unreachable("Le service n'a pas répondu à temps. Réessaie plus tard.")
         if isinstance(why, socket.gaierror):
-            raise SourceError("Pas de connexion internet (adresse du service introuvable).")
-        raise SourceError("Service injoignable. Réessaie plus tard.")
+            raise Unreachable("Pas de connexion internet (adresse du service introuvable).")
+        raise Unreachable("Service injoignable. Réessaie plus tard.")
     except ValueError:
         raise SourceError("Réponse illisible du service.")
 
@@ -153,6 +161,7 @@ class Sources:
     def __init__(self, db: Database, get: Optional[Callable[[str], object]] = None):
         self.db = db
         self.get = get or _http_json            # remplaçable dans les tests
+        self._down: dict[str, tuple] = {}       # services qui ne répondent plus : (jusqu'à quand, pourquoi)
         from .exchanges import Exchanges
         self.exchanges = Exchanges()            # plateformes crypto en lecture seule (http remplaçable dans les tests)
 
@@ -166,6 +175,18 @@ class Sources:
     def text(self, sid: str, url: str, cache_s: float) -> str:
         return self._call(sid, url, cache_s, None, True)
 
+    def ask(self, url: str, fn: Callable[[], object]):
+        """Interroge un service. S'il ne répond plus, il est laissé tranquille une minute : dix titres n'attendent pas dix fois."""
+        host = urllib.parse.urlsplit(url).netloc
+        until, why = self._down.get(host, (0.0, ""))
+        if time.monotonic() < until:
+            raise Unreachable(why)
+        try:
+            return fn()
+        except Unreachable as e:
+            self._down[host] = (time.monotonic() + REST_S, str(e))
+            raise
+
     def _call(self, sid: str, url: str, cache_s: float, body: Optional[dict] = None, text: bool = False):
         if not self.installed(sid):
             raise SourceError(f"La source {self._meta(sid)['name']} n'est pas installée.")
@@ -173,23 +194,39 @@ class Sources:
         hit = self.db.cache_get(key, cache_s)
         if hit is not None:
             return hit
-        st = self._st()
-        rec = st.setdefault(sid, {})
-        rec["calls"] = int(rec.get("calls", 0)) + 1
         try:
-            data = self.get(url, body) if body is not None else self.get(url, None, True) if text else self.get(url)
+            data = self.ask(url, lambda: self.get(url, body) if body is not None else self.get(url, None, True) if text else self.get(url))
         except SourceError as e:
-            rec["last_error"], rec["error_at"] = str(e), int(time.time())
-            self.db.kv_set("sources", st)
+            self._called(sid, str(e))
             old = self.db.cache_get(key, STALE_S)            # service saturé ou coupure : la dernière réponse connue, si elle est récente
             if old is not None:
                 return old
             raise
-        rec["last_ok"] = int(time.time())
-        rec.pop("last_error", None)
-        self.db.kv_set("sources", st)
+        self._called(sid)
         self.db.cache_set(key, data)
         return data
+
+    @atomic
+    def _called(self, sid: str, error: Optional[str] = None) -> None:
+        """Note un appel : dernier succès ou dernière erreur."""
+        st, now = self._st(), int(time.time())
+        rec = st.setdefault(sid, {})
+        rec["calls"] = int(rec.get("calls", 0)) + 1
+        if error is None:
+            rec["last_ok"] = now
+            rec.pop("last_error", None)
+        else:
+            rec["last_error"], rec["error_at"] = error, now
+        self.db.kv_set("sources", st)
+
+    @atomic
+    def _set_installed(self, sid: str, on: bool) -> None:
+        st = self._st()
+        if on:
+            st.setdefault(sid, {})["installed"] = int(time.time())
+        elif sid in st:
+            st[sid].pop("installed", None)
+        self.db.kv_set("sources", st)
 
     @staticmethod
     def _meta(sid: str) -> dict:
@@ -210,24 +247,18 @@ class Sources:
 
     def install(self, sid: str) -> dict:
         meta = self._meta(sid)
-        st = self._st()
-        st.setdefault(sid, {})["installed"] = int(time.time())
-        self.db.kv_set("sources", st)
+        self._set_installed(sid, True)
         try:
             self.test(sid)
         except SourceError as e:
-            st = self._st()
-            st[sid].pop("installed", None)
-            self.db.kv_set("sources", st)
+            self._set_installed(sid, False)
             raise ValueError(f"{meta['name']} ne répond pas : {e}")
         return next(s for s in self.list() if s["id"] == sid)
 
+    @atomic
     def uninstall(self, sid: str) -> dict:
         self._meta(sid)
-        st = self._st()
-        if sid in st:
-            st[sid].pop("installed", None)
-            self.db.kv_set("sources", st)
+        self._set_installed(sid, False)
         self.db.cache_clear("src:")
         return next(s for s in self.list() if s["id"] == sid)
 
@@ -308,12 +339,13 @@ class Sources:
                 "spark": [round(c, 4) for c in closes[-22:]]}
 
     def quotes(self, symbols: list[str]) -> list[dict]:
-        out = []
-        for s in symbols:
+        def one(s: str) -> dict:
             try:
-                out.append(self.quote(s))
+                return self.quote(s)
             except SourceError as e:
-                out.append({"symbol": s, "error": str(e)})
+                return {"symbol": s, "error": str(e)}
+        with ThreadPoolExecutor(6) as ex:                # six à la fois : trente titres se lisent en une seconde
+            out = list(ex.map(one, symbols))
         if out and all("error" in q for q in out):
             raise SourceError(out[0]["error"])
         return out
@@ -365,8 +397,8 @@ class Sources:
             found = next((c["symbol"] for c in self.coin_search(sym) if c["name"].endswith(f"({sym})")), None)
         except SourceError:
             return None
-        known[sym] = found
-        self.db.kv_set("coin_ids", known)
+        with self.db.lock:
+            self.db.kv_set("coin_ids", {**(self.db.kv_get("coin_ids", None) or {}), sym: found})
         return found
 
     def coin_search(self, q: str) -> list[dict]:
@@ -536,6 +568,8 @@ class Sources:
         pos = a.get("positions") or []
         stocks = [p for p in pos if p.get("kind") == "bourse"]
         cryptos = [p for p in pos if p.get("kind") == "crypto"]
+        if len(stocks) > 1:
+            self.quotes([p["symbol"] for p in stocks])   # tous d'un coup, gardés en mémoire pour la suite
         for p in stocks:
             q = self.quote(p["symbol"])
             v = self.convert(q["price"] * p["qty"], q["currency"], cur)

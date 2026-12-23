@@ -10,6 +10,7 @@ from typing import Optional
 
 from . import pays
 from .accounts import _amount
+from .db import atomic
 
 KEY = "plan"
 CUSHION = 3                    # mois de dépenses à garder disponibles
@@ -36,6 +37,11 @@ class Plan:
         return {"cushion_months": int(s.get("cushion_months", CUSHION)), "amount": s.get("amount"), "done": s.get("done") or {}}
 
     def save(self, body: dict) -> dict:
+        self._store(body)
+        return self.compute()
+
+    @atomic
+    def _store(self, body: dict) -> None:
         s = self.settings()
         if "cushion_months" in body:
             n = int(_amount(body["cushion_months"]))
@@ -48,16 +54,16 @@ class Plan:
             if s["amount"] is not None and s["amount"] < 0:
                 raise ValueError("Le montant doit être positif.")
         self.db.kv_set(KEY, s)
-        return self.compute()
 
     def tick(self, sid: str, on: bool) -> dict:
-        s = self.settings()
         month = dt.date.today().strftime("%Y-%m")
-        cur = dict(s["done"].get(month) or {})
-        cur[str(sid)[:60]] = bool(on)
-        s["done"] = {k: v for k, v in s["done"].items() if k >= _prev(month, 12)}
-        s["done"][month] = cur
-        self.db.kv_set(KEY, s)
+        with self.db.lock:
+            s = self.settings()
+            cur = dict(s["done"].get(month) or {})
+            cur[str(sid)[:60]] = bool(on)
+            s["done"] = {k: v for k, v in s["done"].items() if k >= _prev(month, 12)}
+            s["done"][month] = cur
+            self.db.kv_set(KEY, s)
         return self.compute()
 
     # --- chiffres de départ ---------------------------------------------------------------------

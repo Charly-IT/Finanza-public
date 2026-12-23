@@ -7,6 +7,7 @@ from __future__ import annotations
 import secrets
 import time
 
+from . import __version__
 from .budget import SUGGESTED, norm
 from .db import Database
 
@@ -65,6 +66,7 @@ def upgrade(db: Database) -> None:
 
 def seed(db: Database, alerts=None) -> None:
     now = int(time.time())
+    db.kv_set("seen_version", __version__)                             # première installation : rien n'est « nouveau »
     db.kv_set("sources", {sid: {"installed": now} for sid in SOURCES})
     cats = [{"id": "c" + secrets.token_hex(4), "name": n, "kind": k, "icon": i, "budget": None} for n, k, i in SUGGESTED]
     db.kv_set("categories", cats)

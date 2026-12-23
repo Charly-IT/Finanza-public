@@ -11,7 +11,7 @@ import secrets
 from typing import Optional
 
 from .accounts import Accounts, _amount, _name
-from .db import Database
+from .db import Database, atomic
 
 ICONS = ("target", "home", "compass", "sun", "shield", "wallet", "coins", "brief", "book", "pie")
 MAX_GOALS = 40
@@ -112,6 +112,7 @@ class Goals:
             g["icon"] = body["icon"] if body["icon"] in ICONS else "target"
         return g
 
+    @atomic
     def add(self, body: dict) -> list[dict]:
         goals = self._all()
         if len(goals) >= MAX_GOALS:
@@ -123,6 +124,7 @@ class Goals:
         self.db.kv_set("goals", goals)
         return self.list()
 
+    @atomic
     def update(self, gid: str, body: dict) -> list[dict]:
         goals = self._all()
         for i, g in enumerate(goals):
@@ -132,6 +134,7 @@ class Goals:
                 return self.list()
         raise KeyError(gid)
 
+    @atomic
     def delete(self, gid: str) -> list[dict]:
         goals = [g for g in self._all() if g["id"] != gid]
         if len(goals) == len(self._all()):
@@ -139,6 +142,7 @@ class Goals:
         self.db.kv_set("goals", goals)
         return self.list()
 
+    @atomic
     def order(self, ids: list[str]) -> list[dict]:
         goals = self._all()
         pos = {g: i for i, g in enumerate(ids)}

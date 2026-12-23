@@ -6,14 +6,14 @@ import datetime as dt
 import re
 from typing import Optional
 
+from ..db import atomic
 from ..sources import SourceError
 from . import avis as av
 from . import perf
-from .fees import round_trip_cost, trade_fee, transaction_tax
-from .params import Params
+from .fees import trade_costs
 from .events import earnings_window
 from .fonds import judge_fund
-from .quality import assess_quality
+from .quality import grade
 from .regime import market_regime
 from .yahoo import Yahoo
 
@@ -78,7 +78,7 @@ class Analyse:
             nxt = (earnings_window(md.earnings_dates) or {}).get("next") or {}
             if nxt.get("days") is not None:
                 pro["days_to_earnings"] = nxt["days"]
-        quality = assess_quality(f)
+        quality = {"grade": grade(f)}
         reg = market_regime(md.benchmark.close) if len(md.benchmark) else {}
         qt = pro.get("quote_type") or "EQUITY"
         if qt in ("ETF", "MUTUALFUND", "CRYPTOCURRENCY", "INDEX"):
@@ -118,7 +118,7 @@ class Analyse:
 
     def brief(self, ticker: str) -> Optional[dict]:
         a = self._cached(ticker)
-        return {k: a.get(k) for k in ("decision", "score", "headline", "pepite")} if a else None
+        return {k: a.get(k) for k in ("decision", "score", "headline", "points", "pepite")} if a else None
 
     # --- cours --------------------------------------------------------------------------------------
     def chart(self, ticker: str, rng: str = "1a") -> dict:
@@ -151,9 +151,7 @@ class Analyse:
         fx = self.src.convert(1.0, q["currency"], cur) if q["currency"] != cur else 1.0
         px = q["price"] * fx
         qty = round(amount / px, 4)
-        par = Params()
-        rt = round_trip_cost(t, q["price"], qty, par)
-        buy = (trade_fee(par.fee_profile, amount / fx, qty, t) + transaction_tax(t, amount / fx, "buy")) * fx
+        buy, both = trade_costs(t, amount)
         lines: dict = {}
         for a in accounts:
             for x in (a.get("auto") or {}).get("lines") or []:
@@ -200,11 +198,11 @@ class Analyse:
             warn.append(f"Il te resterait {(cash - amount) / spent:.1f} mois de dépenses d'avance.".replace(".", ",", 1))
         if alike:
             warn.append("Son cours bouge presque comme " + ", ".join(x["name"] for x in alike[:2]) + " : la diversification progresse peu.")
-        if rt["pct_of_position"] > 1:
-            warn.append(f"Les frais d'un aller-retour coûteraient {rt['pct_of_position']:.1f} % du montant.".replace(".", ",", 1))
+        if both > 1:
+            warn.append(f"Les frais d'un aller-retour coûteraient {both:.1f} % du montant.".replace(".", ",", 1))
         gain = amount * 0.10
         return {"ticker": t, "name": q["name"], "price": q["price"], "currency": q["currency"], "amount": round(amount, 2), "qty": qty, "fees": round(buy, 2),
-                "round_trip_pct": round(rt["pct_of_position"], 2), "weight": round(weight, 1), "weight_before": round(before, 1),
+                "round_trip_pct": round(both, 2), "weight": round(weight, 1), "weight_before": round(before, 1),
                 "wealth_pct": round((have + amount) / wealth * 100, 1) if wealth > 0 else None, "cash_after": round(cash - amount, 2),
                 "worst_pct": round(worst * 100, 0) if p else None, "worst_loss": round(-(have + amount) * worst, 0) if p else None,
                 "volatility_pct": round(vol * 100, 0) if vol else None, "alike": alike, "warnings": warn, "tax_rate": tax,
@@ -217,10 +215,10 @@ class Analyse:
     def followed(self, t: str) -> bool:
         return any(w["ticker"] == t for w in self._watch())
 
-    def watch_list(self) -> list[dict]:
+    def watch_list(self, prices: bool = True) -> list[dict]:
         items = self._watch()
         quotes = {}
-        if items:
+        if items and prices:
             try:
                 quotes = {q["symbol"]: q for q in self.src.quotes([w["ticker"] for w in items])}
             except (SourceError, ValueError, KeyError):
@@ -235,16 +233,18 @@ class Analyse:
 
     def watch_add(self, ticker: str, name: str = "") -> list[dict]:
         t = clean(ticker)
-        items = [w for w in self._watch() if w["ticker"] != t]
-        if len(items) >= MAX_WATCH:
-            raise ValueError(f"La liste de suivi est limitée à {MAX_WATCH} actions.")
-        items.append({"ticker": t, "name": str(name or t).strip()[:80] or t, "added": dt.date.today().isoformat()})
-        self.db.kv_set("suivi", items)
+        with self.db.lock:
+            items = [w for w in self._watch() if w["ticker"] != t]
+            if len(items) >= MAX_WATCH:
+                raise ValueError(f"La liste de suivi est limitée à {MAX_WATCH} actions.")
+            items.append({"ticker": t, "name": str(name or t).strip()[:80] or t, "added": dt.date.today().isoformat()})
+            self.db.kv_set("suivi", items)
         return self.watch_list()
 
     def watch_remove(self, ticker: str) -> list[dict]:
         t = clean(ticker)
-        self.db.kv_set("suivi", [w for w in self._watch() if w["ticker"] != t])
+        with self.db.lock:
+            self.db.kv_set("suivi", [w for w in self._watch() if w["ticker"] != t])
         return self.watch_list()
 
     def watch_refresh(self, limit: int = 3) -> int:
@@ -265,6 +265,7 @@ class Analyse:
     def _flows(self) -> dict:
         return self.db.kv_get("versements", None) or {}
 
+    @atomic
     def flows_set(self, aid: str, body: dict) -> dict:
         d = str(body.get("date") or "")[:10]
         try:
@@ -288,6 +289,7 @@ class Analyse:
         self.db.kv_set("versements", fl)
         return fl
 
+    @atomic
     def flows_delete(self, aid: str, index: int) -> dict:
         fl = self._flows()
         lst = fl.get(aid) or []

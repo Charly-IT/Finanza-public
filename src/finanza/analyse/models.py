@@ -65,7 +65,6 @@ class MarketData:
     fundamentals: Fundamentals
     prices: Prices
     benchmark: Prices
-    clients: dict[str, Prices] = field(default_factory=dict)
     # Combien de dollars vaut une unité de la devise des comptes / de cotation.
     fin_to_usd: float = 1.0
     # Combien d'euros vaut une unité de la devise de cotation.
@@ -81,26 +80,3 @@ def safe_div(a: Optional[float], b: Optional[float]) -> Optional[float]:
     if b == 0:
         return None
     return a / b
-
-
-# --- Sérialisation (cache) -----------------------------------------------------------
-
-def market_data_to_dict(md: "MarketData") -> dict:
-    from dataclasses import asdict
-    return asdict(md)
-
-
-def market_data_from_dict(d: dict) -> "MarketData":
-    f = d["fundamentals"]
-    years = [YearData(**y) for y in f.get("years", [])]
-    fund = Fundamentals(**{**f, "years": years})
-    return MarketData(
-        fundamentals=fund,
-        prices=Prices(**d["prices"]),
-        benchmark=Prices(**d["benchmark"]),
-        clients={k: Prices(**v) for k, v in d.get("clients", {}).items()},
-        fin_to_usd=d.get("fin_to_usd", 1.0),
-        quote_to_eur=d.get("quote_to_eur", 1.0),
-        as_of=d.get("as_of", ""),
-        earnings_dates=list(d.get("earnings_dates", [])),
-    )

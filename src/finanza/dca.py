@@ -12,6 +12,7 @@ import secrets
 from .accounts import _amount, _name
 from .analyse.perf import xirr
 from .analyse.service import clean
+from .db import atomic
 from .sources import SourceError
 
 KEY = "dca"
@@ -69,19 +70,27 @@ class Dca:
         if start < dt.date.today() - dt.timedelta(days=365 * 15):
             raise ValueError("Date trop ancienne.")
         q = self.ana.src.quote(t)                       # vérifie que le titre existe
-        plans = self._all()
-        if len(plans) >= 30:
-            raise ValueError("30 plans au plus.")
         aid = body.get("account") or None
         if aid and aid not in {a["id"] for a in self.acc._list()}:
             raise ValueError("Compte introuvable.")
-        plans.append({"id": "d" + secrets.token_hex(4), "ticker": t, "name": _name(body.get("name")) or _name(q["name"]), "amount": amount, "every": every,
+        self._append({"id": "d" + secrets.token_hex(4), "ticker": t, "name": _name(body.get("name")) or _name(q["name"]), "amount": amount, "every": every,
                       "start": start.isoformat(), "account": aid, "currency": q["currency"], "on": True, "buys": [], "skipped": []})
-        self.db.kv_set(KEY, plans)
         self.record()
         return self.list()
 
+    @atomic
+    def _append(self, plan: dict) -> None:
+        plans = self._all()
+        if len(plans) >= 30:
+            raise ValueError("30 plans au plus.")
+        self.db.kv_set(KEY, [*plans, plan])
+
     def update(self, pid: str, body: dict) -> list[dict]:
+        self._change(pid, body)
+        return self.list()
+
+    @atomic
+    def _change(self, pid: str, body: dict) -> None:
         plans = self._all()
         p = next((x for x in plans if x["id"] == pid), None)
         if p is None:
@@ -102,13 +111,13 @@ class Dca:
             p["skipped"] = sorted({*p["skipped"], str(body["skip"])[:10]})
             p["buys"] = [b for b in p["buys"] if b["d"] != body["skip"]]
         self.db.kv_set(KEY, plans)
-        return self.list()
 
     def delete(self, pid: str) -> list[dict]:
-        plans = [x for x in self._all() if x["id"] != pid]
-        if len(plans) == len(self._all()):
-            raise KeyError(pid)
-        self.db.kv_set(KEY, plans)
+        with self.db.lock:
+            plans = [x for x in self._all() if x["id"] != pid]
+            if len(plans) == len(self._all()):
+                raise KeyError(pid)
+            self.db.kv_set(KEY, plans)
         return self.list()
 
     def record(self) -> int:
@@ -132,13 +141,14 @@ class Dca:
                 if i < len(ds) and cs[i]:
                     news.setdefault(p["id"], []).append({"d": d.isoformat(), "px": round(cs[i], 6), "amount": p["amount"], "q": round(p["amount"] / cs[i], 8)})
         if news:
-            plans = self._all()                          # relu : un plan a pu changer pendant la lecture des cours
-            for p in plans:
-                have = {b["d"] for b in p["buys"]} | set(p["skipped"])
-                fresh = [b for b in news.get(p["id"], []) if b["d"] not in have]
-                p["buys"] = sorted(p["buys"] + fresh, key=lambda b: b["d"])
-                n += len(fresh)
-            self.db.kv_set(KEY, plans)
+            with self.db.lock:
+                plans = self._all()                      # relu : un plan a pu changer pendant la lecture des cours
+                for p in plans:
+                    have = {b["d"] for b in p["buys"]} | set(p["skipped"])
+                    fresh = [b for b in news.get(p["id"], []) if b["d"] not in have]
+                    p["buys"] = sorted(p["buys"] + fresh, key=lambda b: b["d"])
+                    n += len(fresh)
+                self.db.kv_set(KEY, plans)
         return n
 
     def list(self) -> list[dict]:

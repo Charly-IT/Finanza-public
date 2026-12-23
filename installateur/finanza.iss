@@ -1,8 +1,17 @@
 ﻿; Installateur Windows de Finanza (Inno Setup 6, gratuit). Fabriqué par GitHub Actions : voir .github/workflows/release.yml
-; Contenu attendu dans build\ : python\ (Python embarqué, son ._pth et Lib\site-packages) et app\finanza\ (le code).
+; Contenu attendu dans build\ : python\ (Python embarqué, son ._pth et Lib\site-packages), app\finanza\ (le code) et runtime.txt.
+;
+; Trois façons de s'en servir :
+; - à la main : l'assistant habituel ;
+; - /MAJ=chaud (lancé par Finanza, updater.py) : ne remplace que le code, pendant que Finanza tourne. Refusé (code de sortie 7) si
+;   runtime.txt, l'empreinte de Python et des bibliothèques, n'est pas celle déjà installée ;
+; - /RELANCE=fond, fenetre ou non (lancé par Finanza) : installation complète sans rien montrer, puis Finanza repart comme il était,
+;   même si l'installation a échoué.
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
+#define Runtime Trim(FileRead(FileOpen("..\build\runtime.txt")))
+#define User32 "user32.dll"
 
 [Setup]
 AppId={{3D36CE12-19CA-49DB-A10A-BB905A5A6891}
@@ -35,6 +44,8 @@ WizardSmallImageFile=images\logo.png
 WizardSizePercent=110
 CloseApplications=force
 RestartApplications=no
+; Journal « Setup Log … » dans le dossier temporaire de Windows : dit pourquoi une installation a échoué
+SetupLogging=yes
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 ShowLanguageDialog=yes
@@ -248,24 +259,27 @@ Name: "startup"; Description: "{cm:Startup}"
 Name: "ia"; Description: "{cm:Ia}"; Flags: unchecked
 
 [InstallDelete]
-; le code est remplacé en entier à chaque mise à jour (les données, elles, sont ailleurs et ne sont jamais touchées)
-Type: filesandordirs; Name: "{app}\app"
+; le code et les bibliothèques sont remplacés en entier (les données, elles, sont ailleurs et ne sont jamais touchées)
+Type: filesandordirs; Name: "{app}\app-neuf"
+Type: filesandordirs; Name: "{app}\app"; Check: not Chaud
+Type: filesandordirs; Name: "{app}\app-avant"; Check: not Chaud
+Type: filesandordirs; Name: "{app}\app-ko"; Check: not Chaud
+Type: filesandordirs; Name: "{app}\Lib"; Check: not Chaud
 
 [Files]
-Source: "..\build\python\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "..\build\python\pythonw.exe"; DestDir: "{app}"; DestName: "Finanza.exe"; Flags: ignoreversion
-Source: "..\build\app\*"; DestDir: "{app}\app"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "finanza.ico"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\build\python\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: not Chaud
+Source: "..\build\python\pythonw.exe"; DestDir: "{app}"; DestName: "Finanza.exe"; Flags: ignoreversion; Check: not Chaud
+Source: "..\build\app\*"; DestDir: "{app}\{code:DossierDuCode}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "finanza.ico"; DestDir: "{app}"; Flags: ignoreversion; Check: not Chaud
+Source: "..\build\runtime.txt"; DestDir: "{app}"; Flags: ignoreversion; Check: not Chaud
 
 [Icons]
-Name: "{autoprograms}\Finanza"; Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{app}"; IconFilename: "{app}\finanza.ico"; AppUserModelID: "Finanza.Finanza"
-Name: "{autodesktop}\Finanza"; Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{app}"; IconFilename: "{app}\finanza.ico"; AppUserModelID: "Finanza.Finanza"; Tasks: desktopicon
-Name: "{userstartup}\Finanza"; Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur --arriere-plan"; WorkingDir: "{app}"; IconFilename: "{app}\finanza.ico"; Tasks: startup
+Name: "{autoprograms}\Finanza"; Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{app}"; IconFilename: "{app}\finanza.ico"; AppUserModelID: "Finanza.Finanza"; Check: Icone('{autoprograms}')
+Name: "{autodesktop}\Finanza"; Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{app}"; IconFilename: "{app}\finanza.ico"; AppUserModelID: "Finanza.Finanza"; Tasks: desktopicon; Check: Icone('{autodesktop}')
+Name: "{userstartup}\Finanza"; Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur --arriere-plan"; WorkingDir: "{app}"; IconFilename: "{app}\finanza.ico"; Tasks: startup; Check: Icone('{userstartup}')
 
 [Run]
 Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{app}"; Description: "{cm:Open}"; Flags: nowait postinstall skipifsilent
-; après une mise à jour lancée depuis l'app (installation silencieuse), Finanza redémarre tout seul
-Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{app}"; Flags: nowait; Check: WizardSilent
 
 [UninstallRun]
 ; ne ferme que le Finanza de ce dossier (un autre programme du même nom n'est pas touché)
@@ -276,14 +290,144 @@ Type: files; Name: "{app}\langue.txt"
 Type: files; Name: "{app}\ia.txt"
 Type: filesandordirs; Name: "{app}\__pycache__"
 Type: filesandordirs; Name: "{app}\app"
+Type: filesandordirs; Name: "{app}\app-avant"
+Type: filesandordirs; Name: "{app}\app-neuf"
+Type: filesandordirs; Name: "{app}\app-ko"
 Type: filesandordirs; Name: "{app}\Lib"
 
 [Code]
+var
+  Dossier: String;   // là où Finanza est installé
+  Suite: String;     // installation lancée par Finanza : ce qui repart ensuite (fenetre, reduite, fond, non). Vide : lancée à la main
+
+function FindWindowEx(Parent, Apres: HWND; Classe: Cardinal; Titre: String): HWND;
+  external 'FindWindowExW@{#User32} stdcall';
+function GetClassName(Fenetre: HWND; Nom: String; Max: Integer): Integer;
+  external 'GetClassNameW@{#User32} stdcall';
+function GetForegroundWindow: HWND;
+  external 'GetForegroundWindow@{#User32} stdcall';
+function GetWindowLong(Fenetre: HWND; Quoi: Integer): Longint;
+  external 'GetWindowLongW@{#User32} stdcall';
+function SetWindowLong(Fenetre: HWND; Quoi: Integer; Valeur: Longint): Longint;
+  external 'SetWindowLongW@{#User32} stdcall';
+function SetLayeredWindowAttributes(Fenetre: HWND; Couleur: Cardinal; Alpha: Byte; Quoi: Cardinal): Boolean;
+  external 'SetLayeredWindowAttributes@{#User32} stdcall';
+
+// Mise à jour à chaud : seul le code change, Finanza continue de tourner
+function Chaud: Boolean;
+begin
+  Result := ExpandConstant('{param:MAJ|}') = 'chaud';
+end;
+
+function DossierDuCode(Param: String): String;
+begin
+  if Chaud then Result := 'app-neuf' else Result := 'app';
+end;
+
+// Une mise à jour lancée par Finanza ne remet pas une icône que l'utilisateur a supprimée
+function Icone(Ou: String): Boolean;
+begin
+  Result := not Chaud and ((Suite = '') or FileExists(ExpandConstant(Ou) + '\Finanza.lnk'));
+end;
+
+// La fenêtre de Finanza (Windows Forms), et pas un dossier ouvert ou un autre programme du même nom
+function LaFenetre: HWND;
+var
+  Classe: String;
+begin
+  Result := FindWindowEx(0, 0, 0, 'Finanza');
+  while Result <> 0 do
+  begin
+    SetLength(Classe, 100);
+    GetClassName(Result, Classe, 100);
+    if Pos('WindowsForms10.', Classe) = 1 then Exit;
+    Result := FindWindowEx(0, Result, 0, 'Finanza');
+  end;
+end;
+
+// Jusqu'à la 1.14, Finanza appelle l'installateur ainsi : /SILENT /SUPPRESSMSGBOXES /NORESTART /CLOSEAPPLICATIONS, puis s'arrête.
+// (Un installateur ne peut pas se relancer lui-même : Inno Setup verrouille son propre fichier.)
+function InitializeSetup: Boolean;
+var
+  Args: String;
+  I: Integer;
+  Fenetre: HWND;
+begin
+  Result := True;
+  Fenetre := LaFenetre;
+  Suite := ExpandConstant('{param:RELANCE|}');
+  for I := 1 to ParamCount do
+    Args := Args + ' ' + Uppercase(ParamStr(I));
+  if (Suite = '') and (Pos(' /SILENT', Args) > 0) and (Pos(' /CLOSEAPPLICATIONS', Args) > 0) then
+    if Fenetre <> 0 then Suite := 'fenetre' else Suite := 'fond';
+  // La fenêtre revient comme elle était : devant si elle était devant, sinon dans la barre des tâches
+  if (Suite = 'fenetre') and (GetForegroundWindow <> Fenetre) then Suite := 'reduite';
+  if Suite <> '' then Log('Lancé par Finanza, suite : ' + Suite);
+end;
+
+// Lancée par Finanza, l'installation ne montre rien : ni fenêtre de progression, ni bouton dans la barre des tâches
+procedure InitializeWizard;
+begin
+  Dossier := WizardDirValue;
+  if Suite <> '' then
+  begin
+    SetWindowLong(WizardForm.Handle, -20, GetWindowLong(WizardForm.Handle, -20) or $08080080);   // transparente, sans bouton, ne prend pas la main
+    SetLayeredWindowAttributes(WizardForm.Handle, 0, 0, 2);
+  end;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  Ici: AnsiString;
+begin
+  Dossier := ExpandConstant('{app}');
+  if Chaud and (not LoadStringFromFile(Dossier + '\runtime.txt', Ici) or (Trim(String(Ici)) <> '{#Runtime}')) then
+    Result := 'runtime';
+end;
+
+// Un fichier peut être en train d'être lu (antivirus, page ouverte) : on insiste quelques secondes
+function Renomme(De, A: String): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := 1 to 60 do
+  begin
+    Result := RenameFile(De, A);
+    if Result then Exit;
+    Sleep(250);
+  end;
+end;
+
+// L'ancien code reste à côté : Finanza y revient tout seul si le nouveau ne démarre pas
+procedure Echange;
+begin
+  DelTree(Dossier + '\app-avant', True, True, True);
+  if Renomme(Dossier + '\app', Dossier + '\app-avant') then
+    if not Renomme(Dossier + '\app-neuf', Dossier + '\app') then
+      RenameFile(Dossier + '\app-avant', Dossier + '\app');
+end;
+
+// Réussie ou non, une installation complète lancée par Finanza le remet en marche
+procedure DeinitializeSetup;
+var
+  Code: Integer;
+begin
+  if Dossier <> '' then
+    if Suite = 'fenetre' then
+      Exec(Dossier + '\Finanza.exe', '-m finanza.lanceur', Dossier, SW_SHOWNORMAL, ewNoWait, Code)
+    else if Suite = 'reduite' then
+      Exec(Dossier + '\Finanza.exe', '-m finanza.lanceur --reduite', Dossier, SW_SHOWNORMAL, ewNoWait, Code)
+    else if Suite = 'fond' then
+      Exec(Dossier + '\Finanza.exe', '-m finanza.lanceur --arriere-plan', Dossier, SW_SHOWNORMAL, ewNoWait, Code);
+end;
+
 // La langue choisie à l'installation est celle de l'app au premier lancement
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
+    if Chaud then Echange;
     SaveStringToFile(ExpandConstant('{app}\langue.txt'), ActiveLanguage, False);
     // Case « IA locale » : Finanza l'installe lui-même au premier lancement (jamais lors d'une mise à jour silencieuse)
     if (not WizardSilent) and WizardIsTaskSelected('ia') then

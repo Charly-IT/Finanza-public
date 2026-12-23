@@ -1,5 +1,6 @@
 """Connexion bancaire Enable Banking : clé chiffrée, accord à usage unique, soldes et opérations sans doublon."""
 import base64
+import datetime as dt
 import json
 import secrets
 import urllib.parse
@@ -137,3 +138,206 @@ def test_parcours(tmp_path):
     assert MARK not in json.dumps(exp)
     st = c.delete("/api/bank/sessions/S1").json()
     assert st["sessions"] == [] and not {a["name"]: a for a in c.get("/api/accounts").json()}["Compte chèques"]["linked"]
+
+
+# --- une banque reliée ne double jamais un compte ----------------------------------------------------------
+JOUR = dt.date.today()
+
+
+class Banque:
+    """Fausse banque : chaque accord donne de nouveaux identifiants aux mêmes comptes, comme la vraie."""
+    def __init__(self, tmp_path):
+        self.app = create_app(str(tmp_path / "f.db"), lock=False, defaults=True)
+        self.c = TestClient(self.app)
+        self.b = next(t.__self__ for t, _ in self.app.state.tasks if t.__name__ == "sync")
+        self.b.http = self.http
+        self.n, self.asked, self.over, self.down = 0, [], set(), False
+        self.accounts = [{"name": "Compte chèques", "cash_account_type": "CACC", "identification_hash": "H1", "currency": "EUR", "bal": 1234.56},
+                         {"name": "Livret A", "cash_account_type": "SVGS", "identification_hash": "H2", "currency": "EUR", "bal": 3000}]
+        self.tx = [{"booking_date": (JOUR - dt.timedelta(days=4)).isoformat(), "entry_reference": "R1", "transaction_amount": {"amount": "29.94", "currency": "EUR"},
+                    "credit_debit_indicator": "DBIT", "creditor": {"name": "LIDL"}, "status": "BOOK"}]
+        self.c.post("/api/bank/config", json={"app_id": "12345678-aaaa-bbbb", "pem": pem()})
+
+    def http(self, method, url, headers, body=None):
+        from finanza.sources import Unreachable
+        path = urllib.parse.urlsplit(url).path
+        self.asked.append((method, path))
+        if self.down:
+            raise Unreachable("Plateforme injoignable. Réessaie plus tard.")
+        if path == "/application":
+            return 200, {"name": "Mon Finanza"}
+        if path == "/aspsps":
+            return 200, {"aspsps": [{"name": "Banque Test", "country": "FR", "maximum_consent_validity": 15552000}, {"name": "Courte", "country": "FR", "maximum_consent_validity": 7776000}]}
+        if path == "/auth":
+            self.auth = json.loads(body)
+            return 200, {"url": "https://banque.example/consent"}
+        if method == "DELETE":
+            return 200, {}
+        if path == "/sessions":
+            self.n += 1
+            return 200, {"session_id": f"S{self.n}", "access": {"valid_until": (JOUR + dt.timedelta(days=90)).isoformat() + "T00:00:00Z"},
+                         "accounts": [{**{k: v for k, v in a.items() if k != "bal"}, "uid": f"U{self.n}-{i}"} for i, a in enumerate(self.accounts)]}
+        if path.startswith("/sessions/"):
+            n = path.rsplit("/S", 1)[1]
+            return 200, {"accounts_data": [{"uid": f"U{n}-{i}", "identification_hash": a["identification_hash"]} for i, a in enumerate(self.accounts)]}
+        uid = path.split("/")[2]
+        n, i = uid[1:].split("-")
+        if f"S{n}" in self.over:
+            return 401, {"message": "Session is expired", "error": "EXPIRED_SESSION"}
+        a = self.accounts[int(i)]
+        if path.endswith("/balances"):
+            return 200, {"balances": [{"balance_type": "ITAV", "balance_amount": {"amount": str(a["bal"]), "currency": a["currency"]}}]}
+        return 200, {"transactions": self.tx if i == "0" else []}
+
+    def relier(self, banque="Banque Test"):
+        self.c.get("/api/bank/banks?country=FR")
+        self.c.post("/api/bank/start", json={"bank": banque, "country": "FR", "origin": "http://127.0.0.1:8780"})
+        st = self.b._st()["pending"]["state"]
+        r = self.c.post("/api/bank/finish", json={"url": f"https://exemple.fr/?code=C&state={urllib.parse.quote(st)}"})
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    def comptes(self):
+        return {a["name"]: a for a in self.c.get("/api/accounts").json()}
+
+    def total(self):
+        return self.c.get("/api/wealth").json()["total"]
+
+
+def test_renouvellement_garde_les_memes_comptes(tmp_path):
+    b = Banque(tmp_path)
+    b.relier()
+    avant = b.comptes()
+    assert b.total() == 4234.56 and len(avant) == 2
+    st = b.relier()                                                                     # trois mois plus tard : nouvel accord, nouveaux identifiants
+    apres = b.comptes()
+    assert len(apres) == 2 and b.total() == 4234.56
+    assert {n: a["id"] for n, a in avant.items()} == {n: a["id"] for n, a in apres.items()}
+    assert [s["id"] for s in st["sessions"]] == ["S2"] and st["sessions"][0]["accounts"] == ["Compte chèques", "Livret A"]
+    assert b.c.get("/api/budget/tx").json()["count"] == 1
+    # le compte renommé et la banque retirée puis remise : c'est toujours le même compte
+    b.c.put(f"/api/accounts/{avant['Compte chèques']['id']}", json={"name": "Commun"})
+    b.c.delete("/api/bank/sessions/S2")
+    assert not b.comptes()["Commun"]["linked"]
+    b.relier()
+    assert set(b.comptes()) == {"Commun", "Livret A"} and b.total() == 4234.56
+
+
+def test_compte_relie_avant_la_1_15(tmp_path):
+    b = Banque(tmp_path)
+    b.relier()
+    with b.b.db.lock:                                                                    # comme l'enregistrait la 1.14 : pas d'empreinte
+        accs = b.b.db.kv_get("accounts")
+        for a in accs:
+            a["bank"] = {k: a["bank"][k] for k in ("uid", "session")}
+        b.b.db.kv_set("accounts", accs)
+    b.c.post("/api/bank/sync")
+    assert ("GET", "/sessions/S1") in b.asked and [a["bank"]["key"] for a in b.b.acc.list()] == ["H1", "H2"]
+    b.asked.clear()
+    b.c.post("/api/bank/sync")
+    assert ("GET", "/sessions/S1") not in b.asked                                        # demandée une seule fois
+    # accord déjà terminé avant la mise à jour : reconnu à la banque et au nom
+    with b.b.db.lock:
+        accs = b.b.db.kv_get("accounts")
+        for a in accs:
+            a["bank"].pop("key")
+        b.b.db.kv_set("accounts", accs)
+    b.relier()
+    assert len(b.comptes()) == 2 and b.total() == 4234.56
+
+
+def test_accord_termine(tmp_path):
+    b = Banque(tmp_path)
+    b.relier()
+    said = []
+    b.app.state.alerts.notify = lambda t, m: said.append((t, m)) or True
+    b.over.add("S1")
+    r = b.c.post("/api/bank/sync").json()
+    assert "a pris fin" in r["error"] and r["sessions"][0]["ended"]
+    b.asked.clear()
+    b.c.post("/api/bank/sync")
+    assert not b.asked                                                                    # plus aucune demande inutile
+    b.app.state.alerts.check()
+    b.app.state.alerts.check()
+    assert [t for t, _ in said if "Banque Test" in t] == ["Accord de Banque Test à renouveler"]          # prévenu une seule fois
+    st = b.relier()
+    assert not st["sessions"][0]["ended"] and st["error"] is None and len(st["sessions"]) == 1
+
+
+def test_rappel_avant_la_fin(tmp_path):
+    b = Banque(tmp_path)
+    b.relier()
+    said = []
+    b.app.state.alerts.notify = lambda t, m: said.append((t, m)) or True
+    def fin(jours):
+        with b.b.db.lock:
+            d = b.b._st()
+            d["sessions"][0]["until"] = (JOUR + dt.timedelta(days=jours)).isoformat()
+            b.b.db.kv_set("bank", d)
+        b.app.state.alerts.check()
+        return [m for t, m in said if "Banque Test" in t]
+    assert fin(11) == []
+    assert len(fin(10)) == 1 and "dans 10 jours" in said[-1][1]
+    assert len(fin(5)) == 1
+    assert len(fin(-1)) == 2 and "a pris fin" in said[-1][1]
+
+
+def test_compte_deja_note_a_la_main(tmp_path):
+    b = Banque(tmp_path)
+    mien = b.c.post("/api/accounts", json={"name": "Mon compte", "type": "courant", "balance": "1200", "date": (JOUR - dt.timedelta(days=9)).isoformat()}).json()["id"]
+    rel = "Date;Libellé;Montant\n" + f"{JOUR - dt.timedelta(days=5):%d/%m/%Y};CB LIDL 4242;-29,94\n{JOUR - dt.timedelta(days=8):%d/%m/%Y};CB BOULANGERIE;-4,10\n"
+    b.c.post("/api/budget/import", json={"data": base64.b64encode(rel.encode()).decode(), "account": mien})
+    st = b.relier()
+    assert [(x["name"], [o["name"] for o in x["old"]]) for x in st["same"]] == [("Compte chèques", ["Mon compte"])]     # le livret, lui, n'a pas de jumeau
+    nouveau = st["same"][0]["id"]
+    assert b.c.post("/api/bank/same", json={"id": nouveau, "old": "inconnu"}).status_code == 404
+    st = b.c.post("/api/bank/same", json={"id": nouveau, "old": mien}).json()
+    assert st["same"] == [] and st["sessions"][0]["accounts"] == ["Mon compte", "Livret A"]
+    accs = b.comptes()
+    assert set(accs) == {"Mon compte", "Livret A"} and accs["Mon compte"]["id"] == mien and accs["Mon compte"]["linked"] and b.total() == 4234.56
+    assert [h["amount"] for h in b.c.get(f"/api/accounts/{mien}").json()["history"]] == [1234.56, 1200]                  # l'historique est gardé
+    tx = b.c.get("/api/budget/tx").json()["items"]
+    assert sorted(t["amount"] for t in tx) == [-29.94, -4.1] and {t["account"] for t in tx} == {mien}                    # l'achat n'est pas en double
+    b.c.post("/api/bank/sync")
+    assert b.c.get("/api/budget/tx").json()["count"] == 2
+    b.relier()
+    assert set(b.comptes()) == {"Mon compte", "Livret A"} and b.b.state()["same"] == []
+
+
+def test_autre_compte_que_celui_note_a_la_main(tmp_path):
+    b = Banque(tmp_path)
+    b.c.post("/api/accounts", json={"name": "Compte joint", "type": "courant", "balance": "50"})
+    st = b.relier()
+    st = b.c.post("/api/bank/same", json={"id": st["same"][0]["id"], "old": ""}).json()
+    assert st["same"] == [] and set(b.comptes()) == {"Compte joint", "Compte chèques", "Livret A"} and b.total() == 4284.56
+    b.relier()
+    assert b.b.state()["same"] == []                                                      # on ne redemande pas
+
+
+def test_devise_emprunt_et_duree(tmp_path):
+    b = Banque(tmp_path)
+    b.accounts = [{"name": "Euros", "cash_account_type": "CACC", "identification_hash": "H1", "currency": "EUR", "bal": 100},
+                  {"name": "Livres", "cash_account_type": "CACC", "identification_hash": "H1", "currency": "GBP", "bal": 200},
+                  {"name": "Prêt", "cash_account_type": "LOAN", "identification_hash": "H3", "currency": "EUR", "bal": -5000}]
+    b.b.bud.convert = lambda v, frm, to: v * {"GBP": 1.15}[frm]
+    b.relier()
+    accs = b.comptes()
+    assert round(accs["Livres"]["balance"], 2) == 230 and accs["Prêt"]["type"] == "emprunt" and accs["Prêt"]["balance"] == 5000
+    assert b.total() == 100 + 230 - 5000
+    b.relier()
+    assert set(b.comptes()) == {"Euros", "Livres", "Prêt"}                                # même numéro, deux devises : deux comptes
+    fin = lambda: dt.datetime.fromisoformat(b.auth["access"]["valid_until"]).date() - dt.datetime.now(dt.timezone.utc).date()
+    assert 178 <= fin().days <= 180                                                        # la durée la plus longue permise par la banque
+    b.relier("Courte")
+    assert 88 <= fin().days <= 90
+
+
+def test_banque_injoignable(tmp_path):
+    b = Banque(tmp_path)
+    b.relier()
+    lu = b.b._st()["last_sync"]
+    b.down = True
+    r = b.c.post("/api/bank/sync")
+    assert r.status_code == 200 and "injoignable" in r.json()["error"] and b.total() == 4234.56 and r.json()["last_sync"] == lu
+    import time
+    assert b.b._st()["synced_at"] < time.time() - 5 * 3600                                 # nouvel essai au prochain passage, pas dans six heures

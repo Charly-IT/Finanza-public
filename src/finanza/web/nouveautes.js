@@ -1,0 +1,74 @@
+/* Finanza : la fenêtre des nouveautés. Elle s'ouvre une seule fois après une mise à jour, puis à la demande (Réglages › Mises à jour).
+   Une entrée par version qui apporte quelque chose, la plus récente d'abord. Une version de corrections n'en a pas : rien ne s'ouvre.
+   Une entrée : v, deux dessins (NV_ART) avec leur légende, un bouton facultatif, et des parties de trois points, tous vrais et courts. */
+const NV = [
+  { v: "1.15.0", art: [["maj", "Mise à jour en arrière-plan"], ["code", "Code oublié"]], go: ["#/reglages/maj", "Régler les mises à jour"], parts: [
+    { cat: "Mises à jour", t: "Finanza se met à jour sans te déranger",
+      p: "Les nouvelles versions s'installent en arrière-plan, quand tu n'utilises pas Finanza. Cette fenêtre te montre ensuite ce qui a changé.",
+      l: [["sync", "Rien ne se ferme", "Ta fenêtre reste ouverte et la page se recharge toute seule."],
+        ["shield", "Retour automatique", "Si une version ne démarre pas, la précédente reprend sa place."],
+        ["gear", "À ton rythme", "Tu peux aussi installer les mises à jour toi-même."]] },
+    { cat: "Sécurité", t: "Code oublié ? Windows Hello prend le relais",
+      p: "Sur l'écran de verrouillage de ton PC, touche « Code oublié ? » : Windows vérifie que c'est toi, puis tu choisis un nouveau code.",
+      l: [["scan", "Visage, empreinte ou PIN", "Ce que tu utilises déjà pour ouvrir Windows."],
+        ["wallet", "Rien n'est effacé", "Tes comptes, ton budget et tes réglages restent en place."],
+        ["device", "Appareils protégés", "Tes autres appareils devront se reconnecter."]] },
+    { up: true, cat: "Banque", t: "Ta banque, sans doublon",
+      p: "Une opération saisie à la main ou importée d'un relevé n'est plus comptée une seconde fois quand ta banque l'envoie.",
+      l: [["list", "Même compte ?", "Finanza te demande si un compte relié est l'un de ceux que tu suis déjà."],
+        ["cal", "Accord à renouveler", "Finanza te prévient dix jours avant la fin de l'accès à ta banque."],
+        ["coins", "Autres devises", "Un compte en devise étrangère est converti au cours du jour."]] },
+    { up: true, cat: "Partout", t: "Des pages toujours à jour",
+      p: "Une page laissée ouverte suit tes données toute seule, même quand le changement vient de ton téléphone.",
+      l: [["trend", "Sans attente", "Un site de cours en panne ne ralentit plus Finanza."],
+        ["expand", "Ouverture plus rapide", "La fenêtre s'affiche sans attendre la fin du chargement."],
+        ["globe", "Six langues complètes", "Anglais, espagnol, allemand, italien, portugais et néerlandais."]] },
+  ] },
+];
+
+/* Les dessins, aux couleurs du thème (220 × 128) */
+const NV_ART = {
+  maj: `<rect class="nv-c0" x="30" y="8" width="138" height="88" rx="11"/><rect class="nv-c1" x="44" y="20" width="138" height="92" rx="11"/>
+    <rect class="nv-f" x="56" y="31" width="13" height="13" rx="4"/><rect class="nv-t2" x="75" y="35" width="32" height="5" rx="2.5"/><rect class="nv-t1" x="56" y="54" width="46" height="8" rx="4"/>
+    <path class="nv-ar" d="M56 100V94C68 92 76 95 88 88S110 86 122 78 148 76 170 62V100Z"/><path class="nv-li" pathLength="1" d="M56 94C68 92 76 95 88 88S110 86 122 78 148 76 170 62"/>
+    <circle class="nv-bd" cx="182" cy="106" r="19"/><circle class="nv-r0" cx="182" cy="106" r="11"/><circle class="nv-r1" pathLength="1" cx="182" cy="106" r="11"/><path class="nv-ok" d="m177.5 106.3 3.2 3.2 6-6.3"/>`,
+  code: `<rect class="nv-c1" x="58" y="8" width="104" height="104" rx="22"/>
+    <g class="nv-ic" transform="translate(85 20) scale(2.08)"><path d="M4 8V6a2 2 0 0 1 2-2h2M16 4h2a2 2 0 0 1 2 2v2M20 16v2a2 2 0 0 1-2 2h-2M8 20H6a2 2 0 0 1-2-2v-2M9 9.5v1M15 9.5v1M12 9.5V13h-1M9.5 16a3.5 3.5 0 0 0 5 0"/></g>
+    ${[85, 95, 105, 115, 125, 135].map((x, i) => `<circle class="${i < 4 ? "nv-f" : "nv-t2"}" cx="${x}" cy="92" r="3"/>`).join("")}
+    <circle class="nv-bd" cx="166" cy="104" r="19"/><g class="nv-ok" transform="translate(154.6 91.6) scale(.95)"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 7.7-1.5"/></g>`,
+};
+
+const nvNum = (v) => { const m = /^(\d+)\.(\d+)\.(\d+)/.exec(v || ""); return m ? m[1] * 1e6 + m[2] * 1e3 + +m[3] : 0; };
+const nvSince = (v) => NV.filter((x) => nvNum(x.v) > nvNum(v) && nvNum(x.v) <= nvNum(state.version)).slice(0, 3);
+
+function nvOpen(list, first) {
+  const el = document.createElement("div"), back = document.activeElement, { art, go } = list[0];
+  el.className = "gd-back nv-back";
+  el.innerHTML = `<div class="nv" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="nv_t">
+    <div class="nv-ban" aria-hidden="true"><svg class="nv-bg" viewBox="0 0 640 200" preserveAspectRatio="none"><path d="M0 168C60 160 96 176 150 150S250 142 312 116 420 122 480 84 580 66 640 30V200H0Z"/></svg>
+      ${art.map(([k, t]) => `<figure><svg viewBox="0 0 220 128">${NV_ART[k]}</svg><figcaption>${t}</figcaption></figure>`).join("")}</div>
+    <div class="nv-head"><h2 id="nv_t">${first ? "Finanza a été mis à jour" : "Nouveautés"}</h2><button class="icon-btn" type="button" data-nv-x aria-label="Fermer">${shIcon("close")}</button></div>
+    <div class="nv-body" tabindex="0" role="document">${list.flatMap((x) => x.parts).map((s) => `<section><p class="nv-k"><span class="pill${s.up ? " up" : ""}">${s.up ? "Amélioré" : "Nouveau"}</span><span>${s.cat}</span></p>
+      <h3>${s.t}</h3><p>${s.p}</p><ul>${s.l.map(([i, b, t]) => `<li><span class="gd-pi">${shIcon(i)}</span><span><b>${b}</b><small>${t}</small></span></li>`).join("")}</ul></section>`).join("")}</div>
+    <div class="nv-foot">${go ? `<a class="btn secondary" href="${go[0]}" data-nv-x>${go[1]}</a>` : ""}<button class="btn" type="button" data-nv-x>Continuer</button></div></div>`;
+  const close = () => {
+    el.remove(); document.documentElement.classList.remove("gd-on");
+    if (first) send("/nouveautes/vu", "POST").catch(() => { /* hors ligne : elle reviendra une fois */ });
+    if (back && back.isConnected) back.focus({ preventScroll: true });
+  };
+  el.addEventListener("click", (e) => { if (e.target === el || e.target.closest("[data-nv-x]")) close(); });
+  el.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") return close();
+    if (e.key !== "Tab") return;
+    const f = [...el.querySelectorAll("button, a, .nv-body")], i = f.indexOf(document.activeElement), n = f.length;      // le clavier reste dans la fenêtre
+    e.preventDefault(); f[(i + (e.shiftKey ? n - 1 : 1)) % n].focus();
+  });
+  document.body.appendChild(el);
+  document.documentElement.classList.add("gd-on");
+  el.querySelector(matchMedia("(hover: none)").matches ? ".nv" : ".nv-foot button").focus({ preventScroll: true });
+}
+
+async function nvBoot() {
+  if (document.querySelector(".gd-back")) return;             // mise en route ouverte
+  try { const l = nvSince((await api("/nouveautes")).seen); if (l.length) nvOpen(l, true); } catch { /* verrouillé ou hors ligne */ }
+}

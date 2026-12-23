@@ -11,6 +11,7 @@ from typing import Optional
 
 from . import pays
 from .accounts import _amount
+from .db import atomic
 
 KEY = "impots"
 # Campagne française 2026 (ouverture ; limites en ligne des zones 1, 2 et 3). Les années suivantes sont estimées : même jour de la semaine.
@@ -123,6 +124,7 @@ class Taxes:
         return {"country": {"code": code, "name": c["name"]}, "items": rows, "dep": s["dep"], "taxes": c["taxes"], "source": c["tax_source"],
                 "rules_version": c["rules_version"], "next": next((r for r in rows if not r["done"] and r["days"] >= 0), None)}
 
+    @atomic
     def save(self, body: dict) -> dict:
         s = self._st()
         if "dep" in body:

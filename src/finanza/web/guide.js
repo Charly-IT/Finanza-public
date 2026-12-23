@@ -152,62 +152,15 @@ const GD_STEPS = {
       const pk = p.querySelector("#gd_pk");
       if (pk) pk.addEventListener("click", async () => {
         try {
-          const o = await send("/sec/passkey/options", "POST");
-          const pub = { ...o, challenge: lkBuf(o.challenge), user: { ...o.user, id: lkBuf(o.user.id) },
-            excludeCredentials: (o.excludeCredentials || []).map((c) => ({ ...c, id: lkBuf(c.id) })) };
-          const c = await navigator.credentials.create({ publicKey: pub });
-          await send("/sec/passkey", "POST", { id: c.id, clientDataJSON: lkB64(c.response.clientDataJSON), attestationObject: lkB64(c.response.attestationObject) });
+          await send("/sec/passkey", "POST", await lkCreate(await send("/sec/passkey/options", "POST")));
           if (LK.st) LK.st.passkeys = (LK.st.passkeys || 0) + 1;
           toast("Appareil ajouté."); GD_STEPS.securite.draw(p);
-        } catch (e) { toast(e.message || "Ajout annulé."); }
+        } catch (e) { toast(e.message); }
       });
-    },
-  },
-  apparence: {
-    draw(p) {
-      const cur = shTheme();
-      p.innerHTML = `<p class="gd-lead">Choisis un thème. Il s'applique tout de suite ; tu peux en changer quand tu veux.</p>
-        <div class="th-grid gd-themes">${SH_THEMES.map((t) => `<button type="button" class="th-card" data-theme-pick="${t.id}" aria-pressed="${t.id === cur}">
-          <span class="th-prev" style="background:${t.sw[0]}"><i style="background:${t.sw[1]}"></i><i style="background:${t.sw[1]}"></i><b style="background:${t.sw[2]}"></b></span>
-          <span class="th-name">${esc(t.name)}</span></button>`).join("")}</div>`;
-      p.querySelectorAll("[data-theme-pick]").forEach((b) => b.addEventListener("click", () => shSetTheme(b.dataset.themePick)));
-    },
-  },
-  pages: {
-    async draw(p) {
-      state.pages = await api("/pages");
-      const have = new Set(state.pages.map((x) => x.name.toLowerCase()));
-      p.innerHTML = `<p class="gd-lead">Coche les pages à mettre dans ton menu. Tu pourras les renommer, les ranger ou en créer d'autres dans Réglages › Pages.</p>
-        <div class="gd-pages">${GD.st.page_ideas.map((x, i) => {
-          const on = have.has(x.name.toLowerCase());
-          return `<label class="gd-page ${on ? "have" : ""}"><input type="checkbox" value="${i}" ${on ? "checked disabled" : ""}>
-            <span class="gd-pi">${shIcon(x.icon)}</span><span class="gd-pt"><b>${esc(x.name)}</b><small>${on ? "Déjà dans ton menu" : esc(x.desc)}</small></span>
-            <span class="gd-tick">${shIcon("check")}</span></label>`;
-        }).join("")}</div>`;
-    },
-    async save(p) {
-      const pick = [...p.querySelectorAll("input:checked:not([disabled])")].map((c) => GD.st.page_ideas[+c.value]);
-      for (const x of pick) await send("/pages", "POST", { name: x.name, icon: x.icon });
-      state.pages = await api("/pages");
-      shBuild();
-      if (pick.length) toast(pick.length > 1 ? `${pick.length} pages ajoutées.` : "Page ajoutée.");
     },
   },
 };
 
-GD_STEPS.sources = {
-  async draw(p) {
-    await srLoad();
-    p.innerHTML = `<p class="gd-lead">Choisis les données à brancher. Ce sont des services gratuits, sans compte ; rien n'est contacté tant que tu n'installes pas, et tes montants ne quittent jamais ton ordinateur.</p>
-      <ul class="sr-list sr-compact">${SR.list.map((s) => srItem(s, false)).join("")}</ul>
-      <p class="muted small">Tout se retrouve dans Réglages › Sources, avec ce que chaque source envoie et son suivi.</p>`;
-    srWire(p, () => GD_STEPS.sources.draw(p));
-  },
-  async save() {
-    await srLoad();
-    if (!SR.list.some((s) => s.installed)) throw new Error("Installe au moins une source, ou passe cette étape.");
-  },
-};
 GD_STEPS.comptes = {
   async draw(p) {
     const [accs, T] = await Promise.all([api("/accounts"), cdTypes()]);
@@ -231,29 +184,6 @@ GD_STEPS.comptes = {
     if (!(await api("/accounts")).length) throw new Error("Ajoute au moins un compte, ou passe cette étape.");
   },
 };
-GD_STEPS.accueil = {
-  async draw(p) {
-    state.pages = await api("/pages");
-    const first = state.pages[0];
-    const have = new Set((await api(`/cards/${encodeURIComponent(first.id)}`)).map((c) => c.type));
-    const reco = new Set(["patrimoine", "repartition", "evolution", "a-jour"]);
-    await srLoad();
-    for (const [t, m] of Object.entries(SR_CARDS)) if (srOn(m.src)) reco.add(t);
-    p.innerHTML = `<p class="gd-lead">Choisis les cartes de ta page « ${esc(first.name)} ». Tu pourras en ajouter, en retirer et les ranger ensuite.</p>
-      <div class="gd-pages">${CD_ORDER.map((t) => {
-        const m = CD_CATALOG[t], on = have.has(t);
-        return `<label class="gd-page ${on ? "have" : ""}"><input type="checkbox" value="${t}" ${on ? "checked disabled" : reco.has(t) && !have.size ? "checked" : ""}>
-          <span class="gd-pi">${shIcon(m.icon)}</span><span class="gd-pt"><b>${esc(m.title)}</b><small>${on ? "Déjà sur la page" : esc(m.desc)}</small></span>
-          <span class="gd-tick">${shIcon("check")}</span></label>`;
-      }).join("")}</div>`;
-  },
-  async save(p) {
-    const first = state.pages[0];
-    const pick = [...p.querySelectorAll("input:checked:not([disabled])")].map((c) => c.value);
-    for (const t of pick) await send(`/cards/${encodeURIComponent(first.id)}`, "POST", { type: t });
-  },
-};
-
 GD_STEPS.auto = OU_GD;
 
 /* ---------- carte sur la première page ---------- */
@@ -307,5 +237,5 @@ async function setGuide(pane) {
 
 /* ---------- premier lancement : l'assistant s'ouvre tout seul ---------- */
 async function gdBoot() {
-  try { const s = await gdLoad(); if (!s.started && !s.finished) gdOpen(); } catch { /* verrouillé ou hors ligne */ }
+  try { const s = await gdLoad(); if (!s.started && !s.finished) await gdOpen(); } catch { /* verrouillé ou hors ligne */ }
 }

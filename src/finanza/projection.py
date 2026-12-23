@@ -10,7 +10,7 @@ import datetime as dt
 from typing import Optional
 
 from .accounts import TYPES, Accounts, _amount
-from .db import Database
+from .db import Database, atomic
 from . import pays
 
 DEFAULT_RATES = {"courant": 0.0, "livret": 2.0, "epargne": 2.5, "bourse": 6.0, "assurance_vie": 3.5, "retraite": 5.0,
@@ -44,9 +44,14 @@ class Projection:
         return (self.db.kv_get("profile", None) or {}).get("country") or "FR"
 
     def save(self, body: dict) -> dict:
-        cur = self.settings()
-        s = {"rates": dict((self.db.kv_get("projection", None) or {}).get("rates") or {}),
-             "accounts": cur["accounts"], "inflation": cur["inflation"], "years": cur["years"]}
+        self._store(body)
+        return self.compute()
+
+    @atomic
+    def _store(self, body: dict) -> None:
+        old = self.db.kv_get("projection", None) or {}
+        s = {"rates": dict(old.get("rates") or {}), "accounts": old.get("accounts") or {},
+             "inflation": old.get("inflation") or {"mode": "auto", "value": DEFAULT_INFLATION}, "years": int(old.get("years") or 20)}
         if "rates" in body:
             for k, v in (body["rates"] or {}).items():
                 if k in TYPES:
@@ -80,7 +85,6 @@ class Projection:
                 raise ValueError("Entre 1 et 50 ans.")
             s["years"] = y
         self.db.kv_set("projection", s)
-        return self.compute()
 
     def inflation(self, s: dict) -> dict:
         i = s["inflation"]
@@ -88,9 +92,9 @@ class Projection:
             return {"value": 0.0, "source": "aucune"}
         if i["mode"] == "auto" and self.src is not None and self.src.installed("eurostat"):
             try:
-                geo = self.country() if pays.country(self.country())["eurostat"] else "FR"
-                last = self.src.inflation(geo)["last"]
-                return {"value": float(last["value"]), "source": f"Eurostat ({geo}), {last['month']}"}
+                own = pays.country(self.country())["eurostat"]
+                last = self.src.inflation(self.country() if own else "FR")["last"]
+                return {"value": float(last["value"]), "source": "Eurostat" if own else "Eurostat (France)", "month": last["month"]}
             except Exception:                                   # noqa: BLE001  source en panne : taux choisi
                 pass
         return {"value": float(i.get("value", DEFAULT_INFLATION)), "source": "taux choisi"}

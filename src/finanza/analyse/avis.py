@@ -2,7 +2,7 @@
 
 Chaque pilier aligne des constats (✓ point fort, ⚠ point d'attention, ✗ point faible) qui valent des points.
 Le score de chaque pilier va de 0 à 100 ; la note finale les pondère, puis des règles de prudence tranchent :
-- un vrai problème (annonce grave à la SEC, entreprise fragile, prévisions qui s'effondrent) interdit l'achat ;
+- un vrai problème (entreprise fragile, prévisions qui s'effondrent) interdit l'achat ;
 - une baisse du cours alors que les prévisions de bénéfices tiennent est traitée comme une peur du marché (bonus) ;
 - une baisse qui suit des prévisions en recul est traitée comme justifiée (malus) ;
 - des résultats imminents ou un marché en mode défensif font attendre, même pour une très bonne société.
@@ -11,16 +11,25 @@ Rien n'est garanti : l'avis dit ce que ferait un investisseur méthodique avec c
 from __future__ import annotations
 
 import datetime as dt
+import re
 from typing import Optional
 
 from .models import Fundamentals, Prices
 
 W_PAST, W_NOW, W_FUTURE = 0.35, 0.30, 0.35
+SICK = "Entreprise en mauvaise santé aujourd'hui"
+TREND = {"Favorable": "favorable", "Prudent": "prudente", "Défensif": "défensive"}
 BUY, WAIT, NO, UNKNOWN = "Investir", "Attendre", "Ne pas investir", "Pas assez de données"
 
 
 def _n(v: float, d: int = 1) -> str:
+    v = round(v, d) or 0.0                       # jamais « -0 »
     return f"{v:,.{d}f}".replace(",", " ").replace(".", ",")
+
+
+def _sg(v: float, d: int = 0) -> str:
+    """Pourcentage avec son signe : « +12 », « -3 », « 0 »."""
+    return ("+" if round(v, d) > 0 else "") + _n(v, d)
 
 
 def _md(v: float) -> str:
@@ -99,9 +108,8 @@ def _pe_history(f: Fundamentals, prices: Prices, fin_to_quote: float) -> tuple[O
 
 
 def judge(f: Fundamentals, prices: Prices, bench: Prices, quality: dict, pro: dict, ctx: Optional[dict] = None,
-          extra: Optional[dict] = None, fin_to_usd: float = 1.0, earnings_wait_days: int = 7,
-          today: Optional[dt.date] = None) -> dict:
-    ctx, extra, pro = ctx or {}, extra or {}, pro or {}
+          fin_to_usd: float = 1.0, earnings_wait_days: int = 7, today: Optional[dt.date] = None) -> dict:
+    ctx, pro = ctx or {}, pro or {}
     today = today or dt.date.today()
     close = prices.close
     price = f.price or (close[-1] if close else None)
@@ -125,7 +133,7 @@ def judge(f: Fundamentals, prices: Prices, bench: Prices, quality: dict, pro: di
         first, last = ys[-1].revenue, ys[0].revenue
         if first and first > 0 and last > 0:
             cagr = (last / first) ** (1 / n) - 1
-            txt = f"Chiffre d'affaires {'+' if cagr >= 0 else ''}{_n(cagr * 100, 0)} % par an sur {n} ans"
+            txt = f"Chiffre d'affaires {_sg(cagr * 100)} % par an sur {n} ans"
             past.add(2 if cagr >= .15 else 1 if cagr >= .05 else 0 if cagr >= 0 else -2, 2, txt, "growth")
     g = quality.get("grade")
     if g in ("solide", "correct", "fragile"):
@@ -159,7 +167,7 @@ def judge(f: Fundamentals, prices: Prices, bench: Prices, quality: dict, pro: di
     if r5 is not None and b5 is not None and yrs >= 2:
         ex = (r5 - b5) * 100
         past.add(1 if ex >= 20 else -1 if ex <= -20 else 0, 1,
-                 f"Bourse sur {_n(yrs, 0)} ans : {'+' if r5 >= 0 else ''}{_n(r5 * 100, 0)} % (indice {'+' if b5 >= 0 else ''}{_n(b5 * 100, 0)} %)", "track")
+                 f"Bourse sur {_n(yrs, 0)} ans : {_sg(r5 * 100)} % (indice {_sg(b5 * 100)} %)", "track")
 
     # ---------- AUJOURD'HUI : le prix et le moment ----------
     dd = None
@@ -204,21 +212,17 @@ def judge(f: Fundamentals, prices: Prices, bench: Prices, quality: dict, pro: di
             now.add(-1, 1, "Le cours chute encore (15 % sous sa moyenne 200 jours)", "trend")
         else:
             now.add(0, 1, "Le cours n'a pas encore fini de baisser (sous sa moyenne 50 jours)", "trend")
-    reg, st = (ctx.get("regime") or {}).get("state"), (ctx.get("stress") or {}).get("state")
-    if reg or st:
-        bad = reg == "Défensif" or st == "Stress"
-        now.add(-1 if bad else 0, 1, "Marché : tendance " + {"Favorable": "favorable", "Prudent": "prudente", "Défensif": "défensive"}.get(reg, "non évaluée") + (f", stress {str(st).lower()}" if st else ""), "market")
+    reg = (ctx.get("regime") or {}).get("state")
+    if reg:
+        now.add(-1 if reg == "Défensif" else 0, 1, f"Marché : tendance {TREND[reg]}", "market")
     sp = pro.get("short_pct")
     if sp is not None and sp >= .1:
         now.add(-1, 1, f"{_n(sp * 100, 0)} % des actions vendues à découvert : des pros parient sur la baisse", "short")
-    wr = extra.get("wiki_ratio")
-    if wr and wr >= 3:
-        now.add(-1, 1, f"Engouement soudain du public (×{_n(wr, 1)} de visites) : risque d'emballement", "hype")
 
     # ---------- L'AVENIR : ce qu'attendent ceux qui suivent la société ----------
     if gr is not None:
         fut.add(2 if gr >= 15 else 1 if gr >= 5 else 0 if gr >= 0 else -2, 2,
-                f"Bénéfice par action attendu {'+' if gr >= 0 else ''}{_n(gr, 0)} % l'an prochain", "eps_growth")
+                f"Bénéfice par action attendu {_sg(gr)} % l'an prochain", "eps_growth")
     e90 = pro.get("eps_chg_90d_1y")
     if e90 is None:
         e90 = pro.get("eps_chg_90d_0y")
@@ -228,28 +232,24 @@ def judge(f: Fundamentals, prices: Prices, bench: Prices, quality: dict, pro: di
     rn = pro.get("rev_net_30d")
     if rn is not None:
         up, down = pro.get("rev_up_30d", 0), pro.get("rev_down_30d", 0)
-        fut.add(1 if rn >= .3 else -1 if rn <= -.3 else 0, 1, f"Analystes ce mois : {up} hausse(s), {down} baisse(s) de prévision", "rev30")
+        fut.add(1 if rn >= .3 else -1 if rn <= -.3 else 0, 1, f"Prévisions des analystes ce mois : {up} en hausse, {down} en baisse", "rev30")
     sa = pro.get("surprise_avg_pct")
     if sa is not None:
-        fut.add(1 if sa >= 3 else -1 if sa < 0 else 0, 1,
-                f"Derniers résultats {'au-dessus' if sa >= 0 else 'en dessous'} des attentes ({'+' if sa >= 0 else ''}{_n(sa, 0)} %)", "surprise")
+        fut.add(1 if sa >= 3 else -1 if sa < 0 else 0, 1, "Derniers résultats conformes aux attentes" if not round(sa) else
+                f"Derniers résultats {'au-dessus' if sa > 0 else 'en dessous'} des attentes ({_sg(sa)} %)", "surprise")
     bn, ba = pro.get("bank_net"), pro.get("bank_actions_30d")
     if bn is not None and ba:
         fut.add(1 if bn >= .3 else -1 if bn <= -.3 else 0, 1,
-                f"Banques sur 30 jours : {ba['upgrades'] + ba['target_raises']} relèvement(s), {ba['downgrades'] + ba['target_cuts']} abaissement(s)", "banks")
+                f"Avis des banques sur 30 jours : {ba['upgrades'] + ba['target_raises']} en hausse, {ba['downgrades'] + ba['target_cuts']} en baisse", "banks")
     bs = pro.get("bull_share")
     if bs is not None:
         fut.add(1 if bs >= .7 else -1 if bs <= .4 else 0, 1, f"{_n(bs * 100, 0)} % des analystes conseillent d'acheter", "consensus")
-    if extra.get("sec_insider_buys"):
-        fut.add(1, 1, f"Dirigeants acheteurs avec leur argent ({extra['sec_insider_buys']} achat(s) déclaré(s) à la SEC)", "insiders")
-    for ev in (extra.get("sec_events") or [])[:2]:
-        fut.add(0, 0, f"Annonce officielle récente : {ev}", "sec")
     tu = pro.get("target_upside_pct")
 
     # ---------- Synthèse ----------
     sp_, sn_, sf_ = past.score(), now.score(), fut.score()
     known = [(s, w) for s, w in ((sp_, W_PAST), (sn_, W_NOW), (sf_, W_FUTURE)) if s is not None]
-    vetoes, waits = [], []
+    vetoes, waits, sick = [], [], []
     dip = None
     if dd is not None and dd <= -15:
         rev = e90 if e90 is not None else 0
@@ -259,8 +259,6 @@ def judge(f: Fundamentals, prices: Prices, bench: Prices, quality: dict, pro: di
         elif rev <= -3:
             dip = {"cause": "fondamentaux", "text": f"Le cours a perdu {_n(abs(dd), 0)} % et les prévisions de bénéfices baissent : "
                    "la baisse a une vraie raison."}
-        else:
-            dip = {"cause": "incertain", "text": f"Le cours a perdu {_n(abs(dd), 0)} % sans signal net sur les bénéfices."}
 
     # ---------- Potentiel : jusqu'où ça peut aller (croissance, prévisions qui montent, prix raisonnable, place pour grandir) ----------
     pot, pot_why = 0, []
@@ -268,7 +266,7 @@ def judge(f: Fundamentals, prices: Prices, bench: Prices, quality: dict, pro: di
         pts = 25 if cagr >= .30 else 18 if cagr >= .20 else 10 if cagr >= .10 else 0
         pot += pts
         if pts >= 18:
-            pot_why.append(f"ventes +{_n(cagr * 100, 0)} %/an")
+            pot_why.append(f"ventes +{_n(cagr * 100, 0)} % par an")
     if gr is not None:
         pts = 20 if gr >= 30 else 12 if gr >= 15 else 5 if gr >= 5 else 0
         pot += pts
@@ -307,16 +305,15 @@ def judge(f: Fundamentals, prices: Prices, bench: Prices, quality: dict, pro: di
         elif dip and dip["cause"] == "fondamentaux":
             score -= 8
         score = max(0.0, min(97.0, score))
-        if extra.get("sec_critique"):
-            vetoes.append("Annonce grave déclarée à la SEC (faillite, comptes non fiables, radiation ou dépréciation lourde).")
         if sp_ is not None and sp_ < 40:
-            bad = [_short(l["text"]) for l in past.lines if l["s"] < 0][:3]
-            vetoes.append("Entreprise en mauvaise santé aujourd'hui" + (f" : {', '.join(bad)}." if bad else "."))
+            sick = [l["text"] for l in past.lines if l["s"] < 0][:3]
+            vetoes.append(SICK + (f" : {', '.join(map(_short, sick))}." if sick else "."))
         if sf_ is not None and sf_ < 40:
             vetoes.append("Les perspectives se dégradent : les analystes baissent leurs prévisions.")
         dte = pro.get("days_to_earnings")
         if dte is not None and 0 <= dte <= earnings_wait_days:
-            waits.append(f"Résultats dans {dte} jour(s) : attends la publication, le cours peut bouger de 10 % dans un sens ou l'autre.")
+            when = "aujourd'hui" if dte == 0 else "demain" if dte == 1 else f"dans {dte} jours"
+            waits.append(f"Résultats {when} : attends la publication, le cours peut bouger de 10 % dans un sens ou l'autre.")
         if reg == "Défensif":
             waits.append("Marché en mode défensif : pas de nouvel achat tant qu'il ne se reprend pas.")
         if (sn_ or 0) < 45:
@@ -341,14 +338,15 @@ def judge(f: Fundamentals, prices: Prices, bench: Prices, quality: dict, pro: di
 
     pos = [l["text"] for p in (past, now, fut) for l in p.lines if l["s"] > 0]
     neg = [l["text"] for p in (past, now, fut) for l in p.lines if l["s"] < 0]
-    headline = _headline(decision, f, dip, pos, neg, vetoes, waits, entry)
+    headline, points = _headline(decision, f, dip, pos, neg, sick, vetoes, waits, entry)
     if pepite:
         headline = "Oui, c'est une pépite : " + ", ".join(pot_why[:4]) + "." + (f" {dip['text']}" if dip and dip["cause"] == "peur" else "")
+        points = {"label": "Pépite", "items": pot_why[:4]}
     thesis = _thesis(f, pos, neg, gr, e90)
     change = _change_mind(decision, e90, y0, price, ma200, dd)
 
     return {
-        "decision": decision, "score": None if score is None else round(score), "headline": headline,
+        "decision": decision, "score": None if score is None else round(score), "headline": headline, "points": points,
         "pepite": pepite, "potentiel": pot, "potentiel_why": pot_why,
         "pillars": [past.out(), now.out(), fut.out()],
         "dip": dip, "vetoes": vetoes, "waits": waits, "entry_price": entry,
@@ -360,23 +358,34 @@ def judge(f: Fundamentals, prices: Prices, bench: Prices, quality: dict, pro: di
 
 
 def _short(t: str) -> str:
+    """Constat en quelques mots, pour l'énumérer dans une phrase."""
+    m = re.match(r"Bourse sur (\d+) ans : (\S+ %)", t)
+    if m:
+        return f"{m[2]} en bourse sur {m[1]} ans"
+    if t.startswith("Marché : tendance "):
+        return t[len("Marché : "):] + " du marché"
     t = t.split(" : ")[0]
     return t[0].lower() + t[1:] if t else t
 
 
-def _headline(decision, f, dip, pos, neg, vetoes, waits, entry) -> str:
-    name = f.name or f.ticker
+def _headline(decision, f, dip, pos, neg, sick, vetoes, waits, entry) -> tuple[str, Optional[dict]]:
+    """La réponse en une phrase et, quand elle énumère des constats, la même chose en morceaux (pour les autres langues)."""
+    points = lambda label, items: {"label": label, "items": items} if items else None  # noqa: E731
     if decision == UNKNOWN:
-        return f"Pas assez de données fiables sur {name} pour se prononcer."
+        return f"Pas assez de données fiables sur {f.name or f.ticker} pour se prononcer.", None
     if decision == NO:
-        why = vetoes[0] if vetoes else (dip["text"] if dip and dip["cause"] == "fondamentaux" else
-                                        ("Trop de points faibles : " + ", ".join(_short(x) for x in neg[:2]) + ".") if neg else "Le dossier n'est pas assez solide.")
-        return f"Non. {why}"
+        if vetoes:
+            return f"Non. {vetoes[0]}", points(SICK, sick)
+        if dip and dip["cause"] == "fondamentaux":
+            return f"Non. {dip['text']}", None
+        if neg:
+            return "Non. Trop de points faibles : " + ", ".join(map(_short, neg[:2])) + ".", points("Trop de points faibles", neg[:2])
+        return "Non. Le dossier n'est pas assez solide.", None
     if decision == WAIT:
-        w = waits[0] if waits else "Pas encore le bon moment."
-        return f"Pas maintenant. {w}" + (f" Prix d'achat plus intéressant : vers {_n(entry, 2)}." if entry else "")
-    lead = dip["text"] if dip and dip["cause"] == "peur" else ("Points forts : " + ", ".join(_short(x) for x in pos[:3]) + ".")
-    return f"Oui. {lead}"
+        return f"Pas maintenant. {waits[0]}" + (f" Prix d'achat plus intéressant : vers {_n(entry, 2)}." if entry else ""), None
+    if dip and dip["cause"] == "peur":
+        return f"Oui. {dip['text']}", None
+    return "Oui. Points forts : " + ", ".join(map(_short, pos[:3])) + ".", points("Points forts", pos[:3])
 
 
 def _thesis(f, pos, neg, gr, e90) -> dict:
@@ -386,9 +395,9 @@ def _thesis(f, pos, neg, gr, e90) -> dict:
 
 def _change_mind(decision, e90, y0, price, ma200, dd) -> list[str]:
     out = ["Les prévisions de bénéfice de l'an prochain baissent de plus de 5 % en 3 mois."]
-    if y0 and y0.revenue and y0.operating_income:
-        om = y0.operating_income / y0.revenue
-        out.append(f"La marge d'exploitation retombe sous {_n(max(om * .75, 0) * 100, 0)} % (elle est à {_n(om * 100, 0)} %).")
+    om = y0.operating_income / y0.revenue if y0 and y0.revenue and y0.operating_income else 0
+    if om * 100 >= 1:
+        out.append(f"La marge d'exploitation retombe sous {_n(om * 75, 0)} % (elle est à {_n(om * 100, 0)} %).")
     out.append("Une annonce grave à la SEC ou un départ soudain de la direction.")
     if decision == "Investir" and ma200 and price:
         out.append(f"Le cours clôture durablement sous {_n(ma200 * .85, 2)} (15 % sous sa moyenne 200 jours).")

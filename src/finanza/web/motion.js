@@ -3,6 +3,7 @@
    Préfixe fx. Chargé avant app.js. */
 const FX_OFF = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 const FX_SEG = {};                 // dernière position de la pastille, par barre d'onglets
+const FX = { calm: false };        // page mise à jour toute seule : rien ne s'anime
 
 /* Barres d'onglets : une pastille unique glisse de l'ancien onglet au nouveau, même quand la page est redessinée */
 function fxSeg(seg) {
@@ -31,6 +32,7 @@ const FX_NUM = /([+\-−]?)(\d{1,3}(?:[\s\u00a0\u202f]\d{3})+|\d+)(,\d+)?/;
 function fxCount(el) {
   if (FX_OFF || el.dataset.fxc || document.body.classList.contains("fz-hide") || el.closest("[data-fzm]")) return;
   el.dataset.fxc = "1";
+  if (FX.calm) return;
   const node = [...el.childNodes].find((n) => n.nodeType === 3 && FX_NUM.test(n.nodeValue));
   if (!node) return;
   const txt = node.nodeValue, m = txt.match(FX_NUM);
@@ -49,14 +51,23 @@ function fxCount(el) {
   requestAnimationFrame(step);
 }
 
+/* Cartes plus bas dans la page : apparaissent en arrivant à l'écran. Chaque carte cachée est surveillée dès qu'elle l'est,
+   pour ne jamais rester invisible. */
+const FX_IO = "IntersectionObserver" in window ? new IntersectionObserver((es) => es.forEach((e) => {
+  if (!e.isIntersecting) return;
+  e.target.classList.remove("fx-in-late"); e.target.classList.add("fx-in");
+  e.target.addEventListener("animationend", () => e.target.classList.remove("fx-in"), { once: true });
+  FX_IO.unobserve(e.target);
+}), { rootMargin: "0px 0px 40px 0px" }) : null;
+
 /* Nouvelles cartes : entrée en cascade, une seule fois par carte */
 function fxCards(root) {
   let i = 0;
   root.querySelectorAll(".card:not([data-fxi]), .dm-stat:not([data-fxi])").forEach((c) => {
     c.dataset.fxi = "1";
-    if (FX_OFF || c.closest(".sheet, .gd-back")) return;
+    if (FX_OFF || FX.calm || c.closest(".sheet, .gd-back")) return;
     const r = c.getBoundingClientRect();
-    if (r.top > window.innerHeight + 200) { c.classList.add("fx-in-late"); return; }
+    if (r.top > window.innerHeight + 200) { if (FX_IO) { c.classList.add("fx-in-late"); FX_IO.observe(c); } return; }
     c.style.setProperty("--fx-i", Math.min(i++, 12));
     c.classList.add("fx-in");
     c.addEventListener("animationend", () => c.classList.remove("fx-in"), { once: true });
@@ -75,18 +86,7 @@ function fxScan() {
 }
 function fxSoon() { if (!FX_RAF) FX_RAF = requestAnimationFrame(fxScan); }
 
-/* Cartes plus bas dans la page : apparaissent en arrivant à l'écran */
-const FX_IO = "IntersectionObserver" in window ? new IntersectionObserver((es) => es.forEach((e) => {
-  if (!e.isIntersecting) return;
-  e.target.classList.remove("fx-in-late"); e.target.classList.add("fx-in");
-  e.target.addEventListener("animationend", () => e.target.classList.remove("fx-in"), { once: true });
-  FX_IO.unobserve(e.target);
-}), { rootMargin: "0px 0px -40px 0px" }) : null;
-
-const FX_OBS = new MutationObserver(() => {
-  fxSoon();
-  if (FX_IO) document.querySelectorAll("#app .fx-in-late:not([data-fxo])").forEach((c) => { c.dataset.fxo = "1"; FX_IO.observe(c); });
-});
+const FX_OBS = new MutationObserver(fxSoon);
 function fxWatch(app) { FX_OBS.disconnect(); FX_OBS.observe(app, { childList: true, subtree: true }); fxSoon(); }
 function fxStart() {
   const app = document.getElementById("app");

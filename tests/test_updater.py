@@ -44,3 +44,160 @@ def test_install_refused_outside_installed_version(tmp_path, monkeypatch):
     u = up.Updater(Database(tmp_path / "u.db"), get=lambda url: REL)
     with pytest.raises(ValueError, match="version installée"):
         u.install()
+
+
+# ---------- installation en arrière-plan ----------
+class Fini:
+    """Un installateur qui a terminé."""
+    def wait(self, timeout=None):
+        return 0
+
+
+@pytest.fixture
+def pose(tmp_path, monkeypatch):
+    """Finanza installé, version 9.1.0 publiée. u.appels : ce qui est demandé à l'installateur ; u.disque : le code présent sur le disque."""
+    import hashlib
+    import io
+    from types import SimpleNamespace
+    monkeypatch.setattr(up, "installed", lambda: True)
+    monkeypatch.setattr(up, "on_disk", lambda: etat.disque)
+    monkeypatch.setattr(up.fenetres, "ouvertes", lambda data: etat.fenetres)
+    monkeypatch.setattr(up.fenetres, "session_finit", lambda: False)
+    etat = SimpleNamespace(disque=up.__version__, fenetres=[], contenu=b"installateur", runtime=True, telecharge=0, relais=[])
+    sha = hashlib.sha256(etat.contenu).hexdigest()
+    rel = {**REL, "assets": [{**REL["assets"][0], "digest": "sha256:" + sha}]}
+
+    def ouvre(req, timeout=None):
+        etat.telecharge += 1
+        return io.BytesIO(etat.contenu)
+    monkeypatch.setattr(up.urllib.request, "urlopen", ouvre)
+    u = up.Updater(Database(tmp_path / "u.db"), get=lambda url: rel)
+    u.etat, u.appels, u.last_use = etat, [], 0
+
+    def setup(self, file, *args):
+        self.appels.append(args)
+        if "/MAJ=chaud" in args and etat.runtime:                    # mêmes bibliothèques : le code est remplacé
+            etat.disque = "9.1.0"
+        return Fini()
+    monkeypatch.setattr(up.Updater, "_setup", setup)
+    monkeypatch.setattr(up, "RELAIS", lambda how: etat.relais.append(how))
+    return u
+
+
+def test_posee_a_chaud_quand_personne_ne_s_en_sert(pose):
+    pose.last_use = up.time.time()
+    assert not pose.tick() and not pose.appels                       # quelqu'un s'en sert : elle est seulement téléchargée
+    assert pose.etat.telecharge == 1 and pose.status()["quiet"]
+    pose.last_use = 0
+    assert pose.tick() and pose.etat.relais == ["relais"]
+    assert pose.appels == [("/NOCLOSEAPPLICATIONS", "/MAJ=chaud")] and pose.etat.telecharge == 1
+    assert pose.job == {}
+
+
+def test_bibliotheques_changees_on_attend_la_fermeture(pose):
+    pose.etat.runtime, pose.etat.fenetres = False, [42]
+    assert not pose.tick() and not pose.etat.relais                  # une fenêtre est ouverte : on n'y touche pas
+    assert not pose.tick() and len(pose.appels) == 1                 # et on ne réessaie pas toutes les cinq minutes
+    pose.etat.fenetres = []
+    assert pose.tick() and pose.etat.relais == ["arret"]
+    assert pose.appels[-1] == ("/CLOSEAPPLICATIONS", "/RELANCE=fond")
+
+
+def test_a_la_fermeture_rien_ne_se_rouvre(pose):
+    pose.prepare()
+    pose.etat.runtime = False
+    pose.at_close()
+    assert pose.appels[-1] == ("/CLOSEAPPLICATIONS", "/RELANCE=non")
+
+
+def test_rien_a_la_fermeture_si_l_utilisateur_les_installe_lui_meme(pose):
+    pose.prepare()
+    pose.auto(False)
+    pose.at_close()
+    assert not pose.appels and not pose.tick() and not pose.status()["quiet"]
+
+
+def test_bouton_la_fenetre_revient(pose):
+    pose.etat.runtime, pose.etat.fenetres = False, [42]
+    assert pose.install()["to"] == "9.1.0"
+    for _ in range(200):
+        if pose.etat.relais:
+            break
+        up.time.sleep(0.01)
+    assert pose.appels[-1] == ("/CLOSEAPPLICATIONS", "/RELANCE=fenetre") and pose.etat.relais == ["arret"]
+
+
+def test_version_qui_ne_demarre_pas_n_est_pas_reprise(pose):
+    pose.prepare()
+    (pose.data / "maj" / "refusee.txt").write_text("9.1.0", encoding="utf-8")
+    assert not pose.tick() and not pose.appels
+    pose.at_close()
+    st = pose.status()
+    assert not pose.appels and not st["quiet"] and st["can_install"]  # le bouton reste, la pastille le signale
+
+
+def test_installateur_modifie_refuse(pose):
+    pose.etat.contenu = b"autre chose"
+    with pytest.raises(ValueError, match="Empreinte"):
+        pose.prepare()
+    assert not list((pose.data / "maj").iterdir())
+    pose.etat.contenu = b"installateur"
+    f = pose.prepare()["file"]
+    f.write_bytes(b"remplace")                                       # changé après coup : téléchargé de nouveau
+    assert pose.prepare()["file"].read_bytes() == b"installateur" and pose.etat.telecharge == 3
+
+
+def test_anciens_installateurs_effaces(pose):
+    pose.prepare()
+    vieux = pose.data / "maj" / f"Finanza-Setup-{up.__version__}.exe"
+    vieux.write_bytes(b"x")
+    pose._clean()
+    assert [f.name for f in (pose.data / "maj").iterdir()] == ["Finanza-Setup-9.1.0.exe"]
+
+
+def test_version_sur_le_disque():
+    assert up.on_disk() == up.__version__
+
+
+# ---------- passage de l'ancienne à la nouvelle ----------
+@pytest.fixture
+def lanceur(tmp_path, monkeypatch):
+    from finanza import lanceur as la
+    for d, v in (("app", "9.1.0"), ("app-avant", "9.0.0")):
+        (tmp_path / d / "finanza").mkdir(parents=True)
+        (tmp_path / d / "finanza" / "version").write_text(v)
+    (tmp_path / "maj").mkdir()
+    monkeypatch.setattr(la, "__file__", str(tmp_path / "app" / "finanza" / "lanceur.py"))
+    monkeypatch.setattr(la.updater, "on_disk", lambda: "9.1.0")
+    return la
+
+
+def test_l_ancienne_version_reprend_sa_place(lanceur, tmp_path):
+    lanceur._remet(tmp_path)
+    assert (tmp_path / "app/finanza/version").read_text() == "9.0.0" and (tmp_path / "app-ko/finanza/version").read_text() == "9.1.0"
+    assert (tmp_path / "maj/refusee.txt").read_text() == "9.1.0" and not (tmp_path / "app-avant").exists()
+
+
+@pytest.mark.parametrize("charge", [True, False])
+def test_la_releve_ne_part_que_chargee(lanceur, tmp_path, monkeypatch, charge):
+    class Suivant:
+        def poll(self):
+            if charge:
+                (tmp_path / "maj" / "prete").touch()
+                return None
+            return 1
+
+        def kill(self): pass
+
+        def wait(self, t): pass
+    s = Suivant()
+    monkeypatch.setattr(lanceur, "_lance", lambda *a: s)
+    assert lanceur._releve(tmp_path, []) is (s if charge else None)
+    assert not (tmp_path / "maj" / "prete").exists()
+
+
+def test_chaque_reponse_dit_sa_version(tmp_path):
+    from fastapi.testclient import TestClient
+    from finanza.api import create_app
+    c = TestClient(create_app(str(tmp_path / "f.db"), lock=False, background=False))
+    assert c.get("/api/health").headers["X-Fz-V"] == up.__version__ == c.get("/api/accounts").headers["X-Fz-V"]

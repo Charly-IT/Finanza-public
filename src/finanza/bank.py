@@ -2,8 +2,9 @@
 
 Chacun crée sa propre application gratuite sur enablebanking.com, relie ses propres comptes, et donne à Finanza
 l'identifiant de l'application et sa clé privée. La clé reste chiffrée sur ce PC (vault.py) et sert à signer les demandes.
-La banque demande l'accord de l'utilisateur sur son propre site ; l'accord dure 90 jours au plus, puis se renouvelle.
-Finanza lit les soldes et les opérations : aucune opération n'est possible par cette voie.
+La banque demande l'accord de l'utilisateur sur son propre site ; l'accord dure de 90 à 180 jours selon la banque, puis se
+renouvelle. À chaque accord, la banque donne de nouveaux identifiants aux mêmes comptes : Finanza les reconnaît à
+l'empreinte de leur numéro. Finanza lit les soldes et les opérations : aucune opération n'est possible par cette voie.
 
 Retour depuis la banque : Enable Banking n'accepte que des adresses https. La banque renvoie donc vers la page
 RETURN_URL (site du projet), qui renvoie vers Finanza sur ce PC. Si elle ne le peut pas, l'utilisateur colle l'adresse
@@ -20,7 +21,8 @@ import time
 import urllib.parse
 from typing import Callable, Optional
 
-from .db import Database
+from .db import Database, atomic
+from .sources import SourceError, Unreachable
 from .updater import REPO
 from .vault import Vault
 
@@ -30,6 +32,14 @@ RETURN_URL = f"https://{_OWNER.lower()}.github.io/{_NAME}/banque.html"      # pa
 APP_RE = re.compile(r"[A-Za-z0-9-]{8,64}")
 _SHA256_PREFIX = bytes.fromhex("3031300d060960864801650304020105000420")
 SYNC_EVERY = 6 * 3600
+RETRY = 900                               # service injoignable (PC sorti de veille, coupure) : nouvel essai au passage suivant
+CONSENT_MAX = 180                         # jours : durée d'accord demandée au plus, si la banque la permet
+TYPE_OF = {"SVGS": "livret", "LOAN": "emprunt"}
+ENDED = ("EXPIRED_SESSION", "CLOSED_SESSION", "REVOKED_SESSION", "SESSION_DOES_NOT_EXIST")
+
+
+class Ended(ValueError):
+    """L'accord donné sur le site de la banque a pris fin."""
 
 
 # --- signature RS256, sans bibliothèque ---------------------------------------------------------
@@ -100,7 +110,14 @@ class Client:
         st, d = self.http(method, url, {"Authorization": f"Bearer {token(self.pem, self.app_id)}", "Content-Type": "application/json"},
                           json.dumps(body).encode() if body is not None else None)
         if st >= 400:
-            msg = (d or {}).get("message") or (d or {}).get("detail") or ""
+            d = d if isinstance(d, dict) else {}
+            msg, why = d.get("message") or d.get("detail") or "", d.get("error")
+            if why in ENDED:
+                raise Ended("l'accord a pris fin, renouvelle-le.")
+            if why == "ASPSP_RATE_LIMIT_EXCEEDED" or st == 429:
+                raise ValueError("la banque limite le nombre de lectures par jour, la prochaine se fera plus tard.")
+            if why in ("ASPSP_ERROR", "ASPSP_TIMEOUT"):
+                raise ValueError("la banque ne répond pas pour l'instant, Finanza réessaiera.")
             if st in (401, 403):
                 raise ValueError("Enable Banking refuse l'accès : vérifie l'identifiant de l'application et la clé privée.")
             raise ValueError(f"Enable Banking a répondu {st}" + (f" : {str(msg)[:160]}" if msg else "."))
@@ -111,11 +128,12 @@ class Client:
 
     def banks(self, country: str) -> list[dict]:
         d = self._req("GET", "/aspsps", {"country": country, "psu_type": "personal"})
-        return [{"name": a["name"], "country": a.get("country", country), "logo": a.get("logo"), "beta": bool(a.get("beta"))}
+        days = lambda a: min(CONSENT_MAX, int(a.get("maximum_consent_validity") or 0) // 86400) or 90
+        return [{"name": a["name"], "country": a.get("country", country), "logo": a.get("logo"), "beta": bool(a.get("beta")), "days": days(a)}
                 for a in d.get("aspsps", [])]
 
-    def start(self, bank: str, country: str, state: str) -> str:
-        until = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=90)).replace(microsecond=0)
+    def start(self, bank: str, country: str, state: str, days: int = 90) -> str:
+        until = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=days, hours=-1)).replace(microsecond=0)     # l'horloge du PC peut avancer un peu
         d = self._req("POST", "/auth", body={"access": {"valid_until": until.isoformat()}, "aspsp": {"name": bank, "country": country},
                                               "state": state, "redirect_url": RETURN_URL, "psu_type": "personal"})
         return d["url"]
@@ -123,14 +141,17 @@ class Client:
     def session(self, code: str) -> dict:
         return self._req("POST", "/sessions", body={"code": code})
 
+    def session_info(self, sid: str) -> dict:
+        return self._req("GET", f"/sessions/{sid}")
+
     def delete_session(self, sid: str) -> None:
         self._req("DELETE", f"/sessions/{sid}")
 
-    def balance(self, uid: str) -> Optional[float]:
+    def balance(self, uid: str) -> Optional[tuple[float, Optional[str]]]:
         bals = self._req("GET", f"/accounts/{uid}/balances").get("balances", [])
         order = ["XPCD", "ITAV", "ITBD", "CLAV", "CLBD", "OPBD", "PRCD"]      # le solde « instantané » d'abord
         bals.sort(key=lambda b: order.index(b.get("balance_type")) if b.get("balance_type") in order else 99)
-        return float(bals[0]["balance_amount"]["amount"]) if bals else None
+        return (float(bals[0]["balance_amount"]["amount"]), bals[0]["balance_amount"].get("currency")) if bals else None
 
     def transactions(self, uid: str, since: str) -> list[dict]:
         out, key = [], None
@@ -160,8 +181,27 @@ def tx_rows(raw: list[dict]) -> list[dict]:
         other = (t.get("creditor") if m < 0 else t.get("debtor")) or {}
         info = " ".join(t.get("remittance_information") or [])
         label = " ".join(" ".join(x for x in (other.get("name"), info) if x).split())[:140] or "Opération"
-        rows.append({"date": str(d)[:10], "label": label, "amount": round(m, 2)})
+        cur, ref = (t.get("transaction_amount") or {}).get("currency"), t.get("entry_reference")
+        rows.append({"date": str(d)[:10], "label": label, "amount": round(m, 2),
+                     **({"cur": cur} if cur else {}), **({"ref": str(ref)} if ref else {})})
     return rows
+
+
+def _named(ea: dict, bank: str) -> str:
+    """Nom d'un compte donné par la banque."""
+    iban = (ea.get("account_id") or {}).get("iban") or ""
+    return str(ea.get("name") or ea.get("product") or (f"{bank} ···{iban[-4:]}" if iban else bank))[:40]
+
+
+def _mine(ea: dict, bank: str, accs: list[dict]) -> Optional[dict]:
+    """Le compte de Finanza qui correspond à ce compte de la banque, s'il a déjà été relié. Un même numéro peut porter plusieurs devises."""
+    key, cur = ea.get("identification_hash"), ea.get("currency")
+    was = [(a, a.get("bank") or a.get("bank_was") or {}) for a in accs]
+    for a, w in was:
+        if w.get("uid") == ea["uid"] or key and w.get("key") == key and (not cur or w.get("cur") in (None, cur)):
+            return a
+    # relié avant la 1.15, qui ne gardait pas l'empreinte du numéro : même banque et même nom
+    return next((a for a, w in was if w.get("uid") and not w.get("key") and a.get("institution") == bank[:40] and a["name"] == _named(ea, bank)), None)
 
 
 # --- gestion --------------------------------------------------------------------------------------
@@ -191,9 +231,42 @@ class Bank:
         except ValueError:
             ok = False
         return {"configured": ok, "app_name": d.get("app_name"), "return_url": RETURN_URL, "last_sync": d.get("last_sync"),
-                "error": d.get("error"), "lost": bool(d.get("app_id")) and not ok,
-                "sessions": [{"id": s["id"], "bank": s["bank"], "country": s.get("country", "FR"), "until": s.get("until"),
-                              "accounts": [names.get(a, "?") for a in s.get("accounts", [])]} for s in d["sessions"]]}
+                "error": d.get("error"), "lost": bool(d.get("app_id")) and not ok, "same": self._maybe_same(),
+                "sessions": [{"id": s["id"], "bank": s["bank"], "country": s.get("country", "FR"), "until": s.get("until"), "ended": self._over(s),
+                              "accounts": [names[a] for a in s.get("accounts", []) if a in names]} for s in d["sessions"]]}
+
+    @staticmethod
+    def _over(s: dict) -> bool:
+        return bool(s.get("ended")) or bool(s.get("until")) and s["until"] < dt.date.today().isoformat()
+
+    def _maybe_same(self) -> list[dict]:
+        """Comptes que la banque vient d'apporter, et qui sont peut-être déjà notés à la main : tant que l'utilisateur n'a pas
+        répondu, l'argent est compté deux fois."""
+        accs, out = self.acc.list(), []
+        for a in accs:
+            if (a.get("bank") or {}).get("ask"):
+                old = [{k: x[k] for k in ("id", "name", "type", "balance", "date")} for x in accs if not x["linked"] and x["group"] == a["group"]]
+                if old:
+                    out.append({**{k: a[k] for k in ("id", "name", "type", "balance")}, "bank": a.get("institution") or "", "old": old})
+        return out
+
+    def same(self, body: dict) -> dict:
+        """Réponse à « est-ce le même compte ? » : `old` vide, c'en est un autre."""
+        new, old = str(body.get("id") or ""), str(body.get("old") or "")
+        with self.db.lock:
+            link = next((a["bank"] for a in self.acc.list(archived=True) if a["id"] == new and a.get("bank")), None)
+            if link is None:
+                raise KeyError(new)
+            if old:
+                self.acc.absorb(new, old)
+                self.bud.move(new, old)
+                d = self._st()
+                for s in d["sessions"]:
+                    s["accounts"] = [old if i == new else i for i in s.get("accounts", [])]
+                self.db.kv_set("bank", d)
+            else:
+                self.acc.set_bank(new, {k: v for k, v in link.items() if k != "ask"})
+        return self.state()
 
     def config(self, body: dict) -> dict:
         app_id, pem = str(body.get("app_id") or "").strip(), str(body.get("pem") or "").strip()
@@ -202,11 +275,14 @@ class Bank:
         rsa_key(pem)
         info = Client(app_id, pem, self.http).application()
         self.vault.put("bank", {"pem": pem})
-        d = self._st()
-        d.update({"app_id": app_id, "app_name": str(info.get("name") or "")[:60], "error": None})
-        self.db.kv_set("bank", d)
+        self._up(app_id=app_id, app_name=str(info.get("name") or "")[:60], error=None)
         return self.state()
 
+    @atomic
+    def _up(self, **new) -> None:
+        self.db.kv_set("bank", {**self._st(), **new})
+
+    @atomic
     def forget(self) -> dict:
         """Oublie l'application (les comptes restent, avec leur historique, en saisie manuelle)."""
         d = self._st()
@@ -234,51 +310,51 @@ class Bank:
             raise ValueError("Adresse de Finanza inconnue.")
         # l'état renvoyé par la banque porte aussi l'adresse de Finanza, pour que la page de retour sache où revenir
         state = secrets.token_urlsafe(18) + "." + _b64u(origin.encode())
-        url = self._client().start(bank, country, state)
-        d = self._st()
-        d["pending"] = {"state": state, "bank": bank, "country": country, "at": int(time.time())}
-        self.db.kv_set("bank", d)
+        days = next((b.get("days") for b in self.db.cache_get(f"bank:banks:{country}", 30 * 86400) or [] if b["name"] == bank), None)
+        url = self._client().start(bank, country, state, days or 90)
+        self._up(pending={"state": state, "bank": bank, "country": country, "at": int(time.time())})
         return {"url": url}
 
     def finish(self, code: str, state: str) -> dict:
-        d = self._st()
-        pend = d.get("pending") or {}
+        pend = self._st().get("pending") or {}
         if not code or not state or not secrets.compare_digest(state, pend.get("state", "")) or time.time() - pend.get("at", 0) > 3600:
             raise ValueError("Lien de retour de la banque invalide ou expiré : recommence la connexion.")
         s = self._client().session(code)
-        mine = {a.get("bank", {}).get("uid"): a for a in self.acc.list(archived=True) if a.get("bank")}
+        sid, every = s.get("session_id"), self.acc.list(archived=True)
+        by_hand = {a["group"] for a in every if not a["linked"] and not a.get("archived")}
         linked = []
         for ea in s.get("accounts") or []:
-            uid = ea.get("uid")
-            if not uid:
+            if not ea.get("uid"):
                 continue
-            if uid in mine:
-                aid = mine[uid]["id"]
-            else:
-                iban = (ea.get("account_id") or {}).get("iban") or ""
-                name = ea.get("name") or ea.get("product") or (f"{pend['bank']} ···{iban[-4:]}" if iban else pend["bank"])
-                typ = "livret" if ea.get("cash_account_type") == "SVGS" else "courant"
-                aid = self.acc.add({"name": str(name)[:40], "type": typ, "institution": pend["bank"][:40]})["id"]
-            self.acc.set_bank(aid, {"uid": uid, "session": s.get("session_id")})
-            linked.append(aid)
+            a = _mine(ea, pend["bank"], [x for x in every if x["id"] not in linked])
+            ask = bool(a and (a.get("bank") or {}).get("ask"))
+            if a is None:
+                a = self.acc.add({"name": _named(ea, pend["bank"]), "type": TYPE_OF.get(ea.get("cash_account_type"), "courant"), "institution": pend["bank"][:40]})
+                ask = a["group"] in by_hand                       # peut-être un compte déjà noté à la main : on demandera
+            self.acc.set_bank(a["id"], {"uid": ea["uid"], "session": sid, **{k: v for k, v in (
+                ("key", ea.get("identification_hash")), ("cur", ea.get("currency")), ("ask", ask)) if v}})
+            linked.append(a["id"])
         until = ((s.get("access") or {}).get("valid_until") or "")[:10]
-        d["sessions"] = [x for x in d["sessions"] if x["id"] != s.get("session_id")] + [
-            {"id": s.get("session_id"), "bank": pend["bank"], "country": pend.get("country", "FR"), "until": until, "accounts": linked}]
-        d.pop("pending", None)
-        self.db.kv_set("bank", d)
+        with self.db.lock:
+            d, rest = self._st(), []
+            for x in d["sessions"]:                               # un accord renouvelé remplace l'ancien
+                x["accounts"] = [i for i in x.get("accounts", []) if i not in linked]
+                if x["id"] != sid and x["accounts"]:
+                    rest.append(x)
+            d["sessions"] = rest + [{"id": sid, "bank": pend["bank"], "country": pend.get("country", "FR"), "until": until, "accounts": linked}]
+            d.pop("pending", None)
+            self.db.kv_set("bank", d)
         self.sync(force=True)
         return self.state()
 
     def _unlink(self, s: dict) -> None:
-        for aid in s.get("accounts", []):
-            try:
-                self.acc.set_bank(aid, None)
-            except KeyError:
-                pass
+        """Les comptes de cet accord repassent en saisie manuelle, sauf ceux qu'un accord plus récent a repris."""
+        for a in self.acc.list(archived=True):
+            if a["id"] in s.get("accounts", []) and (a.get("bank") or {}).get("session") == s["id"]:
+                self.acc.set_bank(a["id"], None)
 
     def remove(self, sid: str) -> dict:
-        d = self._st()
-        s = next((x for x in d["sessions"] if x["id"] == sid), None)
+        s = next((x for x in self._st()["sessions"] if x["id"] == sid), None)
         if not s:
             raise KeyError(sid)
         try:
@@ -286,9 +362,36 @@ class Bank:
         except ValueError:
             pass                                          # déjà expirée : on l'oublie quand même
         self._unlink(s)
-        d["sessions"] = [x for x in d["sessions"] if x["id"] != sid]
-        self.db.kv_set("bank", d)
+        with self.db.lock:
+            self._up(sessions=[x for x in self._st()["sessions"] if x["id"] != sid])
         return self.state()
+
+    def _keys(self, cl: Client, sessions: list[dict]) -> None:
+        """Comptes reliés avant la 1.15 : demande une fois l'empreinte de leur numéro, pour les reconnaître au prochain accord."""
+        miss = {a["bank"].get("session") for a in self.acc.list(archived=True) if a.get("bank") and not a["bank"].get("key")}
+        for s in sessions:
+            if s["id"] not in miss:
+                continue
+            try:
+                info = cl.session_info(s["id"])
+            except (ValueError, SourceError):
+                continue
+            keys = {x.get("uid"): x.get("identification_hash") for x in info.get("accounts_data") or []}
+            with self.db.lock:
+                for a in self.acc.list(archived=True):
+                    w = a.get("bank") or {}
+                    if w.get("session") == s["id"] and not w.get("key") and keys.get(w.get("uid")):
+                        self.acc.set_bank(a["id"], {**w, "key": keys[w["uid"]]})
+
+    def _read(self, cl: Client, a: dict, since: str) -> int:
+        """Solde et opérations d'un compte. Les montants d'une autre devise sont ramenés à celle du profil."""
+        got = cl.balance(a["bank"]["uid"])
+        if got is not None:
+            v, cur, home = *got, self.bud.currency()
+            if cur and cur != home and self.bud.convert:
+                v = self.bud.convert(v, cur, home)
+            self.acc.set_balance(a["id"], {"amount": abs(v) if a["group"] == "dettes" else v, "date": dt.date.today().isoformat()})
+        return self.bud.add_rows(self.bud.home(tx_rows(cl.transactions(a["bank"]["uid"], since))), a["id"])
 
     def sync(self, force: bool = False) -> dict:
         d = self._st()
@@ -299,24 +402,35 @@ class Bank:
         try:
             cl = self._client()
         except ValueError as e:
-            d["error"] = str(e)
-            self.db.kv_set("bank", d)
-            return {"added": 0, "error": d["error"]}
+            self._up(error=str(e))
+            return {"added": 0, "error": str(e)}
+        over = {s["id"] for s in d["sessions"] if self._over(s)}
+        self._keys(cl, [s for s in d["sessions"] if s["id"] not in over])
         since = (dt.date.today() - dt.timedelta(days=90)).isoformat()
-        added, errs = 0, []
+        added, read, errs, silent = 0, 0, [], False
         for a in self.acc.list(archived=True):
-            uid = (a.get("bank") or {}).get("uid")
-            if not uid:
+            link = a.get("bank") or {}
+            if not link.get("uid") or link.get("session") in over:
                 continue
             try:
-                b = cl.balance(uid)
-                if b is not None:
-                    self.acc.set_balance(a["id"], {"amount": b, "date": dt.date.today().isoformat()})
-                added += self.bud.add_rows(tx_rows(cl.transactions(uid, since)), a["id"])
-            except ValueError as e:
+                added += self._read(cl, a, since)
+                read += 1
+            except Ended:
+                over.add(link.get("session"))
+            except KeyError:
+                continue                                          # compte supprimé pendant la lecture
+            except (ValueError, SourceError) as e:
+                silent = silent or isinstance(e, Unreachable)
                 errs.append(f"{a['name']} : {e}")
-        d = self._st()
-        d.update({"synced_at": int(time.time()), "last_sync": dt.datetime.now().isoformat(timespec="minutes"),
-                  "error": "; ".join(errs)[:300] or None})
-        self.db.kv_set("bank", d)
-        return {"added": added, "error": d["error"]}
+        with self.db.lock:
+            d = self._st()
+            for s in d["sessions"]:
+                if s["id"] in over:
+                    s["ended"] = True
+                    errs.append(f"{s['bank']} : l'accord a pris fin, renouvelle-le.")
+            err = "; ".join(errs)[:300] or None
+            d.update(synced_at=int(time.time()) - (SYNC_EVERY - RETRY if silent else 0), error=err)
+            if read:
+                d["last_sync"] = dt.datetime.now().isoformat(timespec="minutes")
+            self.db.kv_set("bank", d)
+        return {"added": added, "error": err}

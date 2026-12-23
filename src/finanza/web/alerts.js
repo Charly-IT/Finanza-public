@@ -1,7 +1,7 @@
 /* Finanza : Réglages › Alertes et cloche du bandeau. Préfixe al. */
 
 function alDesc(r) {
-  if (r.kind === "soldes") return `Un compte n'a pas de nouveau solde depuis ${r.days} jours`;
+  if (r.kind === "soldes") return `Un compte n'a pas de nouveau solde depuis ${r.days} jours, ou l'accord d'une banque se termine`;
   if (r.kind === "cours") return `${esc(r.symbol)} passe ${r.dir === "above" ? "au-dessus de" : "en dessous de"} ${String(r.price).replace(".", ",")}${r.last_price != null ? ` <span class="muted">(dernier cours ${String(Math.round(r.last_price * 100) / 100).replace(".", ",")})</span>` : ""}`;
   if (r.kind === "budget") return `Une catégorie atteint ${r.pct} % de son budget du mois`;
   if (r.kind === "fiscal") return `Une date du calendrier fiscal arrive dans moins de ${r.days} jours`;

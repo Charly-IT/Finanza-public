@@ -11,6 +11,7 @@ import base64
 import json
 import re
 import ssl
+import threading
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -25,6 +26,12 @@ ISIN_RE = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
 INDICES = {"^FCHI": "ENX.PA", "^SBF120": "ENX.PA", "^AEX": "ENX.PA", "^BFX": "ENX.PA", "^IXIC": "NDAQ", "^NDX": "NDAQ",
            "^GDAXI": "DB1.DE", "^STOXX50E": "DB1.DE", "^STOXX": "DB1.DE", "^FTSE": "LSEG.L", "^RUT": "LSEG.L",
            "CW8.PA": "MSCI"}          # le service donne encore la marque Lyxor, disparue
+# Grandes cryptos : adresse directe de l'image. L'API gratuite de CoinGecko refuse vite quand une page demande plusieurs logos d'un coup.
+COIN_API = "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&"
+COIN_CDN = "https://coin-images.coingecko.com/coins/images/"
+COIN_IMG = {"bitcoin": "1/small/bitcoin.png", "ethereum": "279/small/ethereum.png", "solana": "4128/small/solana.png", "binancecoin": "825/small/bnb-icon2_2x.png",
+            "ripple": "44/small/xrp-symbol-white-128.png", "cardano": "975/small/cardano.png", "dogecoin": "5/small/dogecoin.png", "litecoin": "2/small/litecoin.png",
+            "tether": "325/small/Tether.png", "usd-coin": "6319/small/usdc.png", "chainlink": "877/small/Chainlink_Logo_500.png", "polkadot": "12171/small/polkadot.jpg"}
 KEEP_S = 60 * 86400          # un logo trouvé est gardé deux mois
 MISS_S = 7 * 86400           # un logo absent est redemandé une semaine plus tard
 MAX_BYTES = 200_000
@@ -43,6 +50,7 @@ class Logos:
         self.db = db
         self.fetch = fetch or _fetch            # remplaçable dans les tests
         self.enabled = enabled or (lambda: True)
+        self._lock = threading.Lock()
 
     def _url(self, kind: str, ident: str) -> Optional[str]:
         if kind == "stock" and STOCK_RE.fullmatch(ident):
@@ -50,14 +58,39 @@ class Logos:
         if kind == "isin" and ISIN_RE.fullmatch(ident):
             return f"https://assets.parqet.com/logos/isin/{ident}?format=png"
         if kind == "crypto" and COIN_RE.fullmatch(ident):
-            known = (self.db.cache_get("coin_images", KEEP_S) or {}).get(ident) or ""       # déjà donnée par la page Marché crypto
-            if urllib.parse.urlsplit(known).hostname in ("coin-images.coingecko.com", "assets.coingecko.com") and known.startswith("https://"):
-                return known
-            data, _ = self.fetch("https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&ids=" + urllib.parse.quote(ident))
-            rows = json.loads(data.decode("utf-8"))
-            img = rows[0].get("image") if rows else None
-            return img if isinstance(img, str) and img.startswith("https://") else None
+            img = self._coin_image(ident)
+            return img if img.startswith("https://") and (urllib.parse.urlsplit(img).hostname or "").endswith(".coingecko.com") else None
         return None
+
+    def _direct(self, ident: str) -> Optional[tuple[bytes, str]]:
+        """Image d'une grande crypto sans passer par l'API. None si l'adresse a changé : on la demande alors à CoinGecko."""
+        if ident not in COIN_IMG:
+            return None
+        try:
+            return self.fetch(COIN_CDN + COIN_IMG[ident])
+        except urllib.error.HTTPError:
+            return None
+
+    def _coin_image(self, ident: str) -> str:
+        """Adresse de l'image d'une crypto. Les logos d'une page arrivent ensemble : le premier demande les 100 premières cryptos, les autres s'en servent."""
+        with self._lock:
+            known = self.db.cache_get("coin_images", KEEP_S) or {}                          # aussi rempli par la page Marché crypto
+            top = [] if self.db.cache_get("coin_images:top", 86400) else ["order=market_cap_desc&per_page=100&page=1"]
+            for q in (*top, "ids=" + urllib.parse.quote(ident)):
+                if ident in known:
+                    break
+                if self.db.cache_get("coin_images:wait", 60):
+                    raise OSError("CoinGecko indisponible")
+                try:
+                    rows = json.loads(self.fetch(COIN_API + q)[0].decode("utf-8"))
+                    known = {**known, **{r["id"]: str(r["image"]).replace("/large/", "/small/") for r in rows if r.get("id") and r.get("image")}}
+                except Exception as e:                      # saturé, hors ligne, réponse illisible : rien n'est retenu, nouvel essai une minute plus tard
+                    self.db.cache_set("coin_images:wait", 1)
+                    raise OSError("CoinGecko indisponible") from e
+                self.db.cache_set("coin_images", known)
+                if q in top:
+                    self.db.cache_set("coin_images:top", 1)
+            return known.get(ident) or ""
 
     def get(self, kind: str, ident: str) -> Optional[tuple[bytes, str]]:
         """(image, type) ou None si pas de logo."""
@@ -79,10 +112,13 @@ class Logos:
         if miss is not None:
             return None
         try:
-            url = self._url(kind, ident)
-            if not url:
-                raise ValueError
-            data, ctype = self.fetch(url)
+            got = self._direct(ident) if kind == "crypto" else None
+            if got is None:
+                url = self._url(kind, ident)
+                if not url:
+                    raise ValueError
+                got = self.fetch(url)
+            data, ctype = got
             if not ctype.startswith("image/") or not data or len(data) > MAX_BYTES:
                 raise ValueError
         except urllib.error.HTTPError as e:

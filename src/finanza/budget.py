@@ -16,9 +16,10 @@ import io
 import re
 import secrets
 import unicodedata
-from typing import Optional
+from collections import Counter
+from typing import Callable, Optional
 
-from .db import Database
+from .db import Database, atomic
 
 AMOUNT_MAX = 1e11
 KINDS = {"depense": "Dépense", "revenu": "Revenu", "interne": "Mouvement interne"}
@@ -30,6 +31,7 @@ SUGGESTED = (
     ("Épargne", "interne", "target"), ("Virements internes", "interne", "sync"),
 )
 MAX_TX = 50000
+NEAR = 3                              # jours d'écart entre la date du relevé et celle donnée par la banque
 MAX_FILE = 5 * 1024 * 1024
 
 
@@ -51,6 +53,7 @@ H_AMOUNT = ("montant", "amount", "montant (eur)", "amount (eur)", "montant(euros
 H_DEBIT = ("debit", "debit euros", "debit (eur)", "debits")
 H_CREDIT = ("credit", "credit euros", "credit (eur)", "credits")
 H_BALANCE = ("accountbalance", "solde", "balance", "solde (eur)")
+H_CUR = ("devise", "currency", "monnaie")
 DATE_RES = ((re.compile(r"(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{4})"), "dmy"), (re.compile(r"(\d{4})-(\d{2})-(\d{2})"), "ymd"),
             (re.compile(r"(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2})\b"), "dmy2"))
 
@@ -159,6 +162,7 @@ def read_statement(raw: bytes) -> dict:
         if di is None or ai is None or li is None or not score["date"][di] or not score["amount"][ai]:
             raise ValueError("Colonnes introuvables : il faut au moins une date, un libellé et un montant.")
         cols = {"date": di, "label": li, "amount": ai, "debit": None, "credit": None}
+    cj = _find(header, H_CUR) if header else None
     out, skipped = [], 0
     for r in rows[start:]:
         def cell(k):
@@ -174,7 +178,8 @@ def read_statement(raw: bytes) -> dict:
         if not d or amt is None or not label:
             skipped += 1
             continue
-        out.append({"date": d, "label": label, "amount": round(amt, 2)})
+        cur = r[cj].strip().upper() if cj is not None and cj < len(r) else ""
+        out.append({"date": d, "label": label, "amount": round(amt, 2), **({"cur": cur} if re.fullmatch("[A-Z]{3}", cur) else {})})
     if not out:
         raise ValueError("Aucune opération reconnue dans ce fichier.")
     balance = _balance(rows[:start] if header else [], header, rows[start:], cols)
@@ -204,8 +209,13 @@ def _balance(before: list[list[str]], header: Optional[list[str]], body: list[li
 
 
 class Budget:
+    convert: Optional[Callable[[float, str, str], float]] = None          # taux de change, branché par api.py
+
     def __init__(self, db: Database):
         self.db = db
+
+    def currency(self) -> str:
+        return (self.db.kv_get("profile", None) or {}).get("currency") or "EUR"
 
     # --- catégories ------------------------------------------------------------------------------
     def categories(self) -> list[dict]:
@@ -239,6 +249,7 @@ class Budget:
             c["budget"] = b
         return c
 
+    @atomic
     def cat_add(self, body: dict) -> list[dict]:
         cats = self.categories()
         if len(cats) >= 80:
@@ -247,12 +258,14 @@ class Budget:
         self.db.kv_set("categories", cats)
         return cats
 
+    @atomic
     def cat_add_many(self, names: list[str]) -> list[dict]:
         for n, k, i in SUGGESTED:
             if n in names and not any(norm(c["name"]) == norm(n) for c in self.categories()):
                 self.cat_add({"name": n, "kind": k, "icon": i})
         return self.categories()
 
+    @atomic
     def cat_update(self, cid: str, body: dict) -> list[dict]:
         cats = self.categories()
         for i, c in enumerate(cats):
@@ -262,6 +275,7 @@ class Budget:
                 return cats
         raise KeyError(cid)
 
+    @atomic
     def cat_delete(self, cid: str) -> list[dict]:
         cats = [c for c in self.categories() if c["id"] != cid]
         if len(cats) == len(self.categories()):
@@ -279,6 +293,7 @@ class Budget:
     def rules(self) -> list[dict]:
         return self.db.kv_get("rules", None) or []
 
+    @atomic
     def rule_add(self, body: dict) -> dict:
         word = re.sub(r"\s+", " ", str(body.get("contains") or "")).strip()[:60]
         cat = body.get("cat")
@@ -292,6 +307,7 @@ class Budget:
         n = self.apply_rules(only_empty=bool(body.get("only_empty", True)))
         return {"rules": rules, "applied": n}
 
+    @atomic
     def rule_delete(self, rid: str) -> list[dict]:
         rules = [r for r in self.rules() if r["id"] != rid]
         if len(rules) == len(self.rules()):
@@ -299,21 +315,24 @@ class Budget:
         self.db.kv_set("rules", rules)
         return rules
 
-    def _match(self, label: str) -> Optional[str]:
-        n = norm(label)
-        for r in self.rules():                    # la règle la plus récente l'emporte
-            if norm(r["contains"]) in n:
-                return r["cat"]
-        return None
+    def _matcher(self):
+        """Libellé → catégorie, d'après les règles lues une seule fois : un relevé de 5 000 lignes se classe d'un coup."""
+        rules = [(norm(r["contains"]), r["cat"]) for r in self.rules()]          # la règle la plus récente l'emporte
 
+        def match(label: str) -> Optional[str]:
+            n = norm(label)
+            return next((c for w, c in rules if w in n), None)
+        return match
+
+    @atomic
     def apply_rules(self, only_empty: bool = True) -> int:
-        txs, n = self._tx(), 0
+        txs, n, match = self._tx(), 0, self._matcher()
         for t in txs:
             if only_empty and t.get("cat"):
                 continue
             if t.get("manual"):
                 continue
-            c = self._match(t["label"])
+            c = match(t["label"])
             if c and c != t.get("cat"):
                 t["cat"], n = c, n + 1
         self.db.kv_set("tx", txs)
@@ -324,69 +343,175 @@ class Budget:
         return self.db.kv_get("tx", None) or []
 
     @staticmethod
-    def _hash(account: str, r: dict, k: int) -> str:
-        return hashlib.sha1(f"{account}|{r['date']}|{r['amount']:.2f}|{norm(r['label'])}|{k}".encode()).hexdigest()[:16]
+    def _sum(text: str) -> str:
+        return hashlib.sha1(text.encode()).hexdigest()[:16]
 
-    def _prepare(self, data: str, account: str) -> tuple[dict, list[dict]]:
+    def _hash(self, account: str, r: dict, k: int) -> str:
+        return self._sum(f"{account}|{r['date']}|{r.get('fx') or format(r['amount'], '.2f')}|{norm(r['label'])}|{k}")
+
+    def _open(self, data: str) -> dict:
         try:
             raw = base64.b64decode(data or "", validate=True)
         except Exception:                          # noqa: BLE001
             raise ValueError("Fichier illisible.")
         st = read_statement(raw)
-        seen: dict[tuple, int] = {}
-        have = {t["h"] for t in self._tx()}
-        rows = []
-        for r in st["rows"]:
-            key = (r["date"], r["amount"], norm(r["label"]))
-            k = seen.get(key, 0)
-            seen[key] = k + 1                     # deux cafés identiques le même jour restent deux opérations
-            h = self._hash(account, r, k)
-            rows.append({**r, "h": h, "dup": h in have, "cat": self._match(r["label"])})
-        return st, rows
+        abroad = {r["cur"] for r in st["rows"] if r.get("cur")} - {self.currency()}
+        st["rows"] = self.home(st["rows"])
+        if abroad:
+            st["balance"] = None                   # solde dans une autre devise : il ne vaut pas tel quel
+        return st
+
+    def home(self, rows: list[dict]) -> list[dict]:
+        """Ramène les montants à la devise du profil. Le montant d'origine reste dans le libellé et sert d'empreinte :
+        le taux change tous les jours, pas lui. Va chercher le taux : à appeler hors verrou."""
+        to, rate = self.currency(), {}
+        for r in rows:
+            c = r.pop("cur", None)
+            if not c or c == to or not self.convert:
+                continue
+            if c not in rate:
+                rate[c] = self.convert(1.0, c, to)
+            r["fx"] = f"{r['amount']:.2f} {c}"
+            r["label"] = f"{r['label'][:120]} · {format(abs(r['amount']), '.2f').replace('.', ',')} {c}"
+            r["amount"] = round(r["amount"] * rate[c], 2)
+        return rows
+
+    def _fit(self, rows: list[dict], account: str, src: str) -> list[dict]:
+        """Range chaque ligne reçue : nouvelle, ou déjà là (`old` : l'opération d'avant). N'écrit rien.
+
+        De la lecture la plus sûre à la plus souple :
+        1. la référence donnée par la banque, puis l'empreinte (compte, date, montant, libellé) ;
+        2. la même ligne, importée une fois sans compte et une fois avec ;
+        3. la même opération venue d'ailleurs, relevé d'un côté et banque de l'autre : le libellé change, pas le montant,
+           et la date bouge de trois jours au plus.
+        Une opération d'avant ne sert qu'une fois : deux cafés identiques le même jour restent deux opérations.
+        Celles saisies à la main ne sont jamais rapprochées : un paiement en espèces peut avoir le même montant."""
+        txs, match = self._tx(), self._matcher()
+        known = {k: t for t in txs for k in (t["h"], *t.get("alt", ()))}
+        twice = {ref for ref, n in Counter(r.get("ref") for r in rows).items() if n > 1}
+        out, seen, used = [], Counter(), set()
+        for r in rows:
+            key = (r["date"], r.get("fx") or r["amount"], norm(r["label"]))
+            ref = r.get("ref")
+            out.append({"date": r["date"], "label": r["label"], "amount": r["amount"], "row": r, "h": self._hash(account, r, seen[key]), "k": seen[key],
+                        "rh": self._sum(f"{account}|#{ref}") if ref and ref not in twice else None,
+                        "name": key[2], "cat": match(r["label"]), "old": None, "same": False})
+            seen[key] += 1
+        for field in ("rh", "h"):
+            for o in out:
+                t = known.get(o[field]) if o[field] and not o["old"] else None
+                if t is not None and t["id"] not in used:
+                    used.add(t["id"])
+                    o["old"], o["same"] = t, True
+        read = [t for t in txs if t["id"] not in used and not t["h"].startswith("m")]
+        self._pair(out, [t for t in read if bool(t.get("account")) != bool(account)], 0)
+        if account:
+            other = (lambda t: t.get("src") != "bank") if src == "bank" else (lambda t: t.get("src") == "bank")
+            self._pair(out, [t for t in read if t.get("account") == account and other(t)], NEAR, sure=True)
+            if src == "bank":
+                self._pair(out, [t for t in read if not t.get("account")], NEAR)
+        return out
+
+    @staticmethod
+    def _pair(out: list[dict], pool: list[dict], gap: int, sure: bool = False) -> None:
+        """Rapproche les lignes encore seules des opérations de `pool` : même montant, `gap` jours d'écart au plus, la date la
+        plus proche d'abord. Sans certitude sur le compte (`sure`), il faut que la moitié des lignes de la période se retrouvent :
+        les mêmes frais prélevés le même jour sur deux comptes ne suffisent pas."""
+        taken = {o["old"]["id"] for o in out if o["old"]}
+        day = lambda d: dt.date.fromisoformat(d).toordinal()
+        by: dict[tuple, list[dict]] = {}
+        for t in pool:
+            if t["id"] not in taken:
+                by.setdefault((t["amount"], day(t["date"])), []).append(t)
+        if not by:
+            return
+        found = []
+        for i, o in enumerate(out):
+            if o["old"] is None:
+                d = day(o["date"])
+                found += [(abs(g), i, t["id"], t) for g in range(-gap, gap + 1) for t in by.get((o["amount"], d + g), ())
+                          if gap or norm(t["label"]) == o["name"]]
+        found.sort(key=lambda f: f[:3])
+        got: dict[int, dict] = {}
+        for _, i, tid, t in found:
+            if i not in got and tid not in taken:
+                got[i] = t
+                taken.add(tid)
+        if not sure:
+            lo, hi = min(d for _, d in by), max(d for _, d in by)
+            if 2 * len(got) < sum(1 for o in out if o["old"] is None and lo <= day(o["date"]) <= hi):
+                return
+        for i, t in got.items():
+            out[i]["old"] = t
+
+    @atomic
+    def _write(self, rows: list[dict], account: str, src: str) -> dict:
+        """Ajoute les nouvelles lignes ; les opérations retrouvées gardent leur libellé et leur catégorie, et retiennent
+        l'empreinte de cette lecture : la prochaine les reconnaît d'emblée."""
+        txs, fit = self._tx(), self._fit(rows, account, src)
+        by_id = {t["id"]: t for t in txs}
+        taken = {k for t in txs for k in (t["h"], *t.get("alt", ()))}
+        new, changed = [], False
+        for o in fit:
+            if o["old"] is None:
+                h, k = o["h"], o["k"]
+                while h in taken:                          # même date, même montant et même libellé qu'une autre
+                    k += 1
+                    h = self._hash(account, o["row"], k)
+                taken.add(h)
+                keep = {f: o["row"][f] for f in ("id", "cat", "manual", "note", "ia") if f in o["row"]}      # opération déplacée d'un compte à l'autre
+                new.append({"id": _id("t"), "h": h, "date": o["date"], "label": o["label"], "amount": o["amount"],
+                            "account": account, "cat": o["cat"], "src": src, **({"alt": [o["rh"]]} if o["rh"] else {}), **keep})
+                continue
+            t = by_id[o["old"]["id"]]
+            if account and not t.get("account"):
+                t["account"], changed = account, True      # on sait maintenant de quel compte elle vient
+            if o["same"] and src == "bank" and not t.get("src"):
+                t["src"], changed = "bank", True
+            more = [h for h in (o["h"], o["rh"]) if h and h not in taken]
+            if more:
+                t["alt"], changed = [*t.get("alt", ()), *more][-8:], True
+                taken.update(more)
+        if len(txs) + len(new) > MAX_TX:
+            raise ValueError(f"{MAX_TX} opérations au plus.")
+        if new or changed:
+            txs.extend(new)
+            txs.sort(key=lambda t: t["date"], reverse=True)
+            self.db.kv_set("tx", txs)
+        return {"added": len(new), "dups": len(fit) - len(new), "categorized": sum(1 for t in new if t["cat"])}
 
     def preview(self, body: dict) -> dict:
         account = str(body.get("account") or "")
-        st, rows = self._prepare(body.get("data", ""), account)
-        new = [r for r in rows if not r["dup"]]
+        st = self._open(body.get("data", ""))
+        rows = self._fit(st["rows"], account, "csv")
+        new = [r for r in rows if r["old"] is None]
         return {"columns": st["columns"], "skipped": st["skipped"], "total": len(rows), "new": len(new),
                 "dups": len(rows) - len(new), "from": min(r["date"] for r in rows), "to": max(r["date"] for r in rows),
-                "categorized": sum(1 for r in new if r["cat"]), "sample": new[:8]}
+                "categorized": sum(1 for r in new if r["cat"]), "balance": st["balance"],
+                "sample": [{k: r[k] for k in ("date", "label", "amount", "cat")} for r in new[:8]]}
 
     def import_(self, body: dict) -> dict:
-        account = str(body.get("account") or "")
-        _, rows = self._prepare(body.get("data", ""), account)
-        txs = self._tx()
-        new = [{"id": _id("t"), "h": r["h"], "date": r["date"], "label": r["label"], "amount": r["amount"],
-                "account": account, "cat": r["cat"]} for r in rows if not r["dup"]]
-        if len(txs) + len(new) > MAX_TX:
-            raise ValueError(f"{MAX_TX} opérations au plus.")
-        txs.extend(new)
-        txs.sort(key=lambda t: t["date"], reverse=True)
-        self.db.kv_set("tx", txs)
-        return {"added": len(new), "dups": len(rows) - len(new), "categorized": sum(1 for t in new if t["cat"])}
+        st = self._open(body.get("data", ""))
+        return {**self._insert(st["rows"], str(body.get("account") or "")), "balance": st["balance"]}
 
+    @atomic
+    def _insert(self, rows: list[dict], account: str) -> dict:
+        return self._write(rows, account, "csv")
+
+    @atomic
     def add_rows(self, rows: list[dict], account: str) -> int:
         """Opérations venues directement de la banque : mêmes règles et même anti-doublon qu'un relevé importé."""
-        txs, seen = self._tx(), {}
-        have = {t["h"] for t in txs}
-        new = []
-        for r in sorted(rows, key=lambda r: (r["date"], r["amount"], r["label"])):
-            key = (r["date"], r["amount"], norm(r["label"]))
-            k = seen.get(key, 0)
-            seen[key] = k + 1
-            h = self._hash(account, r, k)
-            if h not in have:
-                new.append({"id": _id("t"), "h": h, "date": r["date"], "label": r["label"], "amount": r["amount"],
-                            "account": account, "cat": self._match(r["label"])})
-        if not new:
-            return 0
-        if len(txs) + len(new) > MAX_TX:
-            raise ValueError(f"{MAX_TX} opérations au plus.")
-        txs.extend(new)
-        txs.sort(key=lambda t: t["date"], reverse=True)
-        self.db.kv_set("tx", txs)
-        return len(new)
+        return self._write(sorted(rows, key=lambda r: (r["date"], r["amount"], r["label"])), account, "bank")["added"]
 
+    @atomic
+    def move(self, frm: str, to: str) -> int:
+        """Deux comptes n'en font qu'un : les opérations du premier passent sur le second, sans doublon."""
+        txs = self._tx()
+        rows = sorted((t for t in txs if t.get("account") == frm), key=lambda t: (t["date"], t["amount"], t["label"]))
+        self.db.kv_set("tx", [t for t in txs if t.get("account") != frm])
+        return self._write(rows, to, "bank")["added"]
+
+    @atomic
     def add(self, body: dict) -> dict:
         d = parse_date(str(body.get("date") or "")) or dt.date.today().isoformat()
         amt = parse_amount(body.get("amount"))
@@ -396,13 +521,14 @@ class Budget:
         if body.get("cat") and body["cat"] not in [c["id"] for c in self.categories()]:
             raise ValueError("Catégorie inconnue.")
         t = {"id": _id("t"), "h": _id("m"), "date": d, "label": label, "amount": round(amt, 2),
-             "account": str(body.get("account") or ""), "cat": body.get("cat") or self._match(label), "manual": bool(body.get("cat"))}
+             "account": str(body.get("account") or ""), "cat": body.get("cat") or self._matcher()(label), "manual": bool(body.get("cat"))}
         txs = self._tx()
         txs.append(t)
         txs.sort(key=lambda x: x["date"], reverse=True)
         self.db.kv_set("tx", txs)
         return t
 
+    @atomic
     def update(self, tid: str, body: dict) -> dict:
         txs = self._tx()
         for t in txs:
@@ -419,6 +545,7 @@ class Budget:
                 return t
         raise KeyError(tid)
 
+    @atomic
     def delete(self, tid: str) -> None:
         txs = self._tx()
         rest = [t for t in txs if t["id"] != tid]
@@ -484,9 +611,13 @@ class Budget:
             key = f"{yy:04d}-{mm:02d}"
             a, b = totals(key)
             hist.append({"month": key, "income": a, "spent": b})
+        # revenus habituels, tant que ceux du mois ne sont pas arrivés (paye versée le 28) : le « reste » ne plonge pas dans le rouge pour rien
+        known = sorted(h["income"] for h in hist[2:-1] if h["income"] > 0)
+        usual = known[len(known) // 2] if known else 0
+        waiting = month == dt.date.today().strftime("%Y-%m") and inc < usual * .6
         budget_total = sum(c.get("budget") or 0 for c in cats.values() if c["kind"] == "depense")
         budget_spent = sum(r["spent"] for r in rows if r.get("budget"))      # seules les catégories qui ont un budget comptent
-        return {"month": month, "income": inc, "spent": out, "left": round(inc - out, 2), "budget": budget_total or None, "budget_spent": round(budget_spent, 2),
+        return {"month": month, "income": inc, "spent": out, "left": round(inc - out, 2), "expected": usual if waiting else None, "budget": budget_total or None, "budget_spent": round(budget_spent, 2),
                 "by_cat": rows, "history": hist, "uncategorized": sum(1 for t in txs if t["date"].startswith(month) and not t.get("cat")),
                 "count": sum(1 for t in txs if t["date"].startswith(month)), "has_data": bool(txs),
                 "last": txs[:6]}

@@ -152,5 +152,7 @@ class Compte:
             r = self._auth("POST", "/v1/moi", self.infos())
         except ValueError:
             return False
-        self.v.put(NOM, {**d, "compte": r["compte"], "jour": today})
+        with self.v.db.lock:
+            if self._doc().get("jeton") == d["jeton"]:      # déconnecté pendant l'échange : le compte ne revient pas tout seul
+                self.v.put(NOM, {**d, "compte": r["compte"], "jour": today})
         return True

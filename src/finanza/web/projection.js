@@ -36,6 +36,9 @@ function pjDraw(series, h, W) {
   </svg>`;
 }
 
+/* D'où vient l'inflation : « Inflation : 3,1 % par an (Eurostat, novembre 2026). » */
+const pjInfl = (i) => (i.source === "aucune" ? "Inflation non comptée." : `Inflation : ${pjNum(i.value)} % par an (${esc(i.source)}${i.month ? `, ${new Date(i.month + "-15T12:00:00").toLocaleDateString("fr-FR", { month: "long", year: "numeric" })}` : ""}).`);
+
 async function pjRender(app, r, years) {
   $("#sh-title").textContent = "Projection";
   document.title = "Projection · Finanza";
@@ -63,14 +66,14 @@ async function pjRender(app, r, years) {
       </div>
       ${pjSvg(p.series)}
       <div class="bu-leg pj-leg"><span><i class="pj-l-main"></i>Scénario central</span><span><i class="pj-l-band"></i>Prudent à favorable (±2 points)</span><span><i class="pj-l-inv"></i>Montant versé</span></div>
-      ${p.milestones.length ? `<p class="pj-miles">${p.milestones.map((m) => `<span>${cdMoney(m.amount, { dec: 0 })} <b>${m.year}</b></span>`).join("")}</p>` : ""}
-      <p class="muted small">Inflation : ${pjNum(p.inflation.value)} % par an (${esc(p.inflation.source)}). Les rendements passés ne garantissent pas les rendements futurs.</p>
+      ${p.milestones.length ? `<p class="pj-miles">${p.milestones.map((m) => `<span>${cdMoney(m.amount, { dec: 0 })} en <b>${m.year}</b></span>`).join("")}</p>` : ""}
+      <p class="muted small">${pjInfl(p.inflation)} Les rendements passés ne garantissent pas les rendements futurs.</p>
     </section>
     <section class="card pj-side" data-k="pj-accs" data-w="4" data-h="9"><div class="card-h"><h2>Tes comptes</h2></div>
       <p class="muted small bu-intro">Laisse le rendement vide pour utiliser la règle du type de compte. Pour un emprunt, le versement est la mensualité.</p>
       <ul class="list pj-accs">${p.accounts.map((a) => `<li data-id="${a.id}"><span class="t">${esc(a.name)}<small>${esc(a.type_label)} · ${cdMoney(a.debt ? -a.balance : a.balance)}</small></span>
         <label>Rendement<span class="pj-in"><input data-k="rate" inputmode="decimal" value="${a.own_rate ? pjNum(a.rate) : ""}" placeholder="${pjNum(s.rates[a.type])}"><em>% / an</em></span></label>
-        <label>${a.debt ? "Mensualité" : "Versement"}<span class="pj-in"><input data-k="monthly" inputmode="decimal" value="${a.monthly ? pjNum(a.monthly) : ""}" placeholder="0"><em>€ / mois</em></span></label></li>`).join("")}</ul>
+        <label>${a.debt ? "Mensualité" : "Versement"}<span class="pj-in"><input data-k="monthly" inputmode="decimal" value="${a.monthly ? pjNum(a.monthly) : ""}" placeholder="0"><em>${esc(cdSym())} / mois</em></span></label></li>`).join("")}</ul>
     </section>
     <section class="card" data-k="pj-rules" data-w="8" data-h="4"><div class="card-h"><h2>Règles de calcul</h2><span class="more">${esc(s.country.name)}</span></div>
       <p class="muted small bu-intro">Taux automatiques : épargne réglementée de ton pays, rendement réel des marchés. Écris un taux pour le remplacer ; efface-le pour revenir à l'automatique.</p>

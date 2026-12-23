@@ -35,7 +35,7 @@ async function setMyAccount(pane, mode = "inscription") {
     const o = { pseudo: $("#mc_p").value.trim(), password: $("#mc_m").value };
     if (neuf) { o.email = $("#mc_e").value.trim(); o.accord = $("#mc_a").checked; }
     if (code) o.code = $("#mc_c").value;
-    try { const r = await send(`/compte/${mode}`, "POST", o); if (pane.isConnected) mcIn(pane, r); toast(neuf ? "Compte créé." : "Tu es connecté."); }
+    try { const r = await send(`/compte/${mode}`, "POST", o); if (pane.isConnected) mcIn(pane, r); toast(neuf ? "Compte créé." : "Connexion réussie."); }
     catch (err) { toast(err.message); go.disabled = false; }
   });
 }

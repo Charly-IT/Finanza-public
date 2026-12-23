@@ -1,15 +1,22 @@
-"""Porte 2 : qualité de l'entreprise (rentabilité, cash, solidité financière)."""
+"""Qualité d'une entreprise : rentabilité, cash et solidité financière du dernier exercice."""
 from __future__ import annotations
 
 from typing import Optional
 
 from .models import Fundamentals, YearData, safe_div
-from .params import QUALITY_RULES, QualityRule
 
-# Secteurs pour lesquels ces ratios n'ont pas de sens (banques, assurances).
-NOT_APPLICABLE_SECTORS = {"Financial Services", "Financial"}
+NOT_APPLICABLE_SECTORS = {"Financial Services", "Financial"}      # banques, assurances : ces ratios n'ont pas de sens
 MIN_COMPUTABLE = 4          # nombre minimal de critères calculables
 MIN_WEIGHT_SHARE = 0.60     # part minimale du poids total calculable
+# Critère : (poids, bon, acceptable) ; quand « bon » est sous « acceptable », moins vaut mieux.
+RULES = {
+    "gross_profitability": (20, 0.30, 0.15),     # marge brute / total des actifs (Novy-Marx)
+    "roce": (20, 0.20, 0.10),                    # résultat d'exploitation / (actifs - dettes à court terme)
+    "fcf_conversion": (20, 0.80, 0.50),          # part du bénéfice qui devient du cash
+    "interest_coverage": (10, 15.0, 5.0),        # résultat d'exploitation / charges d'intérêts
+    "debt_to_ebitda": (15, 2.0, 4.0),            # années de résultat nécessaires pour rembourser la dette
+    "asset_growth": (15, 0.15, 0.30),            # les sociétés qui investissent prudemment ont mieux fait
+}
 
 
 def _ebitda(y: YearData) -> Optional[float]:
@@ -19,8 +26,8 @@ def _ebitda(y: YearData) -> Optional[float]:
     return base + (y.da or 0.0)
 
 
-def metric_for_year(key: str, y: YearData, previous: Optional[YearData]) -> Optional[float]:
-    """Calcule un indicateur pour un exercice donné (None si les données manquent)."""
+def metric(key: str, y: YearData, previous: Optional[YearData]) -> Optional[float]:
+    """Calcule un critère (None si les données manquent)."""
     base_ebit = y.operating_income if y.operating_income is not None else y.ebit
     if key == "gross_profitability":
         return safe_div(y.gross_profit, y.total_assets)
@@ -35,18 +42,14 @@ def metric_for_year(key: str, y: YearData, previous: Optional[YearData]) -> Opti
             return 0.0 if y.fcf <= 0 else None
         return y.fcf / y.net_income
     if key == "interest_coverage":
-        if base_ebit is None or y.interest_expense is None:
-            return None
-        if abs(y.interest_expense) < 1e-9:
+        if base_ebit is None or y.interest_expense is None or abs(y.interest_expense) < 1e-9:
             return None
         return base_ebit / abs(y.interest_expense)
     if key == "debt_to_ebitda":
         ebitda = _ebitda(y)
         if y.total_debt is None or ebitda is None:
             return None
-        if ebitda <= 0:
-            return float("inf")
-        return y.total_debt / ebitda
+        return y.total_debt / ebitda if ebitda > 0 else float("inf")
     if key == "asset_growth":
         if previous is None or y.total_assets is None or previous.total_assets in (None, 0):
             return None
@@ -54,109 +57,19 @@ def metric_for_year(key: str, y: YearData, previous: Optional[YearData]) -> Opti
     return None
 
 
-def _status(rule: QualityRule, value: Optional[float]) -> str:
-    if value is None:
-        return "na"
-    if rule.higher_is_better:
-        if value >= rule.ok:
-            return "ok"
-        if value >= rule.warn:
-            return "warn"
-        return "bad"
-    if value <= rule.ok:
-        return "ok"
-    if value <= rule.warn:
-        return "warn"
-    return "bad"
-
-
-def _threshold_text(rule: QualityRule) -> str:
-    def fmt(v: float) -> str:
-        return f"{v * 100:.0f} %" if rule.unit == "pct" else f"{v:g}x"
-
-    if rule.higher_is_better:
-        return f"bon : au moins {fmt(rule.ok)} ; acceptable : au moins {fmt(rule.warn)}"
-    return f"bon : au plus {fmt(rule.ok)} ; acceptable : au plus {fmt(rule.warn)}"
-
-
-def assess_quality(f: Fundamentals) -> dict:
-    """Évalue la qualité sur le dernier exercice et affiche l'historique disponible."""
-    if f.sector in NOT_APPLICABLE_SECTORS:
-        return {
-            "grade": "non évaluable",
-            "score": None,
-            "criteria": [],
-            "reasons": ["Les ratios de qualité utilisés ici ne s'appliquent pas aux banques et assurances."],
-            "years_used": 0,
-        }
-
-    years = f.years
-    if not years:
-        return {"grade": "non évaluable", "score": None, "criteria": [],
-                "reasons": ["Aucun bilan disponible pour cette société."], "years_used": 0}
-
-    criteria = []
-    total_weight = 0.0
-    computable_weight = 0.0
-    points = 0.0
-    computable = 0
-    for rule in QUALITY_RULES:
-        total_weight += rule.weight
-        latest = metric_for_year(rule.key, years[0], years[1] if len(years) > 1 else None)
-        history = []
-        for i, y in enumerate(years[:4]):
-            prev = years[i + 1] if i + 1 < len(years) else None
-            history.append({"year": y.year, "value": _clean(metric_for_year(rule.key, y, prev))})
-        status = _status(rule, latest)
-        if status != "na":
-            computable += 1
-            computable_weight += rule.weight
-            points += rule.weight * {"ok": 1.0, "warn": 0.5, "bad": 0.0}[status]
-        criteria.append({
-            "key": rule.key,
-            "label": rule.label,
-            "value": _clean(latest),
-            "unit": rule.unit,
-            "status": status,
-            "threshold": _threshold_text(rule),
-            "hint": rule.hint,
-            "history": history,
-        })
-
-    if computable < MIN_COMPUTABLE or computable_weight < MIN_WEIGHT_SHARE * total_weight:
-        return {
-            "grade": "non évaluable",
-            "score": None,
-            "criteria": criteria,
-            "reasons": [f"Seulement {computable} critère(s) sur {len(QUALITY_RULES)} calculable(s) : "
-                        "les données sont insuffisantes pour noter la qualité."],
-            "years_used": len(years),
-        }
-
-    score = round(points / computable_weight * 100)
-    grade = "solide" if score >= 75 else "correct" if score >= 50 else "fragile"
-    reasons = []
-    for c in criteria:
-        if c["status"] == "bad":
-            reasons.append(f"{c['label']} faible ({_fmt(c)}).")
-        elif c["status"] == "ok" and c["key"] in ("roce", "gross_profitability", "fcf_conversion"):
-            reasons.append(f"{c['label']} solide ({_fmt(c)}).")
-    return {"grade": grade, "score": score, "criteria": criteria, "reasons": reasons,
-            "years_used": len(years)}
-
-
-def _clean(value: Optional[float]) -> Optional[float]:
-    if value is None:
-        return None
-    if value in (float("inf"), float("-inf")) or value != value:
-        return None
-    return round(value, 4)
-
-
-def _fmt(c: dict) -> str:
-    v = c["value"]
-    if v is None and c["status"] == "bad":
-        return "non calculable, résultat négatif"
-    if v is None:
-        return "n.d."
-    return f"{v * 100:.1f} %" if c["unit"] == "pct" else f"{v:.1f}x"
+def grade(f: Fundamentals) -> str:
+    """« solide », « correct », « fragile », ou « non évaluable » quand les données manquent."""
+    if f.sector in NOT_APPLICABLE_SECTORS or not f.years:
+        return "non évaluable"
+    n = weight = points = 0.0
+    for key, (w, good, fair) in RULES.items():
+        v = metric(key, f.years[0], f.years[1] if len(f.years) > 1 else None)
+        if v is None:
+            continue
+        more = good > fair                                  # plus la valeur est haute, mieux c'est
+        n, weight = n + 1, weight + w
+        points += w * (1.0 if (v >= good if more else v <= good) else 0.5 if (v >= fair if more else v <= fair) else 0.0)
+    if n < MIN_COMPUTABLE or weight < MIN_WEIGHT_SHARE * sum(r[0] for r in RULES.values()):
+        return "non évaluable"
+    score = round(points / weight * 100)
+    return "solide" if score >= 75 else "correct" if score >= 50 else "fragile"

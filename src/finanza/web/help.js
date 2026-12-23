@@ -1,7 +1,7 @@
 /* Finanza : Réglages › Aide. Préfixe hp. */
 
 const HP = [
-  ["Premiers pas", `<p>La <a href="#/reglages/guide">mise en route</a> te guide étape par étape : profil, code, apparence, pages, sources, comptes et cartes.
+  ["Premiers pas", `<p>La <a href="#/reglages/guide">mise en route</a> te guide en quatre étapes : ton profil, la sécurité, tes comptes et les automatisations.
     Tu peux la reprendre quand tu veux.</p>
     <p>Chaque page est une grille de cartes. <b>Ajouter une carte</b> ouvre le catalogue ; <b>Disposition</b> (en bas de la page) permet de déplacer,
     redimensionner ou retirer les cartes. Les pages se créent, se renomment et se rangent dans <a href="#/reglages/pages">Réglages › Pages</a>.</p>`],
@@ -12,7 +12,7 @@ const HP = [
     <p>Pour aller plus vite :</p>
     <ul>
       <li><b>Connexion bancaire</b> (Réglages › Comptes) : tes comptes courants et livrets se mettent à jour seuls par Enable Banking,
-        un service agréé gratuit pour relier tes propres comptes. L'accord se donne sur le site de ta banque et se renouvelle tous les 90 jours.</li>
+        un service agréé gratuit pour relier tes propres comptes. L'accord se donne sur le site de ta banque et se renouvelle tous les 3 à 6 mois, selon la banque. Finanza prévient avant la fin.</li>
       <li><b>Export du courtier</b> (fiche d'un PEA ou compte-titres) : importe le fichier « portefeuille » de ton espace client, les lignes et
         le prix de revient sont repris.</li>
       <li><b>Plateforme crypto</b> (fiche d'un compte crypto) : Binance, Coinbase, Kraken, Bitpanda, OKX, KuCoin ou Bitstamp, avec une clé d'API en lecture seule.
@@ -40,7 +40,7 @@ const HP = [
   ["Ce que Finanza fait seul", `<ul><li>Soldes des comptes reliés, opérations de la banque, relevés et fiches de paye qui arrivent dans tes dossiers.</li><li>Classement des opérations, plan du mois, avis sur les actions suivies, achats réguliers.</li>
     <li>Rappels, règles fiscales de ton pays, sauvegarde chaque jour, synchronisation et mises à jour.</li></ul><p>Il ne fait jamais de virement ni d'ordre de bourse : ça, c'est toi. Il travaille tant qu'il est ouvert ou lancé au démarrage de Windows.</p>`],
   ["Alertes", `<p><a href="#/reglages/alertes">Réglages › Alertes</a> : soldes à mettre à jour, cours qui franchit un prix, budget atteint, objectif atteint, impôts, achats réguliers, changement d'avis.
-    Les alertes ne sont vérifiées que lorsque Finanza tourne. Pour être prévenu même fenêtre fermée, coche « Lancer Finanza au démarrage de Windows »
+    Les alertes ne sont vérifiées que lorsque Finanza tourne. Pour recevoir les alertes même fenêtre fermée, coche « Lancer Finanza au démarrage de Windows »
     en réinstallant Finanza.</p>`],
   ["Sauvegarde et changement de PC", `<p>Une copie est faite chaque jour ; les 30 dernières sont gardées. Pour changer de PC : <a href="#/reglages/sauvegarde">Réglages › Sauvegarde</a>,
     <b>Exporter mes données</b>, puis <b>Importer un export</b> sur l'autre PC. Ton code et tes appareils de déverrouillage restent propres à chaque PC.</p>`],
@@ -49,9 +49,11 @@ const HP = [
     <p data-comptes>Le <a href="#/reglages/moncompte">compte Finanza</a> est facultatif. Il garde ton pseudo, ton e-mail si tu le donnes, ta langue, ton pays, ta version, ton système
     et ton dernier jour d'activité, jamais tes finances. Sans compte, rien de tout cela n'est envoyé.</p>
     <p>Finanza ne demande jamais tes identifiants de banque, et refuse les phrases de récupération et les clés privées des portefeuilles crypto.
-    Le code de verrouillage se règle dans <a href="#/reglages/securite">Réglages › Sécurité</a>.</p>`],
-  ["Mises à jour", `<p>Finanza installe les nouvelles versions quand tu ne t'en sers pas depuis 30 minutes, puis se relance. Tu peux préférer les installer toi-même.
-    Le détail de chaque version est dans <a href="#/reglages/maj">Réglages › Mises à jour</a>.</p>`],
+    Le code de verrouillage se règle dans <a href="#/reglages/securite">Réglages › Sécurité</a>. Si tu l'oublies, touche <b>Code oublié ?</b>
+    sur l'écran de verrouillage de ton PC : Windows Hello vérifie que c'est toi, puis tu en choisis un nouveau.</p>`],
+  ["Mises à jour", `<p>Les nouvelles versions s'installent en arrière-plan, quand tu n'utilises pas Finanza : rien ne s'ouvre ni ne se ferme.
+    À l'ouverture suivante, une fenêtre te montre les nouveautés. Tu peux préférer les installer toi-même,
+    et revoir les nouveautés dans <a href="#/reglages/maj">Réglages › Mises à jour</a>.</p>`],
 ];
 
 async function setHelp(pane) {

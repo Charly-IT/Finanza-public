@@ -136,8 +136,8 @@ async function ouTax(app, _r, data) {
       ${c.country.code === "FR" ? `<form class="cd-form ou-add" id="ou_dep" autocomplete="off"><label>Ton département (pour ta date limite)<input name="dep" maxlength="3" value="${esc(c.dep)}" placeholder="13"></label><button class="btn secondary" type="submit">Enregistrer</button></form>` : ""}
       <p class="muted small">Un rappel part 7 jours avant (Réglages › Alertes). Les dates suivent les règles publiées, relues chaque jour ; vérifie toujours sur le site officiel des impôts.</p></section>
     <section class="card" data-k="ou-env" data-w="5"><div class="card-h"><h2>Quelle enveloppe choisir ?</h2></div>
-      <form class="cd-form ou-envf" id="ou_ev" autocomplete="off"><label>Montant de départ<input name="a" inputmode="decimal" value="5000"></label><label>Par mois<input name="m" inputmode="decimal" value="200"></label>
-        <label>Durée (ans)<input name="y" inputmode="numeric" value="10"></label><button class="btn secondary" type="submit">Comparer</button></form><div id="ou_evr"></div></section>
+      <form class="cd-form ou-envf" id="ou_ev" autocomplete="off"><label>Montant de départ<span class="pj-in"><input name="a" inputmode="decimal" value="5000"><em>${esc(cdSym())}</em></span></label><label>Par mois<span class="pj-in"><input name="m" inputmode="decimal" value="200"><em>${esc(cdSym())}</em></span></label>
+        <label>Durée<span class="pj-in"><input name="y" inputmode="numeric" value="10"><em>ans</em></span></label><button class="btn secondary" type="submit">Comparer</button></form><div id="ou_evr"></div></section>
     ${c.taxes ? `<section class="card" data-k="ou-tax" data-w="12"><div class="card-h"><h2>Fiscalité par placement</h2></div>
       <ul class="list pj-tax">${Object.entries(c.taxes).map(([k, t]) => `<li><span class="t">${esc(({ livret: "Livrets", epargne: "Épargne", bourse: "Bourse", assurance_vie: "Assurance vie", retraite: "Retraite", crypto: "Crypto", immobilier: "Immobilier" })[k] || k)}<small>${esc(t.note || "")}</small></span>
         <b class="r">${t.rate != null ? `${t.from ? "dès " : ""}${anNum(t.rate, t.rate % 1 ? 1 : 0)} %` : ""}</b></li>`).join("")}</ul><p class="muted small">${esc(c.source || "")}</p></section>` : ""}
@@ -241,7 +241,7 @@ TOOLS.paie = { title: "Paie", icon: "brief", render: ouPay };
 
 /* ================= Veille ================= */
 const ouAgo = (t) => { const h = Math.round((Date.now() / 1000 - t) / 3600); return h < 1 ? "à l'instant" : h < 24 ? `il y a ${h} h` : `il y a ${Math.round(h / 24)} j`; };
-const ouNews = (l) => `<ul class="list ou-news">${l.map((x) => `<li><a href="${esc(x.link)}" target="_blank" rel="noopener noreferrer"><span class="t">${esc(x.title)}<small>${esc(x.source)} · ${ouAgo(x.at)}</small></span>
+const ouNews = (l) => `<ul class="list ou-news">${l.map((x) => `<li><a href="${esc(x.link)}" target="_blank" rel="noopener noreferrer"><span class="t"><span translate="no">${esc(x.title)}</span><small>${esc(x.source)} · ${ouAgo(x.at)}</small></span>
     ${x.company ? `<span class="chip">${esc(x.company)}</span>` : ""}${x.tone ? `<span class="ou-dot ${x.tone}" title="${x.tone === "good" ? "Titre plutôt positif" : "Titre plutôt négatif"}"></span>` : ""}</a></li>`).join("")}</ul>`;
 async function ouWatch(app) {
   ouTitle("Veille");
@@ -252,7 +252,7 @@ async function ouWatch(app) {
   const mine = v.items.filter((x) => x.ticker), eco = v.items.filter((x) => !x.ticker);
   app.innerHTML = `<div class="topline"><h1>Veille</h1></div><div class="dash" id="ou_grid">
     <section class="card" data-k="ou-brief" data-w="12"><div class="card-h"><h2>L'essentiel du jour</h2>${v.brief ? `<span class="more">${new Date(v.brief.at).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</span>` : ""}</div>
-      <p id="ou_bt" class="${v.brief ? "" : "muted"}">${v.brief ? esc(v.brief.text) : v.ai ? "Le résumé du jour se prépare tout seul chaque matin." : "L'IA locale peut résumer les titres du jour, sur ce PC et sans rien envoyer."}</p>
+      <p id="ou_bt" ${v.brief ? 'translate="no"' : 'class="muted"'}>${v.brief ? esc(v.brief.text) : v.ai ? "Le résumé du jour se prépare tout seul chaque matin." : "L'IA locale peut résumer les titres du jour, sur ce PC et sans rien envoyer."}</p>
       <div class="actions">${v.ai ? `<button class="btn secondary small" type="button" id="ou_br">${shIcon("sync")}${v.brief ? "Refaire le résumé" : "Résumer maintenant"}</button>` : `<a class="btn secondary small" href="#/reglages/ia">Installer l'IA locale</a>`}</div>
       ${v.brief ? `<p class="muted small">Rédigé par l'IA de ce PC à partir de ${v.brief.count} titres, sans lire les articles : vérifie à la source.</p>` : ""}</section>
     <section class="card" data-k="ou-mine" data-w="6"><div class="card-h"><h2>Tes sociétés</h2><span class="more">${v.companies.length}</span></div>
@@ -266,7 +266,7 @@ async function ouWatch(app) {
   ouGrid(app);
 }
 CD_CATALOG.veille = { title: "Veille", desc: "Les derniers titres sur tes sociétés et l'économie.", icon: "news", w: 6 };
-CD_DRAW.veille = async (b) => { const v = await api("/veille"); b.innerHTML = `${v.brief ? `<p class="small">${esc(v.brief.text)}</p>` : ""}${ouNews([...v.items.filter((x) => x.ticker).slice(0, 3), ...v.items.filter((x) => !x.ticker).slice(0, 3)])}<p class="small"><a href="#/veille">Toute la veille</a></p>`; };
+CD_DRAW.veille = async (b) => { const v = await api("/veille"); b.innerHTML = `${v.brief ? `<p class="small" translate="no">${esc(v.brief.text)}</p>` : ""}${ouNews([...v.items.filter((x) => x.ticker).slice(0, 3), ...v.items.filter((x) => !x.ticker).slice(0, 3)])}<p class="small"><a href="#/veille">Toute la veille</a></p>`; };
 TOOLS.veille = { title: "Veille", icon: "news", render: ouWatch };
 
 /* ================= Marché crypto (facultatif) ================= */
@@ -278,13 +278,13 @@ async function ouCrypto(app) {
   try { m = await api("/data/crypto-marche"); } catch (e) { app.innerHTML = `<div class="topline"><h1>Marché crypto</h1></div><section class="card" id="ou_e"></section>`; ouErr($("#ou_e"), e); return; }
   try { f = await api("/data/sentiment"); } catch { /* source facultative */ }
   if (!app.isConnected) return;
-  const fv = f && (f.value ?? (f.last || {}).value), fl = f && (f.label || (f.last || {}).label), ch = (v) => `<td class="${v == null ? "" : v >= 0 ? "pos" : "neg"}">${anPct(v, 1)}</td>`;
+  const fv = f && (f.value ?? (f.last || {}).value), fl = f && (f.label || (f.last || {}).label), ch = (v) => `<td class="${v == null || anZero(v, 1) ? "" : v >= 0 ? "pos" : "neg"}">${anPct(v, 1)}</td>`;
   app.innerHTML = `<div class="topline"><h1>Marché crypto</h1></div><div class="dash" id="ou_grid" data-pub>
     <section class="card" data-k="ou-cg" data-w="12"><div class="dm-facts">${ouFact("Valeur totale", m.cap ? cdMoney(m.cap / 1e9, { dec: 0 }).replace(/([€$£]|[A-Z]{3})/, "Md$1") : "—")}${ouFact("Sur 24 h", anPct(m.change), m.change >= 0 ? "pos" : "neg")}
       ${ouFact("Part du bitcoin", m.btc_share != null ? `${anNum(m.btc_share, 0)} %` : "—")}${ouFact("Part d'ethereum", m.eth_share != null ? `${anNum(m.eth_share, 0)} %` : "—")}${fv != null ? ouFact("Sentiment", `${fv} · ${esc(fl || "")}`) : ""}</div></section>
     </div><section class="card ou-big" data-pub><div class="card-h"><h2>Les 50 premières</h2><span class="spacer"></span><input id="ou_cq" type="search" placeholder="Filtrer" aria-label="Filtrer les cryptos"></div>
       <div class="ou-tw"><table class="ou-tab ou-coins"><thead><tr><th>Crypto</th><th>Cours</th><th>24 h</th><th>7 j</th><th>30 j</th><th>Sous son record</th><th>7 jours</th></tr></thead><tbody>${m.coins.map((c) => `<tr data-n="${esc(`${c.name} ${c.symbol}`.toLowerCase())}">
-        <td><span class="ou-coin">${lgIcon("crypto", c.id, c.name)}<span><b>${esc(c.name)}</b><small>${esc(c.symbol)}</small></span></span></td><td>${cdMoney(c.price, c.price < 1 ? { dec: 4 } : {})}</td>${ch(c.d1)}${ch(c.d7)}${ch(c.d30)}<td>${anPct(c.ath, 0)}</td><td class="ou-sp">${c.spark.length > 2 ? anSpark(c.spark, c.d7 >= 0) : ""}</td></tr>`).join("")}</tbody></table></div>
+        <td><span class="ou-coin">${lgIcon("crypto", c.id, c.name)}<span><b>${esc(c.name)}</b><small>${esc(c.symbol)}</small></span></span></td><td>${cdMoney(c.price, c.price < 1 ? { dec: cdPxDec(c.price) } : {})}</td>${ch(c.d1)}${ch(c.d7)}${ch(c.d30)}<td>${anPct(c.ath, 0)}</td><td class="ou-sp">${c.spark.length > 2 ? anSpark(c.spark, c.d7 >= 0) : ""}</td></tr>`).join("")}</tbody></table></div>
       <p class="muted small">Source : CoinGecko.</p></section>`;
   $("#ou_cq").addEventListener("input", (e) => { const q = e.target.value.trim().toLowerCase(); app.querySelectorAll(".ou-coins tbody tr").forEach((r) => { r.hidden = !!q && !r.dataset.n.includes(q); }); });
   ouGrid(app);
@@ -480,8 +480,8 @@ const OU_GD = {
   async draw(p) {
     const [pay, u, ia] = await Promise.all([api("/paie"), api("/update").catch(() => ({ auto: true })), api("/ia")]);
     p.innerHTML = `<p class="gd-lead">Finanza travaille seul : soldes, classement, plan du mois, rappels d'impôts et sauvegardes sont déjà automatiques. Choisis le reste.</p>
-      <ul class="gd-checks ou-auto"><li><label class="al-sw"><input type="checkbox" id="oa_p" checked></label><span><b>Lire mes fiches de paye</b><small>Dès qu'un PDF arrive dans ${esc(pay.watch.folder)}. Les autres fichiers sont ignorés.</small></span></li>
-        <li><label class="al-sw"><input type="checkbox" id="oa_u" ${u.auto !== false ? "checked" : ""}></label><span><b>Installer les mises à jour</b><small>Quand Finanza n'est pas utilisé depuis 30 minutes.</small></span></li>
+      <ul class="gd-checks ou-auto"><li><label class="al-sw"><input type="checkbox" id="oa_p" checked></label><span><b>Lire mes fiches de paye</b><small title="${esc(pay.watch.folder)}">Dès qu'un PDF arrive dans le dossier ${esc(pay.watch.folder.split(/[\\/]/).filter(Boolean).pop().replace(/^Downloads$/, "Téléchargements"))}. Les autres fichiers sont ignorés.</small></span></li>
+        <li><label class="al-sw"><input type="checkbox" id="oa_u" ${u.auto !== false ? "checked" : ""}></label><span><b>Installer les mises à jour</b><small>En arrière-plan, quand tu n'utilises pas Finanza.</small></span></li>
         <li><label class="al-sw"><input type="checkbox" id="oa_i" ${ia.ready ? "checked disabled" : ""}></label><span><b>IA locale</b><small>${ia.ready ? "Déjà installée." : `Classe tes opérations et résume l'actualité, sur ce PC. Environ ${anNum(2 + ia.size_gb, 0)} Go à télécharger, en arrière-plan.`}</small></span></li></ul>`;
   },
   async save(p) {

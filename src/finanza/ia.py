@@ -19,6 +19,8 @@ import urllib.request
 from pathlib import Path
 from typing import Callable, Optional
 
+from .db import atomic
+
 HOST = "http://127.0.0.1:11434"
 SETUP = "https://ollama.com/download/OllamaSetup.exe"
 SIGNER = "Ollama Inc."
@@ -96,15 +98,19 @@ class LocalAI:
                 "installable": sys.platform == "win32", "job": self.job, "choices": [m for m, _, _ in MODELS]}
 
     def save(self, body: dict) -> dict:
-        st = self._st()
+        new = {}
         if "enabled" in body:
-            st["enabled"] = bool(body["enabled"])
+            new["enabled"] = bool(body["enabled"])
         if "model" in body:
             if body["model"] not in [m for m, _, _ in MODELS]:
                 raise ValueError("Modèle inconnu.")
-            st["model"] = body["model"]
-        self.db.kv_set("ia", st)
+            new["model"] = body["model"]
+        self._up(new)
         return self.status()
+
+    @atomic
+    def _up(self, new: dict) -> None:
+        self.db.kv_set("ia", {**self._st(), **new})
 
     def usable(self) -> bool:
         return self._st().get("enabled", True) and bool(self.model())
@@ -124,7 +130,7 @@ class LocalAI:
             model = self._st().get("model") or pick_model()
             if self.model() is None or model not in (self.models() or []):
                 self._pull(model)
-            self.db.kv_set("ia", {**self._st(), "enabled": True, "model": model})
+            self._up({"enabled": True, "model": model})
             self.job = {"state": "done"}
         except Exception as e:                          # noqa: BLE001
             print("IA locale :", repr(e))
@@ -249,13 +255,15 @@ class LocalAI:
                     continue
                 if d.get("categorie") in names and "inconnu" not in str(d.get("activite", "")).lower():
                     pick[t["id"]] = names[d["categorie"]]
-            txs = budget._tx()                          # relu : l'utilisateur a pu classer pendant ce temps
-            for t in txs:
-                if t["id"] in pick and not t.get("cat"):
-                    t["cat"], t["ia"] = pick[t["id"]], True
-                    n += 1
-            self.db.kv_set("tx", txs)
-        self.db.kv_set("ia_tried", ([*tried, *(t["id"] for t in lot)])[-20000:])
+            with self.db.lock:
+                txs = budget._tx()                      # relu : l'utilisateur a pu classer pendant ce temps
+                for t in txs:
+                    if t["id"] in pick and not t.get("cat"):
+                        t["cat"], t["ia"] = pick[t["id"]], True
+                        n += 1
+                self.db.kv_set("tx", txs)
+        with self.db.lock:
+            self.db.kv_set("ia_tried", [*(self.db.kv_get("ia_tried", None) or []), *(t["id"] for t in lot)][-20000:])
         return n
 
     def brief(self, items: list[dict], lang: str = "fr") -> dict:

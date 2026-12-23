@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Optional
 
 from .accounts import _amount, _name
+from .db import atomic
 
 KEY = "paie"
 MAX_FILE = 8_000_000
@@ -214,6 +215,7 @@ class Payroll:
         return {"slips": slips, "series": ser[-60:], "years": sorted(years.values(), key=lambda y: y["year"], reverse=True),
                 "last": ser[-1] if ser else None, "change_1y": change, "watch": {**w, "folder": w["folder"] or downloads()}}
 
+    @atomic
     def add(self, body: dict, auto: bool = False) -> dict:
         m = str(body.get("month") or "")
         if not re.fullmatch(r"20\d{2}-(0[1-9]|1[0-2])", m):
@@ -237,6 +239,7 @@ class Payroll:
         self._save(s)
         return self.state()
 
+    @atomic
     def update(self, fid: str, body: dict) -> dict:
         s = self._st()
         for x in s["slips"]:
@@ -250,6 +253,7 @@ class Payroll:
                 return self.state()
         raise KeyError(fid)
 
+    @atomic
     def delete(self, fid: str) -> dict:
         s = self._st()
         rest = [x for x in s["slips"] if x["id"] != fid]
@@ -271,13 +275,14 @@ class Payroll:
 
     # --- dossier surveillé --------------------------------------------------------------------------
     def watch(self, body: dict) -> dict:
-        w = self._watch()
-        if "folder" in body:
-            from .watch import _folder
-            w["folder"] = str(_folder(body["folder"])) if body["folder"] else ""
-        if "on" in body:
-            w["on"] = bool(body["on"])
-        self.db.kv_set("watch_paie", w)
+        with self.db.lock:
+            w = self._watch()
+            if "folder" in body:
+                from .watch import _folder
+                w["folder"] = str(_folder(body["folder"])) if body["folder"] else ""
+            if "on" in body:
+                w["on"] = bool(body["on"])
+            self.db.kv_set("watch_paie", w)
         if w["on"]:
             self.scan()
         return self.state()
@@ -295,15 +300,16 @@ class Payroll:
         now, added = time.time(), []
         files = sorted((f for f in files if now - f.stat().st_mtime < 400 * 86400 and f.stat().st_size <= MAX_FILE),
                        key=lambda f: f.stat().st_mtime, reverse=True)[:300]
-        seen = dict(self.db.kv_get("watch_paie_seen", None) or {})
-        todo = []
+        seen, todo = self.db.kv_get("watch_paie_seen", None) or {}, []
         for f in files:
             st = f.stat()
             k = hashlib.sha256(f"{f.name}|{st.st_size}|{int(st.st_mtime)}".encode()).hexdigest()[:24]     # empreinte : aucun nom gardé
             if k not in seen and now - st.st_mtime > 5:       # laisse finir le téléchargement
                 todo.append((k, f))
         for k, f in todo[:40]:
-            seen[k] = int(now)
+            with self.db.lock:
+                seen = {**(self.db.kv_get("watch_paie_seen", None) or {}), k: int(now)}
+                self.db.kv_set("watch_paie_seen", dict(sorted(seen.items(), key=lambda x: x[1])[-3000:]))
             try:
                 got = parse(pdf_text(f.read_bytes()))
                 if got["month"] and not got.get("doubt"):
@@ -311,6 +317,4 @@ class Payroll:
                     added.append(got)
             except (ValueError, OSError):
                 continue                                  # pas une fiche de paye, ou déjà enregistrée
-        if todo:
-            self.db.kv_set("watch_paie_seen", dict(sorted(seen.items(), key=lambda x: x[1])[-3000:]))
         return added

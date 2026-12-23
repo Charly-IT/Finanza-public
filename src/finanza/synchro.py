@@ -20,10 +20,9 @@ import zlib
 from pathlib import Path
 from typing import Optional
 
-from .backups import PRIVATE
+from .db import LOCAL, atomic
 
 CONF, META = "sync_conf", "sync_meta"
-LOCAL = PRIVATE + ("sync_", "watch", "data_rev", "sources", "alerts", "onboarding", "update_", "coin_ids", "bank", "ia", "veille_")
 VOLATILE = {"accounts": ("auto",)}                 # recalculé par chaque PC : ne compte pas comme une modification
 MAGIC = b"FINANZA1"
 MAX_FILE = 80_000_000
@@ -170,16 +169,17 @@ class Sync:
         mode = body.get("mode") if body.get("mode") in ("reprendre", "fusionner") else "reprendre"
         self.bk._make("-avant-restauration")
         self.vault.put("synchro", {"phrase": phrase})
-        self.db.kv_set(CONF, {"id": me, "name": socket.gethostname()[:40], "folder": str(folder), "salt": os.urandom(16).hex(), "peers": []})
-        meta = {}
-        if docs:                                              # ce PC rejoint les autres : leurs données l'emportent
-            if mode == "reprendre":
-                with self.db._tx() as c:
-                    for (k,) in c.execute("SELECT key FROM kv").fetchall():
-                        if not _is_local(k):
-                            c.execute("DELETE FROM kv WHERE key=?", (k,))
-            meta = {u: [_hash(u, v), 0] for u, v in split(self._data()).items()}
-        self.db.kv_set(META, meta)
+        with self.db.lock:
+            self.db.kv_set(CONF, {"id": me, "name": socket.gethostname()[:40], "folder": str(folder), "salt": os.urandom(16).hex(), "peers": []})
+            meta = {}
+            if docs:                                          # ce PC rejoint les autres : leurs données l'emportent
+                if mode == "reprendre":
+                    with self.db._tx() as c:
+                        for (k,) in c.execute("SELECT key FROM kv").fetchall():
+                            if not _is_local(k):
+                                c.execute("DELETE FROM kv WHERE key=?", (k,))
+                meta = {u: [_hash(u, v), 0] for u, v in split(self._data()).items()}
+            self.db.kv_set(META, meta)
         self._mtimes.clear()
         self.run()
         return self.state()
@@ -191,8 +191,9 @@ class Sync:
                 (Path(c["folder"]) / (c["id"] + EXT)).unlink(missing_ok=True)      # seulement le fichier de ce PC
             except OSError:
                 pass
-        self.db.kv_set(CONF, None)
-        self.db.kv_set(META, None)
+        with self.db.lock:
+            self.db.kv_set(CONF, None)
+            self.db.kv_set(META, None)
         self.vault.drop("synchro")
         return self.state()
 
@@ -229,7 +230,9 @@ class Sync:
                     stamp = min(int(stamp), now + 300)                # horloge en avance : bornée
                     if not _is_local(json.loads(u)[0]) and (u not in remote or stamp > remote[u][0]):
                         remote[u] = (stamp, val)
-            with self.db._lock:                                       # personne n'écrit pendant la fusion
+            with self.db.lock:                                        # personne n'écrit pendant la fusion
+                if not self._conf():                                  # synchronisation arrêtée entre-temps
+                    return 0
                 units = split(self._data())
                 meta = self.db.kv_get(META, None) or {}
                 changed = False
@@ -268,12 +271,18 @@ class Sync:
                 tmp = folder / (c["id"] + ".tmp")
                 tmp.write_bytes(self._seal(doc, phrase, bytes.fromhex(c["salt"])))
                 tmp.replace(mine_f)
-            self.db.kv_set(CONF, {**c, "at": now, "error": err, "peers": sorted(peers.values(), key=lambda p: -p["at"])})
+            self._up(c["id"], at=now, error=err, peers=sorted(peers.values(), key=lambda p: -p["at"]))
             if taken and self.bump:
                 self.bump()
             return taken
         except (ValueError, OSError) as e:
-            self.db.kv_set(CONF, {**c, "error": str(e) if isinstance(e, ValueError) else "Dossier de synchronisation inaccessible."})
+            self._up(c["id"], error=str(e) if isinstance(e, ValueError) else "Dossier de synchronisation inaccessible.")
             return 0
         finally:
             self._lock.release()
+
+    @atomic
+    def _up(self, me: str, **new) -> None:
+        c = self._conf()
+        if c and c["id"] == me:                               # arrêtée ou réglée autrement entre-temps : on n'y touche pas
+            self.db.kv_set(CONF, {**c, **new})

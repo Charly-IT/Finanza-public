@@ -9,12 +9,14 @@ from __future__ import annotations
 import base64
 import hashlib
 import secrets
+import threading
 import time
 from pathlib import Path
 from typing import Optional
 
 from .budget import MAX_FILE, read_statement
-from .db import Database
+from .db import Database, atomic
+from .sources import SourceError
 
 EXTS = (".csv", ".txt")
 MAX_RULES = 10
@@ -49,6 +51,7 @@ def _pattern(v) -> str:
 class Watch:
     def __init__(self, db: Database, budget, accounts):
         self.db, self.bud, self.acc = db, budget, accounts
+        self._busy = threading.Lock()
 
     def _st(self) -> dict:
         return self.db.kv_get("watch", None) or {"rules": [], "seen": {}, "log": []}
@@ -96,24 +99,39 @@ class Watch:
         a = next((x for x in self.acc.list() if x["id"] == aid), None)
         if not a:
             raise ValueError("Choisis le compte de ces relevés.")
-        st = self._st()
-        if len(st["rules"]) >= MAX_RULES:
-            raise ValueError(f"{MAX_RULES} règles au plus.")
-        if any(r["folder"] == str(folder) and r["pattern"] == pattern for r in st["rules"]):
-            raise ValueError("Ce dossier est déjà surveillé avec ce nom de fichier.")
         r = {"id": "w" + secrets.token_hex(4), "folder": str(folder), "pattern": pattern, "account": aid,
              "balance": bool(body.get("balance", True)) and not a.get("linked"), "created": int(time.time())}
+        seen = {}
         if not body.get("existing"):                     # les fichiers déjà là ne sont pas importés, sauf demande
             for f in self._files(folder, pattern):
                 try:
-                    st["seen"][self._read(f)[0]] = {"name": f.name, "at": int(time.time()), "skip": True}
+                    seen[self._read(f)[0]] = {"name": f.name, "at": int(time.time()), "skip": True}
                 except OSError:
                     pass
-        st["rules"].append(r)
-        self._save(st)
+        with self.db.lock:
+            st = self._st()
+            if len(st["rules"]) >= MAX_RULES:
+                raise ValueError(f"{MAX_RULES} règles au plus.")
+            if any(x["folder"] == r["folder"] and x["pattern"] == pattern for x in st["rules"]):
+                raise ValueError("Ce dossier est déjà surveillé avec ce nom de fichier.")
+            st["seen"].update(seen)
+            st["rules"].append(r)
+            self._save(st)
         self.scan()
         return self.state()
 
+    @atomic
+    def _done(self, h: str, entry: dict, name: Optional[str] = None) -> None:
+        """Note un fichier traité ; `name`, le compte, seulement s'il a été importé."""
+        st = self._st()
+        st["seen"][h] = entry
+        if len(st["seen"]) > 3000:                       # on garde les plus récents
+            st["seen"] = dict(sorted(st["seen"].items(), key=lambda kv: kv[1]["at"])[-2000:])
+        if name:
+            st["log"] = [{**entry, "account_name": name}, *st["log"]][:LOG_MAX]
+        self._save(st)
+
+    @atomic
     def delete(self, rid: str) -> dict:
         st = self._st()
         n = len(st["rules"])
@@ -125,6 +143,10 @@ class Watch:
 
     def scan(self) -> int:
         """Importe les nouveaux relevés. Renvoie le nombre d'opérations ajoutées."""
+        with self._busy:                                 # un seul passage à la fois : un relevé n'est jamais lu deux fois
+            return self._scan()
+
+    def _scan(self) -> int:
         st = self._st()
         if not st["rules"]:
             return 0
@@ -143,25 +165,21 @@ class Watch:
                     continue
                 entry = {"name": f.name, "at": int(time.time())}
                 try:
-                    stmt = read_statement(raw)
+                    read_statement(raw)
                 except ValueError:
                     entry["skip"] = True                 # pas un relevé : on ne le relira pas
                     st["seen"][h] = entry
+                    self._done(h, entry)
                     continue
-                res = self.bud.import_({"data": base64.b64encode(raw).decode(), "account": r["account"]})
+                try:
+                    res = self.bud.import_({"data": base64.b64encode(raw).decode(), "account": r["account"]})
+                except (ValueError, SourceError):
+                    continue                             # taux de change indisponible, budget plein : le prochain passage réessaie
                 entry.update({"added": res["added"], "account": r["account"]})
-                bal = stmt.get("balance")
-                if r.get("balance") and bal and bal.get("date"):
-                    last = self.acc.history(r["account"])
-                    newest = max((p["date"] for p in last.get("history", [])), default="")
-                    if bal["date"] >= newest:
-                        self.acc.set_balance(r["account"], {"amount": bal["amount"], "date": bal["date"]})
-                        entry["balance"] = bal["amount"]
+                now = self.acc.from_statement(r["account"], res["balance"]) if r.get("balance") else None
+                if now is not None:
+                    entry["balance"] = now
                 st["seen"][h] = entry
-                st["log"].insert(0, {**entry, "account_name": accounts[r["account"]]["name"]})
+                self._done(h, entry, accounts[r["account"]]["name"])
                 total += res["added"]
-        st["log"] = st["log"][:LOG_MAX]
-        if len(st["seen"]) > 3000:                       # on garde les plus récents
-            st["seen"] = dict(sorted(st["seen"].items(), key=lambda kv: kv[1]["at"])[-2000:])
-        self._save(st)
         return total

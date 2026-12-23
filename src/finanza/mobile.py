@@ -17,6 +17,8 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
+from .db import atomic
+
 KEY = "sec_mobile"            # propre à ce PC : ni exporté, ni synchronisé
 MAX_DEVICES = 12
 CONTACT = "https://github.com/Charly-IT/Finanza-public"     # exigé par le protocole ; aucune adresse personnelle
@@ -86,6 +88,7 @@ class Mobile:
     def _save(self, st: dict) -> None:
         self.db.kv_set(KEY, st)
 
+    @atomic
     def _keys(self) -> str:
         st = self._st()
         if not st.get("pem"):
@@ -101,6 +104,7 @@ class Mobile:
         st = self._st()
         return {"public": pub, "devices": [{"id": d["id"], "name": d["name"], "at": d["at"]} for d in st["devices"]], "ntfy": st.get("ntfy"), "hide": st.get("hide", True)}
 
+    @atomic
     def subscribe(self, body: dict, name: str) -> dict:
         sub = (body or {}).get("subscription") or {}
         ep, k = str(sub.get("endpoint") or ""), sub.get("keys") or {}
@@ -118,12 +122,14 @@ class Mobile:
         self._save(st)
         return self.state()
 
+    @atomic
     def forget(self, did: str) -> dict:
         st = self._st()
         st["devices"] = [d for d in st["devices"] if d["id"] != did]
         self._save(st)
         return self.state()
 
+    @atomic
     def settings(self, body: dict) -> dict:
         st = self._st()
         if "ntfy" in body:
@@ -148,9 +154,10 @@ class Mobile:
             if code in (404, 410):
                 gone.add(d["id"])
         if gone:
-            st = self._st()
-            st["devices"] = [d for d in st["devices"] if d["id"] not in gone]
-            self._save(st)
+            with self.db.lock:
+                st = self._st()
+                st["devices"] = [d for d in st["devices"] if d["id"] not in gone]
+                self._save(st)
         if st.get("ntfy"):
             if st.get("hide", True):
                 title, body = MONEY.sub("•••", title), MONEY.sub("•••", body)

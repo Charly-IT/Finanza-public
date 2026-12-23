@@ -9,7 +9,7 @@ import json
 import sys
 from typing import Optional
 
-from .db import Database
+from .db import Database, atomic
 
 KEY = "sec_vault"
 
@@ -64,11 +64,13 @@ class Vault:
         s = (self.db.kv_get(KEY, None) or {}).get(name)
         return unseal(s) if s else None
 
+    @atomic
     def put(self, name: str, obj: dict) -> None:
         v = self.db.kv_get(KEY, None) or {}
         v[name] = seal(obj)
         self.db.kv_set(KEY, v)
 
+    @atomic
     def drop(self, name: str) -> None:
         v = self.db.kv_get(KEY, None) or {}
         if v.pop(name, None) is not None:

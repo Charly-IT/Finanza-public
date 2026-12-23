@@ -20,6 +20,7 @@ def test_alertes(tmp_path):
     SENT.clear()
     c = _c(tmp_path)
     c.post("/api/sources/yahoo")
+    c.put("/api/profile", json={"country": "MA", "currency": "EUR"})   # pas de calendrier fiscal : le résultat ne dépend pas du jour où le test tourne
     old = (dt.date.today() - dt.timedelta(days=60)).isoformat()
     c.post("/api/accounts", json={"name": "Livret", "type": "livret", "balance": 100, "date": old})
     c.post("/api/goals", json={"name": "Déjà là", "target": 50, "saved": 80})

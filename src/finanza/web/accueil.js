@@ -17,11 +17,8 @@ const dmHref = (k) => {
 };
 const dmPct = (v) => (v == null ? "" : `${v >= 0 ? "+" : "−"}${Math.abs(v).toLocaleString("fr-FR", { maximumFractionDigits: 1 })} %`);
 const dmCls = (v) => (v == null ? "" : v >= 0 ? "pos" : "neg");
-const DM = { perf: null, perfT: 0 };
-async function dmPerf() {
-  if (!DM.perf || Date.now() - DM.perfT > 20000) { DM.perf = api("/performance").catch(() => ({ accounts: [] })); DM.perfT = Date.now(); }
-  return DM.perf;
-}
+const DM = { perf: null };          // une seule lecture par affichage de page (remis à zéro par cdCtx)
+async function dmPerf() { return DM.perf || (DM.perf = api("/performance").catch(() => ({ accounts: [] }))); }
 
 Object.assign(CD_CATALOG, {
   vue: { title: "Patrimoine total", desc: "Le total, ses variations, la part de chaque domaine et la courbe.", icon: "wallet", w: 9, own: true },
@@ -32,6 +29,16 @@ Object.assign(CD_CATALOG, {
   "d-banque": { title: "Banque", desc: "Tes comptes courants.", icon: "wallet", w: 3, own: true },
 });
 CD_ORDER.unshift("vue", "a-venir", "d-placements", "d-epargne", "d-crypto", "d-banque");
+
+/* Somme des soldes connus ; aucun solde noté : total inconnu (« — »), et non zéro */
+const dmSum = (list) => (list.some((a) => a.balance != null) ? list.reduce((s, a) => s + (a.balance || 0), 0) : null);
+const dmRing = (pct) => `<svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="17" class="bg"/>${pct > 0 ? `
+  <circle cx="21" cy="21" r="17" class="fg" stroke-dasharray="${(Math.min(100, pct) / 100) * 106.8} 106.8"/>` : ""}</svg>`;
+const DM_GHOST = `<div class="dm-ghost" aria-hidden="true"><svg viewBox="0 0 400 160" preserveAspectRatio="none">
+      <path d="M0 140 C 80 132, 140 118, 200 104 S 320 70, 400 40" /></svg></div>`;
+/* Compte de placement ou crypto encore vide : la carte mène droit à sa fiche, où l'on ajoute ses titres */
+const dmFill = (a) => `<button class="btn secondary small" type="button" data-acct="${esc(a.id)}">Compléter ${esc(a.name)}</button>`;
+function dmFillOn(b) { b.querySelectorAll("[data-acct]").forEach((x) => x.addEventListener("click", () => cdAccount(x.dataset.acct, render))); }
 
 function dmHead(k, total, extra = "") {
   const d = DM_DOM[k];
@@ -61,8 +68,7 @@ function dmVueEmpty(b) {
       <ul class="dm-leg">${["placements", "epargne", "crypto", "banque"].map((k) => `<li><a href="#/reglages/comptes"><i style="background:${DM_DOM[k].color}"></i>${DM_DOM[k].label}<b class="muted">—</b><small></small></a></li>`).join("")}</ul>
       <div><a class="btn" href="#/reglages/comptes">${shIcon("plus")}<span>Ajouter mes comptes</span></a></div>
     </div>
-    <div class="dm-u-r"><div class="dm-ghost" aria-hidden="true"><svg viewBox="0 0 400 160" preserveAspectRatio="none">
-      <path d="M0 140 C 80 132, 140 118, 200 104 S 320 70, 400 40" /></svg></div></div></div>`;
+    <div class="dm-u-r">${DM_GHOST}</div></div>`;
 }
 /* Courbe d'une grande carte, avec 1M / 6M / 1A / Tout (période gardée sur l'appareil) */
 const DM_CHART_HTML = `<div class="dm-u-r"><div class="dm-per" role="group" aria-label="Période">${[["1M", 31], ["6M", 183], ["1A", 366], ["Tout", 0]]
@@ -70,9 +76,13 @@ const DM_CHART_HTML = `<div class="dm-u-r"><div class="dm-per" role="group" aria
 function dmChart(b, S, store, key, color = "accent") {
   const box = b.querySelector(".dm-chart");
   const cur = () => +(localStorage.getItem(store) ?? 0);
+  if (S.length < 2) {
+    b.querySelector(".dm-per").remove();
+    box.innerHTML = `<div class="dm-soon">${DM_GHOST}<p class="muted small">La courbe apparaît dès que tu notes un deuxième solde, à une autre date.</p></div>`;
+    return;
+  }
   const draw = (days) => {
     b.querySelectorAll(".dm-per button").forEach((x) => x.classList.toggle("on", +x.dataset.d === days));
-    if (S.length < 2) { box.innerHTML = `<p class="muted small dm-wait">La courbe apparaît dès que tu notes un deuxième solde, à une autre date.</p>`; return; }
     const lim = days ? new Date(Date.now() - days * 864e5).toISOString().slice(0, 10) : "";
     let pts = S.filter((p) => p.date >= lim);
     if (pts.length < 2) pts = S.slice(-2);
@@ -122,9 +132,7 @@ Object.assign(CD_DRAW, {
   async vue(b, ctx) {
     const w = ctx.w || await api("/wealth");
     if (!w.with_balance) return dmVueEmpty(b);
-    const accs = await dmAccounts(ctx);
-    const dom = {};
-    accs.forEach((a) => { if (a.balance != null) { const k = dmDom(a); dom[k] = (dom[k] || 0) + a.balance; } });
+    const dom = Object.fromEntries(Object.entries(w.series_by).map(([k, pts]) => [k, pts[pts.length - 1].value]));      // même lecture que le total
     const keys = Object.keys(DM_DOM).filter((k) => dom[k] > 0), pos = keys.filter((k) => k !== "dettes");
     const assets = pos.reduce((s, k) => s + dom[k], 0) || 1;
     const S = w.series;
@@ -141,19 +149,22 @@ Object.assign(CD_DRAW, {
   },
 
   async "a-venir"(b, ctx) {
-    const [accs, goals, pays, suivi] = await Promise.all([dmAccounts(ctx), api("/goals").catch(() => []),
-      api("/impots").catch(() => ({ items: [] })), api("/suivi").catch(() => [])]);
+    const [accs, goals, pays, suivi, bank] = await Promise.all([dmAccounts(ctx), api("/goals").catch(() => []),
+      api("/impots").catch(() => ({ items: [] })), api("/suivi?cours=0").catch(() => []), api("/bank").catch(() => ({ same: [], sessions: [] }))]);
     const today = cdToday(), days = (d) => Math.round((new Date(`${d}T12:00:00`) - new Date(`${today}T12:00:00`)) / 864e5);
-    const short = (d) => new Date(`${d}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+    const short = (d) => new Date(`${d}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", ...(d.slice(0, 4) === today.slice(0, 4) || days(d) < 300 ? {} : { year: "numeric" }) });
     const soon = (d) => d && days(d) >= 0 && days(d) <= 120;
     const ev = [
+      ...bank.same.map((x) => ({ icon: "wallet", t: "Un compte en double ?", s: x.name, href: "#/reglages/comptes", r: "à vérifier", rs: "" })),
+      ...bank.sessions.filter((x) => x.ended || (x.until && days(x.until) <= 14)).map((x) => ({ icon: "sync", t: "Accord bancaire à renouveler", s: x.bank, href: "#/reglages/comptes",
+        r: x.until ? short(x.until) : "à faire", rs: x.ended ? "terminé" : ouIn(days(x.until)), d: x.ended ? "" : x.until })),
       ...accs.filter((a) => a.stale).map((a) => ({ icon: "sync", t: "Solde à mettre à jour", s: a.name, href: "#/reglages/comptes", r: "à faire", rs: a.date ? cdAge(a.age_days) : "" })),
       ...goals.filter((g) => g.date && !g.reached).sort((x, y) => (x.date < y.date ? -1 : 1)).map((g) => ({
         icon: g.icon || "target", t: g.name, s: `Reste ${cdMoney(g.left, { dec: 0 })}${g.monthly_needed ? ` · ${cdMoney(g.monthly_needed, { dec: 0 })} / mois` : ""}`,
-        href: "#/objectifs", r: new Date(`${g.date}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" }), rs: `J−${days(g.date)}`, d: g.date,
+        href: "#/objectifs", r: short(g.date), rs: days(g.date) < 0 ? "date dépassée" : ouIn(days(g.date)), d: g.date,
       })),
-      ...pays.items.filter((u) => !u.done && u.days >= 0 && u.days <= 60).slice(0, 4).map((u) => ({ icon: "receipt", t: u.text.replace(/\.$/, ""), s: u.estimated ? "Date estimée" : "Impôts", href: "#/impots", r: short(u.date), rs: `J−${days(u.date)}`, d: u.date })),
-      ...suivi.filter((x) => soon(x.next_results)).map((x) => ({ icon: "bars", t: `Résultats de ${x.name}`, s: x.ticker, href: `#/analyse/${encodeURIComponent(x.ticker)}`, r: short(x.next_results), rs: `J−${days(x.next_results)}`, d: x.next_results })),
+      ...pays.items.filter((u) => !u.done && u.days >= 0 && u.days <= 60).slice(0, 4).map((u) => ({ icon: "receipt", t: u.text.replace(/\.$/, ""), s: u.estimated ? "Date estimée" : "Impôts", href: "#/impots", r: short(u.date), rs: ouIn(days(u.date)), d: u.date })),
+      ...suivi.filter((x) => soon(x.next_results)).map((x) => ({ icon: "bars", t: `Résultats de ${x.name}`, s: x.ticker, href: `#/analyse/${encodeURIComponent(x.ticker)}`, r: short(x.next_results), rs: ouIn(days(x.next_results)), d: x.next_results })),
     ].sort((x, y) => (x.d || "").localeCompare(y.d || ""));
     if (!ev.length) {
       b.innerHTML = `<div class="dm-none"><div>${shIcon("cal")}<p>Rien de prévu.</p><a class="dm-add" href="#/objectifs">${shIcon("plus")}<span>Fixer un objectif</span></a></div></div>`;
@@ -167,8 +178,7 @@ Object.assign(CD_DRAW, {
     const list = (await dmAccounts(ctx)).filter((a) => dmDom(a) === "placements");
     if (!list.length) return dmEmpty(b, "placements", "Aucun PEA, compte-titres ni assurance vie.");
     const perf = (await dmPerf()).accounts, g = dmGain(list, perf);
-    const tot = list.reduce((s, a) => s + (a.balance || 0), 0);
-    b.innerHTML = `${dmHead("placements", tot, g ? ` <small class="${dmCls(g.gain)}">${cdMoney(g.gain, { sign: true, dec: 0 })}${g.pct != null ? ` · ${dmPct(g.pct)}` : ""}</small>` : "")}
+    b.innerHTML = `${dmHead("placements", dmSum(list), g ? ` <small class="${dmCls(g.gain)}">${cdMoney(g.gain, { sign: true, dec: 0 })}${g.pct != null ? ` · ${dmPct(g.pct)}` : ""}</small>` : "")}
       ${dmAccTiles(list, perf)}`;
   },
 
@@ -176,13 +186,11 @@ Object.assign(CD_DRAW, {
     const [accs, goals] = await Promise.all([dmAccounts(ctx), api("/goals").catch(() => [])]);
     const list = accs.filter((a) => dmDom(a) === "epargne");
     if (!list.length) return dmEmpty(b, "epargne", "Aucun livret ni épargne bloquée.");
-    const tot = list.reduce((s, a) => s + (a.balance || 0), 0);
     const open = goals.filter((g) => !g.reached), tgt = goals.reduce((s, g) => s + g.target, 0), cur = goals.reduce((s, g) => s + Math.min(g.current, g.target), 0);
     const pct = tgt > 0 ? Math.round((cur / tgt) * 100) : null;
     const month = open.reduce((s, g) => s + (g.monthly_needed || 0), 0);
-    b.innerHTML = `${dmHead("epargne", tot)}
-      ${pct == null ? dmAccTiles(list, null) : `<div class="dm-ring"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="17" class="bg"/>
-          <circle cx="21" cy="21" r="17" class="fg" stroke-dasharray="${(pct / 100) * 106.8} 106.8"/></svg><span>${pct} %</span>
+    b.innerHTML = `${dmHead("epargne", dmSum(list))}
+      ${pct == null ? dmAccTiles(list, null) : `<div class="dm-ring">${dmRing(pct)}<span>${pct} %</span>
         <div><small class="muted">Objectifs</small><b>${cdMoney(cur, { dec: 0 })}</b><small class="muted">sur ${cdMoney(tgt, { dec: 0 })}</small></div></div>`}
       <div class="dm-facts"><div><span>Comptes</span><b>${list.length}</b></div>
         ${pct != null ? `<div><span>Effort / mois</span><b>${month ? cdMoney(month, { dec: 0 }) : "—"}</b></div>` : ""}</div>`;
@@ -192,16 +200,14 @@ Object.assign(CD_DRAW, {
     const list = (await dmAccounts(ctx)).filter((a) => dmDom(a) === "crypto");
     if (!list.length) return dmEmpty(b, "crypto", "Aucun compte crypto.");
     const perf = (await dmPerf()).accounts, g = dmGain(list, perf);
-    const tot = list.reduce((s, a) => s + (a.balance || 0), 0);
-    b.innerHTML = `${dmHead("crypto", tot, g && g.pct != null ? ` <small class="${dmCls(g.gain)}">${dmPct(g.pct)}</small>` : "")}
+    b.innerHTML = `${dmHead("crypto", dmSum(list), g && g.pct != null ? ` <small class="${dmCls(g.gain)}">${dmPct(g.pct)}</small>` : "")}
       <ul class="dm-mini">${list.map((a) => `<li><span>${esc(a.name)}</span><b>${a.balance == null ? "—" : cdMoney(a.balance, { dec: 0 })}</b></li>`).join("")}</ul>`;
   },
 
   async "d-banque"(b, ctx) {
     const list = (await dmAccounts(ctx)).filter((a) => dmDom(a) === "banque");
     if (!list.length) return dmEmpty(b, "banque", "Aucun compte courant.");
-    const tot = list.reduce((s, a) => s + (a.balance || 0), 0);
-    b.innerHTML = `${dmHead("banque", tot)}
+    b.innerHTML = `${dmHead("banque", dmSum(list))}
       <ul class="dm-mini">${list.map((a) => `<li><span>${esc(a.name)}</span><b>${a.balance == null ? "—" : cdMoney(a.balance)}</b></li>`).join("")}</ul>`;
   },
 });
@@ -236,14 +242,14 @@ function dmAvgSpent(bud) {
   const h = bud.history.filter((m) => m.month < bud.month && m.spent > 0).slice(-3);
   return h.length ? h.reduce((s, m) => s + m.spent, 0) / h.length : null;
 }
-const dmNum = (v, d = 1) => v.toLocaleString("fr-FR", { maximumFractionDigits: d });
+const dmNum = (v, d = 1) => v.toLocaleString("fr-FR", { maximumFractionDigits: d }).replace("-", "−");
 
-function dmHeroEmpty(b, kick, lead) {
-  b.innerHTML = `<div class="dm-u"><div class="dm-u-l"><div class="dm-kick">${esc(kick)}</div><div class="dm-total dm-zero">0 €</div>
-      <p class="muted small dm-lead">${esc(lead)}</p>
-      <div><a class="btn" href="#/reglages/comptes">${shIcon("plus")}<span>Ajouter un compte</span></a></div></div>
-    <div class="dm-u-r"><div class="dm-ghost" aria-hidden="true"><svg viewBox="0 0 400 160" preserveAspectRatio="none">
-      <path d="M0 140 C 80 132, 140 118, 200 104 S 320 70, 400 40" /></svg></div></div></div>`;
+function dmHeroEmpty(b, kick, lead, open = []) {        /* open : comptes déjà créés, mais sans aucun solde */
+  b.innerHTML = `<div class="dm-u"><div class="dm-u-l"><div class="dm-kick">${esc(kick)}</div><div class="dm-total dm-zero">${open.length ? "—" : cdMoney(0, { dec: 0 })}</div>
+      <p class="muted small dm-lead">${esc(open.length ? "Ajoute tes titres, ou importe l'export de ton courtier : la valeur se calcule ensuite toute seule." : lead)}</p>
+      <div class="dm-fill">${open.length ? open.slice(0, 3).map(dmFill).join("") : `<a class="btn" href="#/reglages/comptes">${shIcon("plus")}<span>Ajouter un compte</span></a>`}</div></div>
+    <div class="dm-u-r">${DM_GHOST}</div></div>`;
+  dmFillOn(b);
 }
 function dmStat(b, label, value, sub = "", cls = "", href = "") {
   const v = `<b class="${cls}">${value}</b>`;
@@ -253,8 +259,8 @@ function dmStat(b, label, value, sub = "", cls = "", href = "") {
 Object.assign(CD_DRAW, {
   async "h-placements"(b, ctx) {
     const [w, accs] = await Promise.all([dmWealth(ctx), dmAccounts(ctx)]);
-    const list = accs.filter((a) => dmDom(a) === "placements" && a.balance != null);
-    if (!list.length) return dmHeroEmpty(b, "Placements · PEA, compte-titres, assurance vie", "Ajoute tes comptes de placement : leur valeur, leur plus-value et leur courbe s'affichent ici.");
+    const mine = accs.filter((a) => dmDom(a) === "placements"), list = mine.filter((a) => a.balance != null);
+    if (!list.length) return dmHeroEmpty(b, "Placements · PEA, compte-titres, assurance vie", "Ajoute tes comptes de placement : leur valeur, leur plus-value et leur courbe s'affichent ici.", mine);
     const perf = (await dmPerf()).accounts, g = dmGain(list, perf);
     const tot = list.reduce((s, a) => s + a.balance, 0), S = (w.series_by || {}).placements || [];
     const cost = perf.filter((p) => list.some((a) => a.id === p.id)).reduce((s, p) => s + p.cost, 0);
@@ -282,16 +288,19 @@ Object.assign(CD_DRAW, {
         <div class="dm-total">${cdMoney(tot, { dec: 0 })}</div>
         ${dmChipsHtml(S)}
         ${months == null ? `<p class="muted small dm-lead">Importe un relevé dans Budget : Finanza calcule combien de mois de dépenses ton épargne couvre.</p>`
-          : `<div class="dm-ring"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="17" class="bg"/>
-            <circle cx="21" cy="21" r="17" class="fg" stroke-dasharray="${(pct / 100) * 106.8} 106.8"/></svg><span>${dmNum(months)}</span>
+          : `<div class="dm-ring">${dmRing(pct)}<span>${dmNum(months)}</span>
             <div><small class="muted">Coussin de sécurité</small><b>${dmNum(months)} mois</b><small class="muted">de dépenses (${cdMoney(avg, { dec: 0 })} / mois) · 3 à 6 conseillés</small></div></div>`}
       </div>${DM_CHART_HTML}</div>`;
     dmChart(b, S, "fz-epa-per", "wealth-epa", "auto");
   },
 
   async lignes(b, ctx) {
-    const accs = (await dmAccounts(ctx)).filter((a) => ["placements", "crypto"].includes(dmDom(a)) && a.balance != null);
-    if (!accs.length) return cdNoAccount(b, "Ajoute un PEA, un compte-titres ou un compte crypto.");
+    const mine = (await dmAccounts(ctx)).filter((a) => ["placements", "crypto"].includes(dmDom(a))), accs = mine.filter((a) => a.balance != null);
+    if (!mine.length) return cdNoAccount(b, "Ajoute un PEA, un compte-titres ou un compte crypto.");
+    if (!accs.length) {
+      b.innerHTML = `<div class="cd-empty"><p>Tes lignes s'affichent ici dès que tu ajoutes tes titres ou tes cryptos dans la fiche du compte.</p><div class="dm-fill">${mine.slice(0, 3).map(dmFill).join("")}</div></div>`;
+      return dmFillOn(b);
+    }
     const rows = accs.flatMap((a) => {
       const ls = (a.auto && a.auto.lines) || [];
       const kind = dmDom(a) === "crypto" ? "crypto" : "stock";
@@ -358,12 +367,13 @@ Object.assign(CD_DRAW, {
   async "s-epargne-mois"(b, ctx) {
     const bud = await dmBudget(ctx);
     if (!bud || !bud.has_data) return dmStat(b, "Mis de côté ce mois", "—", "importe un relevé dans Budget", "", "#/budget");
+    if (bud.expected) return dmStat(b, "Mis de côté ce mois", "—", "revenus du mois pas encore reçus");
     dmStat(b, "Mis de côté ce mois", cdMoney(bud.left, { sign: true, dec: 0 }), "revenus moins dépenses", dmCls(bud.left));
   },
   async "s-revenus"(b, ctx) {
     const bud = await dmBudget(ctx);
     if (!bud || !bud.has_data) return dmStat(b, "Revenus du mois", "—", "importe un relevé", "", "#/budget");
-    dmStat(b, "Revenus du mois", cdMoney(bud.income, { dec: 0 }), `${bud.count} opération${bud.count > 1 ? "s" : ""} ce mois`);
+    dmStat(b, "Revenus du mois", cdMoney(bud.income, { dec: 0 }), bud.expected ? `environ ${cdMoney(bud.expected, { dec: 0 })} attendus` : `${bud.count} opération${bud.count > 1 ? "s" : ""} ce mois`);
   },
   async "s-depense"(b, ctx) {
     const bud = await dmBudget(ctx);
@@ -374,12 +384,13 @@ Object.assign(CD_DRAW, {
   async "s-reste"(b, ctx) {
     const bud = await dmBudget(ctx);
     if (!bud || !bud.has_data) return dmStat(b, "Reste du mois", "—", "importe un relevé", "", "#/budget");
-    const sub = bud.budget ? `budget : ${cdMoney(bud.budget - bud.budget_spent, { dec: 0 })} restants` : "revenus moins dépenses";
-    dmStat(b, "Reste du mois", cdMoney(bud.left, { sign: true, dec: 0 }), sub, dmCls(bud.left));
+    const left = bud.expected ? bud.expected - bud.spent : bud.left;
+    const sub = bud.expected ? "prévu avec les revenus attendus" : bud.budget ? `budget : ${cdMoney(bud.budget - bud.budget_spent, { dec: 0 })} restants` : "revenus moins dépenses";
+    dmStat(b, "Reste du mois", cdMoney(left, { sign: true, dec: 0 }), sub, dmCls(left));
   },
   async "s-noncl"(b, ctx) {
     const bud = await dmBudget(ctx);
     if (!bud || !bud.has_data) return dmStat(b, "À classer", "—", "importe un relevé", "", "#/budget");
-    dmStat(b, "À classer", String(bud.uncategorized), bud.uncategorized ? "opérations sans catégorie" : "tout est classé", bud.uncategorized ? "mid" : "pos", "#/budget");
+    dmStat(b, "À classer", String(bud.uncategorized), bud.uncategorized ? "opérations sans catégorie" : "tout est classé", bud.uncategorized ? "mid" : "pos", bud.uncategorized ? "#/budget/a-classer" : "#/budget");
   },
 });

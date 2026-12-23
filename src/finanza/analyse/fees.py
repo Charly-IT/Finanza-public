@@ -1,32 +1,15 @@
-"""Frais aller-retour : courtage, taxes sur les transactions, écart acheteur/vendeur."""
+"""Frais estimés d'un aller-retour : courtage, taxes sur les transactions, écart acheteur/vendeur."""
 from __future__ import annotations
 
-from .params import FEE_PROFILES, TRANSACTION_TAXES, Params
-
-
-EURO_SUFFIXES = (".PA", ".AS", ".DE", ".MI", ".MC", ".BR", ".LS", ".HE", ".VI", ".IR")
-
-
-def resolve_profile(profile_key: str, ticker: str = "") -> str:
-    """Le profil « automatique » choisit la grille selon la place de cotation ; les autres sont fixes."""
-    if not FEE_PROFILES.get(profile_key, {}).get("auto"):
-        return profile_key
-    t = ticker.upper()
-    if "." not in t:
-        return "ibkr_fixed_us"
-    return "ibkr_fixed_europe" if t.endswith(EURO_SUFFIXES) else "estimation_pct"
-
-
-def trade_fee(profile_key: str, value: float, shares: float, ticker: str = "") -> float:
-    """Courtage d'un seul sens, dans la devise de cotation."""
-    profile = FEE_PROFILES.get(resolve_profile(profile_key, ticker))
-    if profile is None or value <= 0:
-        return 0.0
-    fee = value * profile["pct"] + shares * profile["per_share"]
-    fee = max(fee, profile["min_fee"])
-    if profile["max_pct"] is not None:
-        fee = min(fee, value * profile["max_pct"]) if fee > profile["min_fee"] else fee
-    return fee
+BROKERAGE = 0.001        # 0,1 % par ordre : ordre de grandeur d'un courtier en ligne
+SPREAD = 0.001           # écart acheteur/vendeur, par sens
+# Taxes sur les transactions selon la place de cotation : (sens, taux). À revérifier chaque année.
+TRANSACTION_TAXES: dict[str, tuple[str, float]] = {
+    ".PA": ("buy", 0.004),   # taxe sur les transactions financières française
+    ".MI": ("buy", 0.002),   # Italie
+    ".MC": ("buy", 0.002),   # Espagne
+    ".KS": ("sell", 0.002),  # Corée du Sud
+}
 
 
 def transaction_tax(ticker: str, value: float, side: str) -> float:
@@ -37,19 +20,10 @@ def transaction_tax(ticker: str, value: float, side: str) -> float:
     return 0.0
 
 
-def round_trip_cost(ticker: str, price: float, shares: float, params: Params) -> dict:
-    """Coût total d'un achat suivi d'une vente au même cours, dans la devise de cotation."""
-    value = price * shares
-    if value <= 0 or shares <= 0:
-        return {"total": 0.0, "pct_of_position": 0.0, "brokerage": 0.0, "taxes": 0.0, "spread": 0.0}
-    brokerage = trade_fee(params.fee_profile, value, shares, ticker) * 2
-    taxes = transaction_tax(ticker, value, "buy") + transaction_tax(ticker, value, "sell")
-    spread = value * (params.spread_pct / 100.0) * 2
-    total = brokerage + taxes + spread
-    return {
-        "total": round(total, 2),
-        "pct_of_position": round(total / value * 100, 3),
-        "brokerage": round(brokerage, 2),
-        "taxes": round(taxes, 2),
-        "spread": round(spread, 2),
-    }
+def trade_costs(ticker: str, value: float) -> tuple[float, float]:
+    """(frais de l'achat, coût d'un achat suivi d'une vente au même cours en % du montant)."""
+    if value <= 0:
+        return 0.0, 0.0
+    tax = transaction_tax(ticker, value, "buy")
+    total = 2 * value * (BROKERAGE + SPREAD) + tax + transaction_tax(ticker, value, "sell")
+    return value * BROKERAGE + tax, round(total / value * 100, 3)

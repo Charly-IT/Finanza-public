@@ -12,7 +12,7 @@ import urllib.parse
 import urllib.request
 from typing import Optional
 
-from ..sources import SourceError, _CTX
+from ..sources import SourceError, Unreachable, _CTX
 from .models import Fundamentals, MarketData, Prices, YearData
 
 UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36"
@@ -84,9 +84,11 @@ class Yahoo:
             with self._op.open(req, timeout=15) as r:
                 return r.read()
         except urllib.error.HTTPError as e:
-            raise SourceError("Yahoo reçoit trop de demandes. Réessaie dans quelques minutes." if e.code == 429 else f"Yahoo a répondu {e.code}.")
+            if e.code == 429:
+                raise Unreachable("Yahoo reçoit trop de demandes. Réessaie dans quelques minutes.")
+            raise SourceError(f"Yahoo a répondu {e.code}.")
         except (urllib.error.URLError, TimeoutError, OSError):
-            raise SourceError("Yahoo est injoignable. Réessaie plus tard.")
+            raise Unreachable("Yahoo est injoignable. Réessaie plus tard.")
 
     def _fetch(self, url: str):
         if self._get:
@@ -110,17 +112,21 @@ class Yahoo:
         hit = self.src.db.cache_get("an:" + url, cache_s)
         if hit is not None:
             return hit
-        full = url
-        if crumb and not self._get:
-            full += ("&" if "?" in url else "?") + "crumb=" + urllib.parse.quote(self._crumb_get())
-        try:
-            data = self._fetch(full)
-        except SourceError:
-            if crumb and not self._get:            # jeton périmé : un seul nouvel essai
-                self._crumb = None
-                data = self._fetch(url + ("&" if "?" in url else "?") + "crumb=" + urllib.parse.quote(self._crumb_get()))
-            else:
+
+        def signed() -> str:
+            return url + ("&" if "?" in url else "?") + "crumb=" + urllib.parse.quote(self._crumb_get()) if crumb and not self._get else url
+
+        def read():
+            try:
+                return self._fetch(signed())
+            except Unreachable:
                 raise
+            except SourceError:
+                if not crumb or self._get:
+                    raise
+                self._crumb = None                 # jeton périmé : un seul nouvel essai
+                return self._fetch(signed())
+        data = self.src.ask(url, read)
         self.src.db.cache_set("an:" + url, data)
         return data
 

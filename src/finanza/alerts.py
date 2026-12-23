@@ -2,7 +2,8 @@
 (et dans l'app, Réglages › Alertes).
 
 Règles possibles :
-- soldes : un compte dont le solde n'a pas été mis à jour depuis N jours (rappel au plus une fois par semaine) ;
+- soldes : un compte dont le solde n'a pas été mis à jour depuis N jours (rappel au plus une fois par semaine), ou une
+  banque dont l'accord arrive à sa fin (une fois dix jours avant, une fois terminé) ;
 - cours : un titre ou une crypto passe au-dessus ou en dessous d'un prix (une fois, puis la règle se réarme quand
   le cours repasse de l'autre côté) ;
 - budget : une catégorie atteint un pourcentage de son budget du mois (une fois par mois et par catégorie) ;
@@ -19,11 +20,13 @@ import os
 import secrets
 import subprocess
 import sys
+import threading
 import time
 from typing import Callable, Optional
 
 from .accounts import _amount
-from .db import Database
+from .db import Database, atomic
+from .langue import tr
 
 KINDS = {"soldes": "Soldes à mettre à jour", "cours": "Cours", "budget": "Budget", "objectif": "Objectif atteint",
          "fiscal": "Impôts", "dca": "Achat régulier", "avis": "Changement d'avis"}
@@ -59,7 +62,8 @@ class Alerts:
     def __init__(self, db: Database, accounts, sources, budget, goals, ws, notify: Optional[Callable[[str, str], bool]] = None):
         self.db, self.acc, self.src, self.bud, self.goals, self.ws = db, accounts, sources, budget, goals, ws
         self.notify = notify or windows_toast
-        self.taxes = self.dca = self.ana = self.mobile = None          # branchés par api.py
+        self.taxes = self.dca = self.ana = self.mobile = self.bank = None          # branchés par api.py
+        self._busy = threading.Lock()
 
     # --- réglages et journal ------------------------------------------------------------------------
     def _st(self) -> dict:
@@ -73,6 +77,7 @@ class Alerts:
         return {"windows": st.get("windows", True), "rules": st["rules"], "log": st["log"], "kinds": KINDS,
                 "unread": sum(1 for n in st["log"] if n["at"] > st.get("seen", 0))}
 
+    @atomic
     def settings(self, body: dict) -> dict:
         st = self._st()
         if "windows" in body:
@@ -82,6 +87,7 @@ class Alerts:
         self._save(st)
         return self.state()
 
+    @atomic
     def add(self, body: dict) -> dict:
         kind = body.get("kind")
         if kind not in KINDS:
@@ -126,6 +132,7 @@ class Alerts:
         self._save(st)
         return self.state()
 
+    @atomic
     def update(self, rid: str, body: dict) -> dict:
         st = self._st()
         for r in st["rules"]:
@@ -136,6 +143,7 @@ class Alerts:
                 return self.state()
         raise KeyError(rid)
 
+    @atomic
     def delete(self, rid: str) -> dict:
         st = self._st()
         n = len(st["rules"])
@@ -145,42 +153,80 @@ class Alerts:
         self._save(st)
         return self.state()
 
-    def _fire(self, st: dict, title: str, body: str, link: str = "") -> None:
-        st["log"].insert(0, {"at": int(time.time()), "title": title, "body": body, "link": link})
-        st["log"] = st["log"][:LOG_MAX]
-        if st.get("windows", True):
-            self.notify(title, body)
-        if self.mobile is not None:
-            self.mobile.send(title, body, link)
+    @atomic
+    def _note(self, title: str, body: str, link: str) -> bool:
+        st = self._st()
+        st["log"] = [{"at": int(time.time()), "title": title, "body": body, "link": link}, *st["log"]][:LOG_MAX]
+        self._save(st)
+        return st.get("windows", True)
 
     def tell(self, title: str, body: str, link: str = "") -> None:
-        """Notification venue d'une tâche automatique (fiche de paye lue…)."""
+        """Une notification : journal de Finanza (traduit à l'affichage), Windows et téléphone (dans la langue choisie)."""
+        lang = self.ws.profile()["lang"]
+        t, b = tr(title, lang), tr(body, lang)
+        if self._note(title, body, link):
+            self.notify(t, b)
+        if self.mobile is not None:
+            self.mobile.send(t, b, link)
+
+    @atomic
+    def _keep(self, r: dict) -> None:
+        """Range ce que la surveillance a retenu d'une règle (dernier cours, déjà signalé…), sauf si elle a été retirée entre-temps."""
         st = self._st()
-        self._fire(st, title, body, link)
-        self._save(st)
+        for x in st["rules"]:
+            if x["id"] == r["id"]:
+                for k in ("last", "armed", "last_price", "done", "error"):
+                    if k in r:
+                        x[k] = r[k]
+                    else:
+                        x.pop(k, None)
+                self._save(st)
+                return
 
     def test(self) -> dict:
-        ok = self.notify("Finanza", "Les notifications fonctionnent.")
+        ok = self.notify("Finanza", tr("Les notifications fonctionnent.", self.ws.profile()["lang"]))
         return {"ok": ok}
 
     # --- surveillance (toutes les 15 minutes, en tâche de fond) -----------------------------------------
     def check(self) -> int:
-        st = self._st()
-        fired_before = len(st["log"])
-        now = int(time.time())
+        """Passe les règles en revue. Renvoie le nombre de notifications."""
+        if not self._busy.acquire(blocking=False):           # déjà en cours : jamais deux fois la même notification
+            return 0
+        try:
+            return self._check()
+        finally:
+            self._busy.release()
+
+    def _check(self) -> int:
+        fired, now = 0, int(time.time())
         cur = self.ws.profile().get("currency", "EUR")
         money = lambda v: f"{v:,.2f}".replace(",", " ").replace(".", ",") + (" €" if cur == "EUR" else f" {cur}")
-        for r in st["rules"]:
-            if not r.get("on"):
+
+        def fire(title: str, body: str, link: str = "") -> None:
+            nonlocal fired
+            fired += 1
+            self.tell(title, body, link)
+
+        for rid in [x["id"] for x in self._st()["rules"]]:
+            r = next((x for x in self._st()["rules"] if x["id"] == rid), None)      # relue : elle a pu être coupée ou retirée entre-temps
+            if r is None or not r.get("on"):
                 continue
             try:
                 if r["kind"] == "soldes":
-                    if now - r.get("last", 0) < 7 * 86400:
-                        continue
+                    done = r.setdefault("done", [])
+                    for s in (self.bank.state()["sessions"] if self.bank is not None else []):
+                        left = (dt.date.fromisoformat(s["until"]) - dt.date.today()).days if s["until"] else 99
+                        k = f"{s['id']}:{'fin' if s['ended'] else 'bientôt'}"
+                        if (s["ended"] or left <= 10) and k not in done:
+                            when = "aujourd'hui" if left == 0 else "demain" if left == 1 else f"dans {left} jours"
+                            fire(f"Accord de {s['bank']} à renouveler", "Il a pris fin : tes comptes ne se mettent plus à jour." if s["ended"]
+                                 else f"Il prend fin {when}. Renouvelle-le pour que tes comptes restent à jour.", "#/reglages/comptes")
+                            done.append(k)
+                    r["done"] = done[-50:]
                     old = [a for a in self.acc.list() if not a.get("linked") and a["age_days"] is not None and a["age_days"] > r["days"]]
-                    if old:
+                    if old and now - r.get("last", 0) >= 7 * 86400:
                         names = ", ".join(a["name"] for a in old[:3]) + (f" et {len(old) - 3} autre(s)" if len(old) > 3 else "")
-                        self._fire(st, "Soldes à mettre à jour", f"{names} : pas de nouveau solde depuis plus de {r['days']} jours.", "#/reglages/comptes")
+                        fire("Soldes à mettre à jour", f"{names} : pas de nouveau solde depuis plus de {r['days']} jours.", "#/reglages/comptes")
                         r["last"] = now
                 elif r["kind"] == "cours":
                     if r["source"] == "crypto":
@@ -195,7 +241,7 @@ class Alerts:
                     if hit and r.get("armed", True):
                         word = "au-dessus de" if r["dir"] == "above" else "en dessous de"
                         fr = lambda v: f"{v:,.2f}".replace(",", " ").replace(".", ",")
-                        self._fire(st, f"{r['symbol']} : {fr(p)} {unit}", f"Le cours est passé {word} {fr(r['price'])} {unit}.", "")
+                        fire(f"{r['symbol']} : {fr(p)} {unit}", f"Le cours est passé {word} {fr(r['price'])} {unit}.", "")
                         r["armed"] = False
                     elif not hit:
                         r["armed"] = True                    # repassé de l'autre côté : l'alerte se réarme
@@ -206,20 +252,20 @@ class Alerts:
                     s = self.bud.summary(month)
                     for c in s["by_cat"]:
                         if c.get("budget") and c["spent"] >= c["budget"] * r["pct"] / 100 and done.get(c["id"]) != month:
-                            self._fire(st, f"Budget {c['name']}", f"{money(c['spent'])} dépensés ce mois-ci, pour un budget de {money(c['budget'])}.", "#/budget/operations")
+                            fire(f"Budget {'' if c['spent'] >= c['budget'] else 'bientôt '}atteint : {c['name']}", f"{money(c['spent'])} dépensés ce mois-ci, pour un budget de {money(c['budget'])}.", "#/budget/operations")
                             done[c["id"]] = month
                 elif r["kind"] == "objectif":
                     done = r.setdefault("done", [])
                     for g in self.goals.list():
                         if g["reached"] and g["id"] not in done:
-                            self._fire(st, "Objectif atteint", f"{g['name']} : {money(g['current'])} sur {money(g['target'])}.", "#/objectifs")
+                            fire("Objectif atteint", f"{g['name']} : {money(g['current'])} réunis sur {money(g['target'])}.", "#/objectifs")
                             done.append(g["id"])
                 elif r["kind"] == "fiscal" and self.taxes is not None:
                     done = r.setdefault("done", [])
                     for x in self.taxes.calendar()["items"]:
                         if 0 <= x["days"] <= r["days"] and not x["done"] and x["key"] not in done:
                             when = "aujourd'hui" if x["days"] == 0 else "demain" if x["days"] == 1 else f"dans {x['days']} jours"
-                            self._fire(st, f"Impôts : {when}", x["text"] + (" (date estimée)" if x["estimated"] else "") + ".", "#/impots")
+                            fire(f"Impôts : {when}", x["text"] + (" (date estimée)" if x["estimated"] else "") + ".", "#/impots")
                             done.append(x["key"])
                     r["done"] = done[-200:]
                 elif r["kind"] == "dca" and self.dca is not None:
@@ -228,7 +274,7 @@ class Alerts:
                         k = f"{p['id']}:{p['date']}"
                         if k not in done:
                             when = "aujourd'hui" if p["date"] == dt.date.today().isoformat() else "demain"
-                            self._fire(st, f"Achat régulier {when}", f"{p['name']} : {p['amount']:g} {p['currency']}.", "#/dca")
+                            fire(f"Achat régulier {when}", f"{p['name']} : {p['amount']:g} {p['currency']}.", "#/dca")
                             done.append(k)
                     r["done"] = done[-200:]
                 elif r["kind"] == "avis" and self.ana is not None:
@@ -239,10 +285,10 @@ class Alerts:
                             continue
                         old = last.get(w["ticker"])
                         if old and old != a["decision"]:
-                            self._fire(st, f"{w['name']} : {a['decision']}", f"L'avis passe de « {old} » à « {a['decision']} ».", f"#/analyse/{w['ticker']}")
+                            fire(f"{w['name']} : {a['decision']}", f"L'avis passe de « {old} » à « {a['decision']} ».", f"#/analyse/{w['ticker']}")
                         last[w["ticker"]] = a["decision"]
                 r.pop("error", None)
             except Exception as e:                           # noqa: BLE001  une source en panne n'arrête pas les autres règles
                 r["error"] = str(e)[:140]
-        self._save(st)
-        return len(st["log"]) - fired_before
+            self._keep(r)
+        return fired

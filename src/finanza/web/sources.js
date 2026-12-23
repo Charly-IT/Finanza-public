@@ -40,7 +40,7 @@ function srItem(s, full = true) {
     ${full ? `<ul class="sr-gives">${s.gives.map((g) => `<li>${shIcon("check")}${esc(g)}</li>`).join("")}</ul>
       <p class="sr-sends"><b>Envoyé :</b> ${esc(s.sends)}</p>` : ""}
     ${needs.length ? `<p class="sr-need">Utilise aussi ${needs.map((n) => `<b>${esc(srName(n))}</b>`).join(", ")} pour les prix.</p>` : ""}
-    ${s.installed && full ? `<p class="sr-track">Installée ${srAgo(s.installed_at)} · dernier appel réussi ${srAgo(s.last_ok)} · ${s.calls} appel${s.calls > 1 ? "s" : ""}
+    ${s.installed && full ? `<p class="sr-track">Installée ${srAgo(s.installed_at)} · ${!s.calls ? "pas encore utilisée" : s.last_ok ? `dernier appel réussi ${srAgo(s.last_ok)} · ${s.calls} appel${s.calls > 1 ? "s" : ""}` : "aucun appel réussi"}
       ${s.last_error && (s.error_at || 0) > (s.last_ok || 0) ? `<br><span class="neg">${esc(s.last_error)} (${srAgo(s.error_at)})</span>` : ""}</p>` : ""}
   </li>`;
 }
@@ -85,7 +85,7 @@ Object.assign(CD_CATALOG, SR_CARDS);
 CD_ORDER.push(...Object.keys(SR_CARDS));
 const srPct = (v) => (v == null ? "" : `<span class="${v >= 0 ? "pos" : "neg"}">${v >= 0 ? "+" : "−"}${Math.abs(v).toFixed(2).replace(".", ",")} %</span>`);
 const srDay = (s) => new Date(`${s}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long", year: "numeric" });
-const srNum = (v, d = 2) => (v == null ? "—" : (+v).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }));
+const srNum = (v, d = 2) => (v == null ? "—" : (+v).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }).replace("-", "−"));
 async function srCardData(b, what) {
   const meta = SR_CARDS[what];
   if (!SR.list) await srLoad();

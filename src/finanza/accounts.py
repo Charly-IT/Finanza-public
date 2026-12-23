@@ -11,7 +11,8 @@ import secrets
 import time
 from typing import Optional
 
-from .db import Database
+from .db import Database, atomic
+from .sources import Unreachable
 
 # type -> (libellé, groupe)
 TYPES = {
@@ -70,6 +71,7 @@ SECRET_RE = re.compile(r"(0x)?[0-9a-fA-F]{64}|[5KL][1-9A-HJ-NP-Za-km-z]{50,51}|(
                        r"|[1-9A-HJ-NP-Za-km-z]{80,90}|\[\s*\d+(\s*,\s*\d+){31,}\s*\]")
 POS_MAX = 50
 AUTO_EVERY_S = 1800
+RETRY_S = 300                        # nouvel essai plus tôt quand un service n'a pas répondu (PC sorti de veille, coupure…)
 
 
 def _no_secret(v: str) -> None:
@@ -235,6 +237,7 @@ class Accounts:
                 "series": series, "series_by": series_by, "accounts": len(accs), "with_balance": sum(1 for a in accs if bal.get(a["id"]))}
 
     # --- écriture ---------------------------------------------------------------------------
+    @atomic
     def add(self, body: dict) -> dict:
         accs = self._list()
         if len(accs) >= MAX_ACCOUNTS:
@@ -254,6 +257,7 @@ class Accounts:
             self.set_balance(a["id"], {"amount": body["balance"], "date": body.get("date")})
         return self.history(a["id"])
 
+    @atomic
     def update(self, aid: str, body: dict) -> dict:
         accs = self._list()
         for a in accs:
@@ -292,41 +296,103 @@ class Accounts:
                 return self.history(aid)
         raise KeyError(aid)
 
+    @staticmethod
+    def _live(a: dict) -> bool:
+        return not a.get("archived") and bool(a.get("positions") or a.get("address") or a.get("exchange"))
+
+    def due(self) -> bool:
+        """Au moins un compte suit une source, et ses derniers cours ont plus d'une demi-heure."""
+        return time.time() - int(self.db.kv_get("auto_refresh_at", 0) or 0) >= AUTO_EVERY_S and any(self._live(a) for a in self._list())
+
     def refresh(self, src, cur: str, force: bool = False, only: Optional[str] = None) -> int:
         """Recalcule le solde des comptes reliés à une source (positions, adresse). Renvoie le nombre de comptes mis à jour."""
         now = int(time.time())
-        if not force and now - int(self.db.kv_get("auto_refresh_at", 0) or 0) < AUTO_EVERY_S:
-            return 0
-        self.db.kv_set("auto_refresh_at", now)
-        accs, todo = self._list(), []
-        for a in accs:
-            if a.get("archived") or not (a.get("positions") or a.get("address") or a.get("exchange")) or (only and a["id"] != only):
+        with self.db.lock:
+            if not force and now - int(self.db.kv_get("auto_refresh_at", 0) or 0) < AUTO_EVERY_S:
+                return 0
+            self.db.kv_set("auto_refresh_at", now)
+        got, silent = {}, False
+        for a in self._list():
+            if not self._live(a) or (only and a["id"] != only):
                 continue
             try:
                 value, lines = src.value_account(a, cur)
             except Exception as e:                                           # noqa: BLE001  (source injoignable, titre inconnu…)
-                a["auto"] = {**(a.get("auto") or {}), "error": str(e)[:160], "error_at": now}
+                got[a["id"]] = (a, None, {**(a.get("auto") or {}), "error": str(e)[:160], "error_at": now})
+                silent = silent or isinstance(e, Unreachable)
                 continue
-            a["auto"] = {"at": now, "lines": lines}
-            todo.append((a["id"], value))
+            got[a["id"]] = (a, value, {"at": now, "lines": lines})
+        return self._refreshed(got, silent)
+
+    @atomic
+    def _refreshed(self, got: dict, silent: bool) -> int:
+        """Range les valeurs lues. Les comptes sont relus : l'utilisateur a pu en ajouter, en changer ou en supprimer pendant la lecture des cours."""
+        accs, todo = self._list(), []
+        for a in accs:
+            old, value, auto = got.get(a["id"], (None, None, None))
+            if old is None or any(a.get(k) != old.get(k) for k in ("positions", "address", "exchange", "archived")):
+                continue                                                     # calculé sur l'ancien contenu : le prochain passage s'en charge
+            a["auto"] = auto
+            if value is not None:
+                todo.append((a["id"], value))
         self.db.kv_set("accounts", accs)
         for aid, value in todo:
             self.set_balance(aid, {"amount": value, "date": _today()})
-        n = len(todo)
-        return n
+        if silent:
+            self.db.kv_set("auto_refresh_at", int(time.time()) - AUTO_EVERY_S + RETRY_S)
+        return len(todo)
 
+    @atomic
     def set_bank(self, aid: str, link: Optional[dict]) -> None:
         accs = self._list()
         for a in accs:
             if a["id"] == aid:
+                was = a.pop("bank", None)
                 if link:
                     a["bank"] = link
-                else:
-                    a.pop("bank", None)
+                    a.pop("bank_was", None)
+                elif was and was.get("key"):               # banque retirée : si elle revient, on retrouvera ce compte
+                    a["bank_was"] = {k: was[k] for k in ("key", "cur") if was.get(k)}
                 self.db.kv_set("accounts", accs)
                 return
         raise KeyError(aid)
 
+    @atomic
+    def absorb(self, new: str, old: str) -> None:
+        """Le compte `new`, que la banque vient d'apporter, n'est autre que `old`, noté à la main : `old` garde son nom, son
+        historique et sa place dans les objectifs, et c'est lui qui est relié désormais."""
+        accs = self._list()
+        by = {a["id"]: a for a in accs}
+        n, o = by.get(new), by.get(old)
+        if n is None or o is None or n is o:
+            raise KeyError(old)
+        if not n.get("bank") or self._view(o, [])["linked"]:
+            raise ValueError("Ces deux comptes ne peuvent pas être réunis.")
+        o["bank"] = {k: v for k, v in n["bank"].items() if k != "ask"}
+        o["institution"] = o.get("institution") or n.get("institution") or ""
+        self.db.kv_set("accounts", [a for a in accs if a["id"] != new])
+        bal = self._bal()
+        pts = {**dict(bal.get(old, [])), **dict(bal.pop(new, []))}
+        bal[old] = [[d, pts[d]] for d in sorted(pts)][-MAX_POINTS:]
+        self.db.kv_set("balances", bal)
+
+    def statement_due(self, aid: str, bal: Optional[dict]) -> bool:
+        """Le solde donné par un relevé vaut-il pour ce compte ? Il doit être daté, au moins aussi récent que le dernier connu,
+        et le compte ne doit pas déjà suivre une source."""
+        if not aid or not bal or not bal.get("date") or bal["date"] > _today():
+            return False
+        a = next((x for x in self.list() if x["id"] == aid), None)
+        return a is not None and not a["linked"] and bal["date"] >= (a["date"] or "")
+
+    @atomic
+    def from_statement(self, aid: str, bal: Optional[dict]) -> Optional[float]:
+        """Met à jour le solde d'après un relevé importé. Renvoie le nouveau solde, ou rien."""
+        if not self.statement_due(aid, bal):
+            return None
+        self.set_balance(aid, {"amount": bal["amount"], "date": bal["date"]})
+        return bal["amount"]
+
+    @atomic
     def set_exchange(self, aid: str, ex: Optional[str]) -> None:
         accs = self._list()
         for a in accs:
@@ -366,6 +432,7 @@ class Accounts:
         return {"accounts": out, "value": round(tv, 2), "cost": round(tc, 2), "gain": round(tv - tc, 2),
                 "gain_pct": round((tv - tc) / tc * 100, 2) if tc else None}
 
+    @atomic
     def delete(self, aid: str) -> list[dict]:
         accs = self._list()
         rest = [a for a in accs if a["id"] != aid]
@@ -377,6 +444,7 @@ class Accounts:
         self.db.kv_set("balances", bal)
         return self.list()
 
+    @atomic
     def set_balance(self, aid: str, body: dict) -> dict:
         self._find(aid)
         d, v = _date(body.get("date")), _amount(body.get("amount"))
@@ -390,6 +458,7 @@ class Accounts:
         self.db.kv_set("balances", bal)
         return self.history(aid)
 
+    @atomic
     def delete_balance(self, aid: str, date: str) -> dict:
         self._find(aid)
         bal = self._bal()
@@ -419,6 +488,7 @@ class Cards:
     def list(self, pid: str) -> list[dict]:
         return self._all().get(pid, [])
 
+    @atomic
     def add(self, pid: str, typ: str, pages: list[dict]) -> list[dict]:
         if pid not in {p["id"] for p in pages}:
             raise KeyError(pid)
@@ -433,6 +503,7 @@ class Cards:
         self.db.kv_set("cards", allc)
         return cur
 
+    @atomic
     def remove(self, pid: str, cid: str) -> list[dict]:
         allc = self._all()
         cur = allc.get(pid, [])
@@ -443,6 +514,7 @@ class Cards:
         self.db.kv_set("cards", allc)
         return rest
 
+    @atomic
     def drop_page(self, pid: str) -> None:
         allc = self._all()
         if allc.pop(pid, None) is not None:

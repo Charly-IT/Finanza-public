@@ -1,0 +1,97 @@
+# Chaînes françaises jamais montrées dans une autre langue, ou traduites avec la phrase dont elles sont un morceau.
+# Une par ligne : fichier | début du texte
+budget.js | , ¤ opération¤ classée¤
+goals.js | , arrivée probable le ¤
+outils.js | après ¤ % d'impôt
+outils.js | dès
+outils.js | (conseillé pour ce PC)
+outils.js | (montant choisi)
+pays.py | , ramené à ¤ % par prudence
+alerts.py | et ¤ autre(s)
+alerts.py | Le cours est passé ¤ ¤ ¤.
+analyse/service.py | : la diversification progresse peu.
+api.py | Colle la clé
+api.py | et le secret.
+bank.py | Enable Banking a répondu ¤
+
+# police des graphiques
+fzc.js | Inter, system-ui, sans-serif
+
+# rapport d'erreur : écrit en français, puisque c'est l'équipe du projet qui le lit
+support.js | [IBAN retiré]
+support.js | [e-mail retiré]
+support.js | [adresse retirée]
+support.js | analyse d'un titre
+support.js | **Comment le reproduire**
+support.js | (installée)
+support.js | - Page :
+support.js | - Sources en panne :
+support.js | - Serveur :
+support.js | - Interface :
+api.py | demande refusée
+
+# journal du serveur (finanza.log) et réglages en ligne de commande
+api.py | Tâche de fond :
+lanceur.py | Fenêtre indisponible :
+lanceur.py | Barre de titre :
+lanceur.py | La version
+lanceur.py | ne démarre pas : retour à la précédente.
+lanceur.py | WebView2 n'est pas installé
+updater.py | mise à jour
+mobile.py | Notification téléphone :
+security.py | Base utilisée :
+security.py | Verrou réinitialisé
+security.py | Base introuvable
+
+# mots cherchés dans les relevés de banque, les exports de courtier, les fiches de paye et les titres de presse
+brokers.py | nombre de titres
+brokers.py | prix de revient
+brokers.py | cours de revient
+brokers.py | montant investi
+brokers.py | montant achat
+budget.py | date de l'operation
+budget.py | date de comptabilisation
+budget.py | nature de l'operation
+budget.py | montant en euros
+budget.py | montant (eur)
+paie.py | bulletin de (?:
+paie.py | total (?:de )?abonos
+paie.py | preleve a la source
+paie.py | prelevement a la source
+paie.py | impot a la source
+paie.py | a verser sur
+paie.py | net a payer
+paie.py | net avant impot
+paie.py | net imposable avant
+paie.py | montant net social
+paie.py | )\.?,?(?: de| del)?
+veille.py | depasse les attentes
+veille.py | droits de douane
+langue.py | dans (\d+) jours
+langue.py | (.+) \(date estimée
+
+# état du marché, écrit en toutes lettres dans les phrases de l'avis
+analyse/regime.py | Défensif
+
+# consignes données à l'IA locale
+ia.py | loyer, énergie
+ia.py | supermarché, épicerie
+ia.py | carburant, station-service
+ia.py | restaurant, café
+ia.py | cinéma, salle de sport
+ia.py | pharmacie, médecin
+ia.py | téléphone, internet
+ia.py | vêtements, électronique
+ia.py | impôts, amende
+ia.py | paie versée par un employeur
+ia.py | salle de sport
+ia.py | fournisseur d'électricité
+ia.py | opérateur de téléphone
+ia.py | billets de train
+ia.py | magasin de bricolage
+ia.py | Voici les titres d'actualité
+ia.py | Tu classes une opération bancaire
+ia.py | ¤ Opération :
+# erreur interne et en-tête d'une requête
+logos.py | CoinGecko indisponible
+pays.py | User-Agent

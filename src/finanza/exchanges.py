@@ -18,7 +18,7 @@ import urllib.request
 from typing import Callable, Optional
 
 from .security import _G, _N, _affine, _inv, _jmul
-from .sources import SourceError, TIMEOUT, UA, _CTX
+from .sources import SourceError, TIMEOUT, UA, Unreachable, _CTX
 
 EXCHANGES = {
     "binance": {"name": "Binance", "check": True, "fields": ["key", "secret"],
@@ -67,7 +67,7 @@ def _http(method: str, url: str, headers: dict, body: Optional[bytes] = None):
         except ValueError:
             return e.code, {}
     except (urllib.error.URLError, TimeoutError, OSError):
-        raise ExchangeError("Plateforme injoignable. Réessaie plus tard.")
+        raise Unreachable("Plateforme injoignable. Réessaie plus tard.")      # le compte garde son dernier solde
     except ValueError:
         raise ExchangeError("Réponse illisible de la plateforme.")
 

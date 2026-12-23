@@ -13,6 +13,16 @@ const lkNatCall = (m) => window.webkit.messageHandlers.fzNative.postMessage(m);
 const lkPkOk = () => !lkNat() && !!(window.PublicKeyCredential && navigator.credentials && window.isSecureContext);
 const lkDevId = () => { try { return localStorage.getItem("fzDevId") || ""; } catch { return ""; } };
 
+/* Nouvelle passkey (Face ID, Windows Hello) : la réponse de l'appareil, prête à envoyer au serveur. */
+async function lkCreate(o) {
+  let c;
+  try {
+    c = await navigator.credentials.create({ publicKey: { ...o, challenge: lkBuf(o.challenge), user: { ...o.user, id: lkBuf(o.user.id) },
+      excludeCredentials: (o.excludeCredentials || []).map((x) => ({ ...x, id: lkBuf(x.id) })) } });
+  } catch { throw new Error("Vérification annulée."); }
+  return { id: c.id, clientDataJSON: lkB64(c.response.clientDataJSON), attestationObject: lkB64(c.response.attestationObject) };
+}
+
 async function lkReq(path, body) {
   const r = await fetch(`/api${path}`, { method: body === undefined ? "GET" : "POST", credentials: "same-origin",
     headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -22,6 +32,7 @@ async function lkReq(path, body) {
 }
 
 async function lkBoot() {
+  lkFrom();
   try { LK.st = await lkReq("/auth/status"); } catch { LK.st = null; }
   lkWireTop();
   if (!LK.st || !LK.st.enabled || LK.st.state === "ok") { LK.open = true; lkIdleStart(); return; }
@@ -50,7 +61,8 @@ async function lkDraw() {
   try { LK.st = await lkReq("/auth/status"); } catch { /* garde l'état connu */ }
   const st = LK.st || {};
   if (st.state === "ok") return lkDone(false);
-  const setup = st.state === "setup";
+  if (LK.lost) return lkLostDraw();
+  const setup = st.state === "setup" || !!LK.token, ask = LK.token ? "Choisis un nouveau code" : "Crée ton code";
   const nat = !setup && lkNat() && st.devices > 0 && !!lkDevId();
   const pk = nat || (!setup && st.passkey_ok && st.passkeys > 0 && lkPkOk());
   const unlockBio = () => (nat ? lkDevice() : lkPasskey());
@@ -62,12 +74,13 @@ async function lkDraw() {
   }
   el.innerHTML = `<div class="lk-box">${head}
     <div class="lk-ic">${shIcon("lock")}</div>
-    <h1 id="lk_t">${setup ? "Crée ton code" : "Entre ton code"}</h1>
+    <h1 id="lk_t">${setup ? ask : "Entre ton code"}</h1>
     <div class="lk-dots" id="lk_dots" aria-live="polite">${"<i></i>".repeat(6)}</div>
     <p class="lk-msg" id="lk_msg" role="alert"></p>
     <div class="lk-pad" id="lk_pad">${[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => `<button type="button" data-k="${n}">${n}</button>`).join("")}
       ${pk ? `<button type="button" class="lk-pk" id="lk_pk" aria-label="${/iPhone|iPad/.test(navigator.userAgent) ? "Face ID" : "Windows Hello"}" title="${/iPhone|iPad/.test(navigator.userAgent) ? "Face ID" : "Windows Hello"}">${shIcon("scan")}</button>` : "<span></span>"}
       <button type="button" data-k="0">0</button><button type="button" data-k="del" aria-label="Effacer">⌫</button></div>
+    ${LK.token ? `<button type="button" class="lk-link" id="lk_lost">Revenir au code</button>` : setup ? "" : `<button type="button" class="lk-link" id="lk_lost">Code oublié ?</button>`}
   </div>`;
   let code = "", first = null;
   const dots = () => el.querySelectorAll("#lk_dots i").forEach((d, i) => d.classList.toggle("on", i < code.length));
@@ -76,10 +89,10 @@ async function lkDraw() {
   const submit = async () => {
     if (LK.busy) return;
     if (setup && first === null) { first = code; code = ""; dots(); el.querySelector("#lk_t").textContent = "Confirme ton code"; msg("", false); return; }
-    if (setup && code !== first) { first = null; code = ""; dots(); shake(); el.querySelector("#lk_t").textContent = "Crée ton code"; msg("Les deux codes ne correspondent pas."); return; }
+    if (setup && code !== first) { first = null; code = ""; dots(); shake(); el.querySelector("#lk_t").textContent = ask; msg("Les deux codes ne correspondent pas."); return; }
     LK.busy = true;
-    try { await lkReq(setup ? "/auth/setup" : "/auth/pin", { pin: code }); lkDone(true); }
-    catch (e) { code = ""; dots(); shake(); msg(e.message); if (setup) { first = null; el.querySelector("#lk_t").textContent = "Crée ton code"; } }
+    try { await lkReq(setup ? "/auth/setup" : "/auth/pin", { pin: code, token: LK.token }); LK.token = null; lkDone(true); }
+    catch (e) { code = ""; dots(); shake(); msg(e.message); if (setup) { first = null; el.querySelector("#lk_t").textContent = ask; } }
     finally { LK.busy = false; }
   };
   const key = (k) => {
@@ -96,8 +109,45 @@ async function lkDraw() {
     if (/^[0-9]$/.test(e.key)) { e.preventDefault(); key(e.key); }
     else if (e.key === "Backspace") { e.preventDefault(); key("del"); }
   };
+  el.querySelector("#lk_lost")?.addEventListener("click", () => { LK.lost = !LK.token; LK.token = null; lkDraw(); });
   if (pk) ["#lk_pk"].forEach((s) => el.querySelector(s)?.addEventListener("click", () => unlockBio().catch((e) => msg(e.message))));
   // Pas de Face ID automatique : tu choisis entre le code et le bouton Face ID / Windows Hello.
+}
+
+/* --- Code oublié : sur le PC, Windows Hello confirme l'identité, puis un nouveau code remplace l'ancien ; rien n'est effacé.
+   Windows Hello demande une adresse avec un nom : la page passe par localhost le temps de la vérification, puis revient
+   avec un jeton à usage unique, valable quelques minutes. --- */
+function lkFrom() {
+  const [, k, v] = /^#(code-oublie|nouveau-code)=([\w-]+)$/.exec(location.hash) || [];
+  if (!k) return;
+  if (k === "nouveau-code") { LK.token = v; history.replaceState(null, "", "#/"); }
+  else { LK.lost = LK.back = true; shSetTheme(v); }
+}
+function lkLostDraw(err) {
+  const el = document.getElementById("lock"), pc = LK.st && LK.st.local;
+  document.onkeydown = null;
+  el.innerHTML = `<div class="lk-box"><div class="lk-brand"><span class="mark">${shIcon("mark")}</span>Finanza</div>
+    <div class="lk-ic">${shIcon("lock")}</div><h1>Code oublié ?</h1>
+    <p class="muted">${pc ? "Windows Hello vérifie que c'est bien toi, puis tu choisis un nouveau code. Tes données ne changent pas."
+      : "Ouvre Finanza sur ton PC et touche « Code oublié ? » : tu y choisiras un nouveau code."}</p>
+    <p class="lk-msg bad" id="lk_msg" role="alert">${esc(err || "")}</p>
+    ${pc ? `<button type="button" class="btn" id="lk_go">${err ? "Réessayer" : "Continuer"}</button>` : ""}
+    <button type="button" class="lk-link" id="lk_back">Revenir au code</button></div>`;
+  const home = (hash = "") => location.replace(`${location.protocol}//127.0.0.1:${location.port}/${hash}`);
+  el.querySelector("#lk_back").addEventListener("click", () => { LK.lost = false; if (LK.back) home(); else lkDraw(); });
+  const go = async () => {
+    const b = el.querySelector("#lk_go");
+    b.disabled = true;
+    try {
+      if (!window.PublicKeyCredential || !(await PublicKeyCredential.isUserVerifyingPlatformAuthenticatorAvailable()))
+        throw new Error("Windows Hello n'est pas activé sur ce PC. Dans Windows, ouvre Paramètres › Comptes › Options de connexion, crée un code PIN, puis réessaie.");
+      if (!LK.st.passkey_ok) { location.assign(`${location.protocol}//localhost:${location.port}/#code-oublie=${shTheme()}`); return; }
+      const { token } = await lkReq("/auth/forgot", await lkCreate(await lkReq("/auth/forgot/options", {})));
+      if (LK.back) return home(`#nouveau-code=${token}`);
+      LK.lost = false; LK.token = token; lkDraw();
+    } catch (e) { if (el.isConnected) lkLostDraw(e.message); }
+  };
+  if (pc) { el.querySelector("#lk_go").addEventListener("click", go); if (LK.back && !err) go(); }
 }
 
 async function lkPasskey() {

@@ -6,6 +6,7 @@ import json
 import urllib.parse
 import os
 import re
+import threading
 from pathlib import Path
 from typing import Optional
 
@@ -26,10 +27,12 @@ from .budget import Budget, KINDS as BUDGET_KINDS
 from .goals import Goals
 from .projection import Projection
 from .alerts import Alerts
+from .langue import tr
 from .watch import Watch
 from .bank import Bank
 from .vault import Vault
 from .exchanges import EXCHANGES
+from . import updater
 from .updater import Updater
 from .workspace import Workspace
 
@@ -70,7 +73,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     fresh = defaults_on and defaults.is_fresh(db)
     ws = Workspace(db)
     guard_ = sec.Guard(db)
-    upd = Updater(db)
+    upd = Updater(db, busy=lambda: ai.job["state"] in ("download", "verify", "setup", "model"))      # jamais pendant l'installation de l'IA
     acc = Accounts(db)
     src = Sources(db)
     cards = Cards(db)
@@ -86,6 +89,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
         ws.pages()
     elif defaults_on:
         defaults.upgrade(db)
+    bud.convert = src.convert
     bank = Bank(db, acc, bud)
     from .analyse.service import Analyse
     ana = Analyse(db, src)
@@ -103,12 +107,12 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     news = News(db, src, ws, acc, ana, ai)
     sync = Sync(db, Vault(db), bk, ws.bump_rev)
     compte = Compte(db, ws)
-    alerts.taxes, alerts.dca, alerts.ana, alerts.mobile = taxes, dca, ana, mobile
+    alerts.taxes, alerts.dca, alerts.ana, alerts.mobile, alerts.bank = taxes, dca, ana, mobile, bank
     if defaults_on:
         defaults.upgrade_alerts(db, alerts)
     tasks: list = []                                      # tâches de fond : (fonction, toutes les n secondes), lancées aussi au démarrage
     app = FastAPI(title="Finanza", version=__version__)
-    app.state.compte = compte
+    app.state.compte, app.state.updater = compte, upd
     app.state.sources, app.state.backups, app.state.tasks, app.state.alerts = src, bk, tasks, alerts
     tasks.append((bk.auto, 900))
     tasks.append((alerts.check, 900))
@@ -124,31 +128,23 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
             alerts.tell("Fiche de paye ajoutée", f"{f['month'][5:]}/{f['month'][:4]} : lue dans ton dossier.", "#/paie")
 
     def soldes_auto():                                   # positions, portefeuilles et plateformes : à jour même sans ouvrir l'app
-        if acc.refresh(src, ws.profile()["currency"]):
-            ws.bump_rev()
+        acc.refresh(src, ws.profile()["currency"])
 
     def classement_ia():
-        if ai.categorize(bud):
-            ws.bump_rev()
+        ai.categorize(bud)
 
-    def maj_auto():
-        if upd.tick():
-            import time as _t
-            _t.sleep(3)
-            os._exit(0)                                  # l'installateur remplace les fichiers, puis relance Finanza
     tasks.append((sync.run, 120))
     tasks.append((compte.tick, 3600))                      # ne fait rien sans compte
     tasks.append((fiches_paye, 300))
-    tasks.append((soldes_auto, 1800))
+    tasks.append((soldes_auto, 300))                       # se limite elle-même à une lecture par demi-heure
     tasks.append((dca.record, 3600))
     tasks.append((classement_ia, 900))
     tasks.append((news.daily, 1800))
-    tasks.append((maj_auto, 1800))
+    tasks.append((upd.tick, 300))
     tasks.append((ana.watch_refresh, 1800))                # avis des actions suivies tenus à jour, 3 par tour
     tasks.append((regles_pays, 3600))                       # se limite elle-même à une lecture toutes les 6 heures
 
     if background:
-        import threading
         ai.autostart()
 
         def loop():
@@ -160,7 +156,8 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
                         continue
                     last[t] = _t.time()
                     try:
-                        t()
+                        with upd.calm:
+                            t()
                     except Exception as e:                # noqa: BLE001  une tâche en panne n'arrête pas les autres
                         print("Tâche de fond :", t.__name__, e)
                         support.note(f"tâche {t.__name__}", e)
@@ -215,7 +212,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
                 if guard_.configured() else "setup"
             if st != "ok":
                 msg = {"setup": "Crée ton code pour protéger Finanza.", "locked": "Finanza est verrouillée."}.get(st, "Déverrouille Finanza.")
-                return JSONResponse({"detail": msg, "lock": st}, status_code=401, headers={"Cache-Control": "no-store"})
+                return JSONResponse({"detail": msg, "lock": st}, status_code=401, headers={"Cache-Control": "no-store", "X-Fz-V": __version__})
         if path.startswith("/api/") and path != "/api/health" and request.headers.get("x-fz-bg") != "1":
             import time as _t
             upd.last_use = _t.time()
@@ -228,7 +225,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
         if path.startswith("/api/"):
             if request.method != "GET" and resp.status_code < 400 and not path.startswith(("/api/auth", "/api/sec")):
                 ws.bump_rev()
-            resp.headers["X-Fz-Rev"] = str(ws.data_rev())
+            resp.headers["X-Fz-Rev"], resp.headers["X-Fz-V"] = str(ws.data_rev()), __version__
             resp.headers["Cache-Control"] = "no-store"
         elif "cache-control" not in resp.headers:
             resp.headers["Cache-Control"] = "no-cache"
@@ -243,6 +240,8 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
             raise HTTPException(404, "Introuvable.")
         except ValueError as exc:
             raise HTTPException(422, str(exc))
+        except SourceError as exc:
+            raise HTTPException(502, str(exc))
         except (TypeError, AttributeError, OverflowError) as exc:      # valeur du mauvais type : refusée, et notée dans le journal
             print("Demande refusée :", getattr(fn, "__qualname__", fn), repr(exc)[:200])
             support.note("demande refusée", exc)
@@ -265,7 +264,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     @app.get("/api/health")
     def health():
-        return {"ok": True, "version": __version__, "comptes": bool(serveur_comptes())}
+        return {"ok": True, "version": __version__, "comptes": bool(serveur_comptes()), "lang": ws.profile()["lang"]}
 
     @app.get("/api/auth/status")
     def auth_status(request: Request):
@@ -278,13 +277,38 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     @app.post("/api/auth/setup")
     def auth_setup(body: dict, request: Request):
-        if guard_.configured():
+        renew = guard_.configured()
+        if renew and not (body.get("token") and is_local(request)):
             raise HTTPException(409, "Un code existe déjà.")
         try:
-            guard_.set_pin(str(body.get("pin", "")), local=is_local(request))
+            if renew:
+                guard_.renew_pin(str(body.get("pin", "")), str(body["token"]))
+            else:
+                guard_.set_pin(str(body.get("pin", "")), local=is_local(request))
         except sec.AuthError as exc:
             raise HTTPException(422, str(exc))
-        return _session(request, "création du code")
+        if renew:                                          # prévenu aussi sur le téléphone : si ce n'est pas toi, tu le sais tout de suite
+            alerts.tell("Nouveau code", "Le code de Finanza vient d'être remplacé depuis ton PC.", "#/reglages/securite")
+        return _session(request, "nouveau code" if renew else "création du code")
+
+    def _forgot(request: Request) -> None:
+        if not is_local(request):
+            raise HTTPException(403, "Ouvre Finanza sur ton PC pour choisir un nouveau code.")
+        if not guard_.configured():
+            raise HTTPException(409, "Aucun code créé.")
+
+    @app.post("/api/auth/forgot/options")
+    def auth_forgot_options(request: Request):
+        _forgot(request)
+        return guard_.forgot_options(rp_of(request)[0])
+
+    @app.post("/api/auth/forgot")
+    def auth_forgot(body: dict, request: Request):
+        _forgot(request)
+        try:
+            return {"token": guard_.forgot(body, *rp_of(request))}
+        except (sec.AuthError, ValueError, KeyError, IndexError, AttributeError) as exc:
+            _deny(request, "code oublié", exc if isinstance(exc, sec.AuthError) else sec.AuthError("Passkey refusée."))
 
     @app.post("/api/auth/pin")
     def auth_pin(body: dict, request: Request):
@@ -406,10 +430,23 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
             return acc.refresh(src, ws.profile()["currency"], force, only)
         except Exception:                                    # noqa: BLE001  une source en panne ne bloque jamais l'affichage
             return 0
+    reading: dict = {"lock": threading.Lock(), "run": None}
+
+    def _auto_soon() -> None:
+        """Cours du jour, si les derniers datent. La page n'attend pas un service lent : au bout d'une seconde et demie, elle montre
+        les derniers soldes connus, puis se met à jour toute seule quand les nouveaux arrivent."""
+        with reading["lock"]:
+            t = reading["run"]
+            if t is None or not t.is_alive():
+                if not acc.due():
+                    return
+                t = reading["run"] = threading.Thread(target=_auto, name="finanza-cours", daemon=True)
+                t.start()
+        t.join(1.5)
 
     @app.get("/api/accounts")
     def accounts(archived: bool = False):
-        _auto()
+        _auto_soon()
         return acc.list(archived)
 
     @app.post("/api/accounts/refresh")
@@ -484,12 +521,12 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     @app.get("/api/performance")
     def performance():
-        _auto()
+        _auto_soon()
         return acc.performance()
 
     @app.get("/api/wealth")
     def wealth():
-        _auto()
+        _auto_soon()
         return acc.wealth()
 
     # --- sources de données ----------------------------------------------------------------------
@@ -551,8 +588,8 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
         return src_guard(ana.chart, ticker, range)
 
     @app.get("/api/suivi")
-    def suivi_list():
-        return src_guard(ana.watch_list)
+    def suivi_list(cours: bool = True):
+        return src_guard(ana.watch_list, cours)
 
     @app.put("/api/suivi/{ticker}")
     def suivi_add(ticker: str, body: dict):
@@ -564,7 +601,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     @app.get("/api/comparaison")
     def comparaison():
-        _auto()
+        _auto_soon()
         return src_guard(ana.compare, acc.list())
 
     @app.post("/api/versements/{aid}")
@@ -644,12 +681,20 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     def update_auto(body: dict):
         return {"auto": upd.auto(bool(body.get("auto")))}
 
+    @app.get("/api/nouveautes")
+    def nouveautes():
+        """Dernière version dont les nouveautés ont été montrées ; vide si Finanza vient d'une version qui ne les montrait pas."""
+        return {"seen": db.kv_get("seen_version", None) or ""}
+
+    @app.post("/api/nouveautes/vu")
+    def nouveautes_vu():
+        with db.lock:
+            db.kv_set("seen_version", __version__)
+        return {"ok": True}
+
     @app.post("/api/update/install")
     def update_install():
-        r = guard(upd.install)
-        import threading
-        threading.Timer(3.0, lambda: os._exit(0)).start()      # l'installateur remplace les fichiers, puis relance Finanza
-        return r
+        return guard(upd.install)
 
     # --- budget ----------------------------------------------------------------------------------
     @app.get("/api/budget/summary")
@@ -675,11 +720,16 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     @app.post("/api/budget/preview")
     def budget_preview(body: dict):
-        return guard(bud.preview, body)
+        r = guard(bud.preview, body)
+        if not acc.statement_due(str(body.get("account") or ""), r["balance"]):
+            r["balance"] = None                              # le relevé ne donne pas de solde, ou le compte en a un plus récent
+        return r
 
     @app.post("/api/budget/import")
     def budget_import(body: dict):
-        return guard(bud.import_, body)
+        r = guard(bud.import_, body)
+        now = guard(acc.from_statement, str(body.get("account") or ""), r.pop("balance"))
+        return r if now is None else {**r, "balance": now}
 
     @app.get("/api/budget/categories")
     def budget_cats():
@@ -887,9 +937,10 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     @app.put("/api/outils")
     def tools_save(body: dict):
-        cur = db.kv_get("outils", None) or {}
-        cur.update({str(k)[:20]: bool(v) for k, v in list((body or {}).items())[:30]})
-        db.kv_set("outils", cur)
+        with db.lock:
+            cur = db.kv_get("outils", None) or {}
+            cur.update({str(k)[:20]: bool(v) for k, v in list((body or {}).items())[:30]})
+            db.kv_set("outils", cur)
         return cur
 
     # --- téléphone et synchronisation ----------------------------------------------------------------------
@@ -907,7 +958,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     @app.post("/api/mobile/essai")
     def mobile_test():
-        return {"sent": mobile.send("Finanza", "Les notifications fonctionnent.", "#/reglages/alertes")}
+        return {"sent": mobile.send("Finanza", tr("Les notifications fonctionnent.", ws.profile()["lang"]), "#/reglages/alertes")}
 
     @app.delete("/api/mobile/{did}")
     def mobile_del(did: str):
@@ -981,10 +1032,15 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
             msg, ok = "Banque reliée. Tu peux fermer cet onglet et revenir dans Finanza.", True
         except ValueError as e:
             msg, ok = str(e), False
+        lang = ws.profile()["lang"]
         html = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Finanza</title>"
                 f"<body style='font:16px system-ui;background:#111;color:#eee;display:grid;place-items:center;height:90vh;text-align:center'>"
-                f"<div><p style='font-size:20px'>{'✓' if ok else '✕'}</p><p>{_html.escape(msg)}</p><p><a style='color:#c9a0e0' href='/#/reglages/comptes'>Ouvrir Finanza</a></p></div>")
+                f"<div><p style='font-size:20px'>{'✓' if ok else '✕'}</p><p>{_html.escape(tr(msg, lang))}</p><p><a style='color:#c9a0e0' href='/#/reglages/comptes'>{tr('Ouvrir Finanza', lang)}</a></p></div>")
         return Response(html, media_type="text/html")
+
+    @app.post("/api/bank/same")
+    def bank_same(body: dict):
+        return guard(bank.same, body)
 
     @app.post("/api/bank/sync")
     def bank_sync():
@@ -1093,4 +1149,6 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 def app_factory() -> FastAPI:  # uvicorn --factory
     d = default_data_dir()
     d.mkdir(parents=True, exist_ok=True)
-    return create_app(str(d / "finanza.db"), lock=os.environ.get("FINANZA_LOCK", "on") != "off", background=True)
+    app = create_app(str(d / "finanza.db"), lock=os.environ.get("FINANZA_LOCK", "on") != "off", background=True)
+    updater.COURANT = app.state.updater
+    return app

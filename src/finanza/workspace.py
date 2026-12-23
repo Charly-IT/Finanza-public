@@ -8,7 +8,7 @@ import re
 import secrets
 from typing import Optional
 
-from .db import Database
+from .db import Database, atomic
 
 ICONS = ("home", "wallet", "trend", "pie", "coins", "target", "cal", "list", "globe", "grid", "shield", "book")
 MAX_PAGES = 30
@@ -61,6 +61,7 @@ class Workspace:
         self.db = db
 
     # --- pages ---------------------------------------------------------------------------
+    @atomic
     def pages(self) -> list[dict]:
         p = self.db.kv_get("pages", None)
         if p is None:                                     # première ouverture : les tableaux de bord par défaut
@@ -72,6 +73,7 @@ class Workspace:
             self.db.kv_set("pages", p)
         return p
 
+    @atomic
     def add_defaults(self) -> dict:
         """Ajoute les tableaux de bord par défaut qui manquent (installations d'avant) : une page absente est créée,
         une page du même nom restée vide reçoit ses cartes. Rien de ce que l'utilisateur a fait n'est modifié."""
@@ -102,6 +104,7 @@ class Workspace:
         by = {p["name"].lower(): p for p in pages}
         return sum(1 for _i, n, _ic, _s in DASHBOARDS if n.lower() not in by or not allc.get(by[n.lower()]["id"]))
 
+    @atomic
     def page_add(self, body: dict) -> dict:
         pages = self.pages()
         if len(pages) >= MAX_PAGES:
@@ -115,6 +118,7 @@ class Workspace:
         self.db.kv_set("pages", pages)
         return page
 
+    @atomic
     def page_update(self, pid: str, body: dict) -> dict:
         pages = self.pages()
         page = next((p for p in pages if p["id"] == pid), None)
@@ -132,6 +136,7 @@ class Workspace:
         self.db.kv_set("pages", pages)
         return page
 
+    @atomic
     def page_delete(self, pid: str) -> list[dict]:
         pages = self.pages()
         if len(pages) <= 1:
@@ -146,6 +151,7 @@ class Workspace:
         self.db.kv_set("layouts", L)
         return rest
 
+    @atomic
     def page_order(self, ids: list) -> list[dict]:
         pages = self.pages()
         by = {p["id"]: p for p in pages}
@@ -159,6 +165,7 @@ class Workspace:
     def layouts(self) -> dict:
         return self.db.kv_get("layouts", None) or {}
 
+    @atomic
     def layout_save(self, page: str, body: Optional[dict]) -> dict:
         """Ordre des cartes d'une page et taille de chacune (colonnes sur 12, rangées). body None : disposition d'origine."""
         L = self.layouts()
@@ -186,6 +193,7 @@ class Workspace:
         return {"name": str(pr.get("name") or ""), "currency": pr.get("currency") or "EUR", "country": pr.get("country") or "FR",
                 "lang": pr.get("lang") or _install_lang()}
 
+    @atomic
     def profile_save(self, body: dict) -> dict:
         pr = self.db.kv_get("profile", None) or {}
         if "name" in body:
@@ -212,9 +220,9 @@ class Workspace:
 
     # --- numéro des données (synchro entre appareils) -------------------------------------
     def data_rev(self) -> int:
-        return int(self.db.kv_get("data_rev", 0) or 0)
+        return self.db.rev
 
+    @atomic
     def bump_rev(self) -> int:
-        r = self.data_rev() + 1
-        self.db.kv_set("data_rev", r)
-        return r
+        self.db.rev += 1
+        return self.db.rev

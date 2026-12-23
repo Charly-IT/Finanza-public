@@ -35,7 +35,7 @@ async function buRender(app, r) {
   if (tab === "importer") return buImport(pane);
   if (tab === "categories") return buCategories(pane);
   if (tab === "regles") return buRules(pane);
-  return buOps(pane);
+  return buOps(pane, r.tab === "a-classer" ? { month: "", cat: "none" } : {});
 }
 
 /* Opérations */
@@ -59,7 +59,7 @@ async function buOps(pane, f = {}) {
       </div>
       <p class="muted small bu-count">${d.count} opération${d.count > 1 ? "s" : ""} · solde ${buSigned(d.total)}${d.count > d.items.length ? ` · ${d.items.length} affichées` : ""}</p>
       <ul class="list bu-ops">${d.items.map((t) => `<li data-id="${t.id}">
-          <span class="t">${esc(t.label)}<small>${cdDate(t.date)}${t.ia && t.cat ? " · classée par l'IA" : ""}</small></span>
+          <span class="t"><span translate="no">${esc(t.label)}</span><small>${cdDate(t.date)}${t.ia && t.cat ? " · classée par l'IA" : ""}</small></span>
           <span class="bu-c">${buCatSelect(`bu_s_${t.id}`, t.cat)}</span>
           <span class="r">${buSigned(t.amount)}</span>
           <button class="icon-btn" type="button" data-del aria-label="Supprimer l'opération ${esc(t.label)}">${shIcon("trash")}</button>
@@ -108,43 +108,54 @@ async function buOps(pane, f = {}) {
 async function buImport(pane) {
   const accs = (await api("/accounts")).filter((a) => ["courant", "livret", "epargne"].includes(a.type));
   if (!pane.isConnected) return;
+  const main = accs.filter((a) => a.type === "courant");
   pane.innerHTML = `<section class="card"><div class="card-h"><h2>Importer un relevé</h2></div>
       <p class="muted small bu-intro">Dans l'espace client de ta banque, télécharge tes opérations au format <b>CSV</b> (parfois appelé « Excel » ou « tableur »).
         Les colonnes sont reconnues toutes seules ; une opération déjà importée n'est jamais ajoutée deux fois.</p>
       <form class="cd-form bu-imp" id="bu_if">
-        <label>Compte<select id="bu_acc" class="bu-sel"><option value="">Aucun en particulier</option>${accs.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
+        <label>Compte<select id="bu_acc" class="bu-sel"><option value="">Aucun en particulier</option>${accs.map((a) => `<option value="${a.id}" ${main.length === 1 && a === main[0] ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>
         <label class="btn secondary bk-file">${shIcon("up")}<span>Choisir le fichier</span><input type="file" id="bu_file" accept=".csv,.txt,text/csv" hidden></label>
       </form>
       <div id="bu_prev"></div></section>
     <section class="card" id="bu_watch"></section>`;
   buWatch(pane.querySelector("#bu_watch"), accs);
-  pane.querySelector("#bu_file").addEventListener("change", async (e) => {
-    const f = e.target.files[0];
+  let file = null;                                 // le relevé lu : revu aussitôt si l'on change de compte
+  const look = async () => {
+    const f = file, box = pane.querySelector("#bu_prev");
     if (!f) return;
-    const box = pane.querySelector("#bu_prev");
     box.innerHTML = `<p class="muted small">Lecture…</p>`;
-    const body = { data: buB64(await f.arrayBuffer()), account: pane.querySelector("#bu_acc").value };
+    const body = { data: f.data, account: pane.querySelector("#bu_acc").value };
     let p;
-    try { p = await send("/budget/preview", "POST", body); } catch (err) { box.innerHTML = `<p class="neg small">${esc(err.message)}</p>`; return; }
-    const col = Object.entries({ date: "Date", label: "Libellé", amount: "Montant", debit: "Débit", credit: "Crédit" }).filter(([k]) => p.columns[k]).map(([k, l]) => `${l} : <b>${esc(p.columns[k])}</b>`).join(" · ");
+    try { p = await send("/budget/preview", "POST", body); } catch (err) { file = null; box.innerHTML = `<p class="neg small">${esc(err.message)}</p>`; return; }
+    if (f !== file || body.account !== pane.querySelector("#bu_acc").value) return;
+    const col = Object.entries({ date: "Date", label: "Libellé", amount: "Montant", debit: "Débit", credit: "Crédit" }).filter(([k]) => p.columns[k]).map(([k, l]) => `${l} : <b translate="no">${esc(p.columns[k])}</b>`).join(" · ");
     box.innerHTML = `<div class="bu-pv">
-        <p><b>${esc(f.name)}</b> · du ${cdDate(p.from)} au ${cdDate(p.to)}</p>
+        <p><b translate="no">${esc(f.name)}</b> · du ${cdDate(p.from)} au ${cdDate(p.to)}</p>
         <p class="muted small">Colonnes reconnues : ${col}</p>
-        <p>${p.new} nouvelle${p.new > 1 ? "s" : ""} opération${p.new > 1 ? "s" : ""}${p.dups ? ` · ${p.dups} déjà importée${p.dups > 1 ? "s" : ""}` : ""}${p.skipped ? ` · ${p.skipped} ligne${p.skipped > 1 ? "s" : ""} ignorée${p.skipped > 1 ? "s" : ""}` : ""}${p.new ? ` · ${p.categorized} classée${p.categorized > 1 ? "s" : ""} par tes règles` : ""}</p>
-        ${p.sample.length ? `<ul class="list bu-ops">${p.sample.map((t) => `<li><span class="t">${esc(t.label)}<small>${cdDate(t.date)}${t.cat && buCat(t.cat) ? ` · ${esc(buCat(t.cat).name)}` : ""}</small></span><span class="r">${buSigned(t.amount)}</span></li>`).join("")}</ul>` : ""}
-        <div class="actions">${p.new ? `<button class="btn" type="button" id="bu_go">Importer ${p.new} opération${p.new > 1 ? "s" : ""}</button>` : ""}
+        <p>${p.new} nouvelle${p.new > 1 ? "s" : ""} opération${p.new > 1 ? "s" : ""}${p.dups ? ` · ${p.dups} déjà importée${p.dups > 1 ? "s" : ""}` : ""}${p.skipped ? ` · ${p.skipped} ligne${p.skipped > 1 ? "s" : ""} ignorée${p.skipped > 1 ? "s" : ""}` : ""}${p.new ? ` · ${p.categorized} classée${p.categorized > 1 ? "s" : ""} automatiquement` : ""}</p>
+        ${p.sample.length ? `<ul class="list bu-ops">${p.sample.map((t) => `<li><span class="t"><span translate="no">${esc(t.label)}</span><small>${cdDate(t.date)}${t.cat && buCat(t.cat) ? ` · ${esc(buCat(t.cat).name)}` : ""}</small></span><span class="r">${buSigned(t.amount)}</span></li>`).join("")}</ul>` : ""}
+        ${p.balance ? `<p>Solde du compte au ${cdDate(p.balance.date)} : <b>${cdMoney(p.balance.amount)}</b></p>` : ""}
+        <div class="actions">${p.new || p.balance ? `<button class="btn" type="button" id="bu_go">${p.new ? `Importer ${p.new} opération${p.new > 1 ? "s" : ""}` : "Mettre à jour le solde"}</button>` : ""}
           <button class="btn secondary" type="button" id="bu_x">Annuler</button></div></div>`;
-    box.querySelector("#bu_x").addEventListener("click", () => { box.innerHTML = ""; e.target.value = ""; });
+    box.querySelector("#bu_x").addEventListener("click", () => { box.innerHTML = ""; file = null; });
     const go = box.querySelector("#bu_go");
     if (go) go.addEventListener("click", async () => {
       go.disabled = true;
       try {
         const r = await send("/budget/import", "POST", body);
-        toast(`${r.added} opération${r.added > 1 ? "s" : ""} importée${r.added > 1 ? "s" : ""}.`);
+        toast([r.added ? `${r.added} opération${r.added > 1 ? "s" : ""} importée${r.added > 1 ? "s" : ""}.` : "", r.balance != null ? "Solde mis à jour." : ""].filter(Boolean).join(" ") || "Rien de nouveau dans ce relevé.");
         location.hash = BU.cats.length ? "#/budget/operations" : "#/budget/categories";
       } catch (err) { toast(err.message); go.disabled = false; }
     });
+  };
+  pane.querySelector("#bu_file").addEventListener("change", async (e) => {
+    const f = e.target.files[0];
+    if (!f) return;
+    file = { name: f.name, data: buB64(await f.arrayBuffer()) };
+    e.target.value = "";                           // le même fichier peut être choisi à nouveau
+    look();
   });
+  pane.querySelector("#bu_acc").addEventListener("change", look);
 }
 
 /* Catégories */
@@ -161,9 +172,9 @@ async function buCategories(pane) {
         Le budget mensuel est facultatif.</p>
       ${r.items.length ? `<ul class="list bu-cats">${r.items.map((c) => `<li data-id="${c.id}">
           <span class="gd-pi">${shIcon(c.icon || "list")}</span>
-          <input class="bu-name" value="${esc(c.name)}" maxlength="40" aria-label="Nom">
+          <input class="bu-name" value="${esc(tr(c.name))}" maxlength="40" aria-label="Nom">
           <select class="bu-sel bu-kind" aria-label="Type">${Object.entries(r.kinds).map(([k, l]) => `<option value="${k}" ${k === c.kind ? "selected" : ""}>${l}</option>`).join("")}</select>
-          <input class="bu-bud" inputmode="decimal" placeholder="Budget / mois" value="${c.budget ?? ""}" ${c.kind !== "depense" ? "hidden" : ""} aria-label="Budget mensuel">
+          <input class="bu-bud ${c.kind !== "depense" ? "bu-nob" : ""}" inputmode="decimal" placeholder="Budget / mois" value="${c.budget ?? ""}" aria-label="Budget mensuel">
           <button class="icon-btn" type="button" data-del aria-label="Supprimer ${esc(c.name)}">${shIcon("trash")}</button></li>`).join("")}</ul>` : ""}
       <form class="cd-form" id="bu_cf"><label>Nouvelle catégorie<input id="bu_cn" maxlength="40" required></label>
         <label>Type<select id="bu_ck" class="bu-sel">${Object.entries(r.kinds).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
@@ -178,7 +189,7 @@ async function buCategories(pane) {
     const id = li.dataset.id;
     const put = async (body) => { try { await send(`/budget/categories/${id}`, "PUT", body); await buLoadCats(); } catch (e) { toast(e.message); redraw(); } };
     li.querySelector(".bu-name").addEventListener("change", (e) => put({ name: e.target.value }));
-    li.querySelector(".bu-kind").addEventListener("change", (e) => { put({ kind: e.target.value }); li.querySelector(".bu-bud").hidden = e.target.value !== "depense"; });
+    li.querySelector(".bu-kind").addEventListener("change", (e) => { put({ kind: e.target.value }); li.querySelector(".bu-bud").classList.toggle("bu-nob", e.target.value !== "depense"); });
     li.querySelector(".bu-bud").addEventListener("change", (e) => put({ budget: e.target.value }));
     bkConfirm(li.querySelector("[data-del]"), "Supprimer ?", async () => { await api(`/budget/categories/${id}`, { method: "DELETE" }); redraw(); });
   });
@@ -229,8 +240,8 @@ CD_ORDER.push("budget-mois", "budget-categories", "budget-evolution", "operation
 async function buCardData(b) {
   const s = await api("/budget/summary");
   if (!s.has_data) {
-    b.innerHTML = `<div class="cd-empty"><p>Importe le relevé CSV de ta banque pour suivre ton budget.</p>
-      <a class="btn secondary small" href="#/budget/importer">Importer un relevé</a></div>`;
+    b.innerHTML = `<div class="cd-empty bu-none"><p>Importe le relevé CSV de ta banque pour suivre ton budget.</p>
+      <div class="dm-fill"><a class="btn secondary small" href="#/budget/importer">Importer un relevé</a><a class="btn secondary small" href="#/reglages/comptes">Relier ma banque</a></div></div>`;
     return null;
   }
   return s;
@@ -238,12 +249,12 @@ async function buCardData(b) {
 Object.assign(CD_DRAW, {
   async "budget-mois"(b) {
     const s = await buCardData(b); if (!s) return;
-    const pct = s.budget ? Math.min(100, (s.budget_spent / s.budget) * 100) : null;
+    const pct = s.budget ? Math.min(100, (s.budget_spent / s.budget) * 100) : null, left = s.expected ? s.expected - s.spent : s.left;
     b.innerHTML = `<p class="cd-sub">${buMonthName(s.month)}</p>
-      <div class="cd-big ${s.left < 0 ? "neg" : ""}">${cdMoney(s.left)}</div><p class="cd-sub">reste à vivre</p>
-      <div class="cd-kv"><span>Revenus<b>${cdMoney(s.income)}</b></span><span>Dépenses<b>${cdMoney(s.spent)}</b></span></div>
+      <div class="cd-big ${left < 0 ? "neg" : ""}">${cdMoney(left)}</div><p class="cd-sub">${s.expected ? "reste à vivre prévu" : "reste à vivre"}</p>
+      <div class="cd-kv">${s.expected ? `<span title="D'après tes derniers mois : les revenus de celui-ci ne sont pas encore arrivés.">Revenus attendus<b>${cdMoney(s.expected)}</b></span>` : `<span>Revenus<b>${cdMoney(s.income)}</b></span>`}<span>Dépenses<b>${cdMoney(s.spent)}</b></span></div>
       ${pct != null ? `<div class="bu-bar"><i class="${pct >= 100 ? "over" : ""}" style="width:${pct}%"></i></div><p class="muted small">${cdMoney(s.budget_spent)} sur ${cdMoney(s.budget)} de budgets (${Math.round((s.budget_spent / s.budget) * 100)} %)</p>` : ""}
-      ${s.uncategorized ? `<p class="small"><a href="#/budget/operations">${s.uncategorized} opération${s.uncategorized > 1 ? "s" : ""} à classer</a></p>` : ""}`;
+      ${s.uncategorized ? `<p class="small"><a href="#/budget/a-classer">${s.uncategorized} opération${s.uncategorized > 1 ? "s" : ""} à classer</a></p>` : ""}`;
   },
   async "budget-categories"(b) {
     const s = await buCardData(b); if (!s) return;
@@ -265,7 +276,7 @@ Object.assign(CD_DRAW, {
   async operations(b) {
     const s = await buCardData(b); if (!s) return;
     if (!Object.keys(BU.kinds).length) await buLoadCats();
-    b.innerHTML = `<ul class="list bu-ops">${s.last.map((t) => `<li><span class="t">${esc(t.label)}<small>${cdDate(t.date)}${t.cat && buCat(t.cat) ? ` · ${esc(buCat(t.cat).name)}` : ""}</small></span><span class="r">${buSigned(t.amount)}</span></li>`).join("")}</ul>
+    b.innerHTML = `<ul class="list bu-ops">${s.last.map((t) => `<li><span class="t"><span translate="no">${esc(t.label)}</span><small>${cdDate(t.date)}${t.cat && buCat(t.cat) ? ` · ${esc(buCat(t.cat).name)}` : ""}</small></span><span class="r">${buSigned(t.amount)}</span></li>`).join("")}</ul>
       <p class="small"><a href="#/budget/operations">Toutes les opérations</a></p>`;
   },
 });
@@ -291,7 +302,7 @@ async function buWatch(box, accs) {
       <label>Nom du fichier contient<input id="bu_wp" maxlength="40" placeholder="Facultatif, ex. E0001234"></label>
       <button class="btn" type="submit">Surveiller</button></form>
     <div id="bu_wprev"></div>
-    ${w.log.length ? `<h3 class="cd-h3">Derniers imports</h3><ul class="list bu-wl">${w.log.slice(0, 8).map((l) => `<li><span class="t">${esc(l.name)}<small>${esc(l.account_name)} · ${new Date(l.at * 1000).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small></span>
+    ${w.log.length ? `<h3 class="cd-h3">Derniers imports</h3><ul class="list bu-wl">${w.log.slice(0, 8).map((l) => `<li><span class="t"><span translate="no">${esc(l.name)}</span><small>${esc(l.account_name)} · ${new Date(l.at * 1000).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small></span>
       <span class="r small">${fmt(l.added)}${l.balance != null ? `<br><span class="muted">solde ${cdMoney(l.balance)}</span>` : ""}</span></li>`).join("")}</ul>` : ""}`;
   if (!accs.length) { box.querySelector("#bu_wf").outerHTML = `<p class="muted small">Ajoute d'abord ton compte courant dans <a href="#/reglages/comptes">Réglages › Comptes</a>.</p>`; return; }
   const again = () => buWatch(box, accs);
@@ -311,7 +322,7 @@ async function buWatch(box, accs) {
     let p;
     try { p = await send("/watch/preview", "POST", body); } catch (err) { pv.innerHTML = `<p class="neg small">${esc(err.message)}</p>`; return; }
     pv.innerHTML = `<div class="bu-pv">${p.files.length ? `<p>${p.files.length} relevé${p.files.length > 1 ? "s" : ""} déjà dans ce dossier :</p>
-        <ul class="list bu-wl">${p.files.slice(0, 5).map((f) => `<li><span class="t">${esc(f.name)}<small>du ${cdDate(f.from)} au ${cdDate(f.to)}</small></span><span class="r small">${fmt(f.rows)}</span></li>`).join("")}</ul>
+        <ul class="list bu-wl">${p.files.slice(0, 5).map((f) => `<li><span class="t"><span translate="no">${esc(f.name)}</span><small>du ${cdDate(f.from)} au ${cdDate(f.to)}</small></span><span class="r small">${fmt(f.rows)}</span></li>`).join("")}</ul>
         <label class="al-sw"><input type="checkbox" id="bu_wex"> Importer aussi ces relevés</label>`
       : `<p class="muted small">Aucun relevé dans ce dossier pour l'instant : les prochains seront importés.</p>`}
       <div class="actions"><button class="btn" type="button" id="bu_wgo">Confirmer</button><button class="btn secondary" type="button" id="bu_wx">Annuler</button></div></div>`;

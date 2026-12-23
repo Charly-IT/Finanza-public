@@ -1,7 +1,8 @@
 ﻿# Fabrique l'installateur Windows : dist\Finanza-Setup-<version>.exe
 # Usage : powershell -ExecutionPolicy Bypass -File installateur\fabriquer.ps1   (version lue dans src\finanza\__init__.py)
 # Il faut Inno Setup 6 (gratuit) et un Python 3 quelconque pour pip. Tout le reste est téléchargé depuis python.org et PyPI.
-param([string]$Version = "", [string]$Iscc = "")
+# -Bibliotheques : prend les dernières versions des bibliothèques et les fixe dans requirements-app.txt.
+param([string]$Version = "", [string]$Iscc = "", [switch]$Bibliotheques)
 $ErrorActionPreference = "Stop"
 $code = (Select-String -Path (Join-Path (Split-Path -Parent $PSScriptRoot) "src\finanza\__init__.py") -Pattern '__version__ = "(.+)"').Matches[0].Groups[1].Value
 if (-not $Version) { $Version = $code }
@@ -19,24 +20,44 @@ Invoke-WebRequest "https://www.python.org/ftp/python/$PyVer/python-$PyVer-embed-
 Expand-Archive $zip -DestinationPath $py
 Remove-Item $zip
 $tag = ($PyVer.Split(".")[0..1] -join "")
-Set-Content -Path (Join-Path $py "python$tag._pth") -Encoding ascii -Value "python$tag.zip`r`n.`r`napp`r`nLib\site-packages`r`n"
+$pth = "python$tag.zip`r`n.`r`napp`r`nLib\site-packages`r`n"
+Set-Content -Path (Join-Path $py "python$tag._pth") -Encoding ascii -Value $pth
 
 # 2. Bibliothèques (roues Windows 64 bits pour ce Python, sans rien compiler)
 $site = Join-Path $py "Lib\site-packages"
 # proxy_tools (utilisé par la fenêtre pywebview) n'existe qu'en sources : on en fait une roue Python pure d'abord
 $roues = Join-Path $build "roues"
-python -m pip wheel --quiet --disable-pip-version-check --no-deps -w $roues proxy_tools
+python -m pip wheel --quiet --disable-pip-version-check --no-deps -w $roues proxy_tools==0.1.0
 if ($LASTEXITCODE -ne 0) { throw "pip wheel a échoué." }
+$liste = Join-Path $PSScriptRoot "requirements-app.txt"
+$voulu = if ($Bibliotheques) { "fastapi", "uvicorn", "truststore", "pywebview", "cryptography", "pypdf" } else { "-r", $liste }
 python -m pip install --find-links $roues --quiet --disable-pip-version-check --target $site --platform win_amd64 --python-version $PyVer `
-  --implementation cp --only-binary=:all: -r (Join-Path $root "installateur\requirements-app.txt")
+  --implementation cp --only-binary=:all: @voulu
 if ($LASTEXITCODE -ne 0) { throw "pip install a échoué." }
 Remove-Item -Recurse -Force $roues
+$noms = [string[]](Get-ChildItem $site -Directory -Filter "*.dist-info" | ForEach-Object { $_.Name -replace '\.dist-info$' })
+[Array]::Sort($noms, [StringComparer]::Ordinal)
+if ($Bibliotheques) {
+  $texte = @(Get-Content $liste -Encoding UTF8 | Where-Object { $_ -like "#*" }) + ($noms -replace '-([^-]+)$', '==$1')
+  [IO.File]::WriteAllText($liste, ($texte -join "`r`n") + "`r`n")
+}
+if (@(Get-Content $liste | Where-Object { $_ -match "==" }).Count -ne $noms.Count) { throw "requirements-app.txt ne fixe pas toutes les bibliothèques : relance avec -Bibliotheques." }
 
 # 3. Le code de Finanza
 Copy-Item -Recurse (Join-Path $root "src\finanza") (Join-Path $build "app\finanza")
-Get-ChildItem (Join-Path $build "app") -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
+Get-ChildItem (Join-Path $build "app"), $site -Recurse -Directory -Filter "__pycache__" | Remove-Item -Recurse -Force
+# déjà compilé : premier lancement et relais entre deux versions bien plus rapides (vérifié par empreinte, sans dépendre des dates des fichiers)
+& (Join-Path $py "python.exe") -m compileall -q -f --invalidation-mode checked-hash (Join-Path $build "app") $site
+if ($LASTEXITCODE -ne 0) { throw "Compilation du code." }
 
-# 4. L'installateur
+# 4. Empreinte de Python, des bibliothèques et de l'icône. Tant qu'elle ne change pas, une mise à jour ne remplace que le code,
+#    pendant que Finanza tourne. C'est pour ça que requirements-app.txt fixe toutes les versions.
+$tout = (@($PyVer, $pth) + $noms + (Get-FileHash (Join-Path $PSScriptRoot "finanza.ico") -Algorithm SHA256).Hash) -join "|"
+$hex = [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::UTF8.GetBytes($tout)))
+$runtime = $hex.Replace("-", "").Substring(0, 16).ToLower()
+Set-Content -Path (Join-Path $build "runtime.txt") -Encoding ascii -NoNewline -Value $runtime
+
+# 5. L'installateur
 if (-not $Iscc) {
   $Iscc = @("${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe", "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe") |
     Where-Object { Test-Path $_ } | Select-Object -First 1
@@ -45,4 +66,4 @@ if (-not $Iscc) { throw "Inno Setup 6 introuvable (https://jrsoftware.org/isdl.p
 & $Iscc "/DAppVersion=$Version" (Join-Path $root "installateur\finanza.iss")
 if ($LASTEXITCODE -ne 0) { throw "Inno Setup a échoué." }
 $out = Join-Path $root "dist\Finanza-Setup-$Version.exe"
-Write-Host "Installateur prêt : $out ($([math]::Round((Get-Item $out).Length / 1MB, 1)) Mo)"
+Write-Host "Installateur prêt : $out, moteur $runtime ($([math]::Round((Get-Item $out).Length / 1MB, 1)) Mo)"

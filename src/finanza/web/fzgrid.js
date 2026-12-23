@@ -84,7 +84,8 @@ async function fzgApply(root = document.getElementById("app")) {
       const user = sz.h ? Math.round(sz.h * 2) : 0, base = Math.round((+c.dataset.h || 0) * 2);
       const body = c.classList.contains("cd-card") ? c.querySelector(":scope > .cd-b") : null, waiting = !!body && !body.childElementCount;
       c.style.gridRow = "span 1";
-      let need = Math.ceil((c.scrollHeight + (c.offsetHeight - c.clientHeight) + 2 + FZG_GAP) / FZG_U);
+      const foot = body ? Math.max(0, parseFloat(getComputedStyle(c).paddingBottom) - 6) : 0;       // sa marge du bas n'est pas dans scrollHeight : c'est .cd-b qui déborde
+      let need = Math.ceil((c.scrollHeight + foot + (c.offsetHeight - c.clientHeight) + 2 + FZG_GAP) / FZG_U);
       const mem = `${page}:${k}:${w12}`;
       const side = !waiting && c.querySelector(".dm-u-l");     // mesurée sur son texte : la courbe, elle, remplit la place donnée
       if (side && side.scrollHeight) need = Math.max(Math.ceil(([...side.children].reduce((n, x) => Math.max(n, x.offsetTop + x.offsetHeight), 0) - side.offsetTop + 48 + FZG_GAP) / FZG_U), Math.round(base * .9), 6);
@@ -92,6 +93,12 @@ async function fzgApply(root = document.getElementById("app")) {
       else FZG_MEM[mem] = need;
       placed.push({ c, span, user, base, o: order.indexOf(k), h: Math.max(1, Math.min(FZG_AUTO_MAX, user ? Math.max(user, need) : need)) });
     });
+    if (cols === 1) {                    // téléphone : les chiffres clés vont par deux ; le dernier d'une série impaire prend toute la largeur
+      let run = [];
+      const end = () => { run.forEach((c, i) => c.classList.toggle("fzg-solo", run.length % 2 === 1 && i === run.length - 1)); run = []; };
+      [...cards].sort((a, b) => a.style.order - b.style.order).forEach((c) => { if ((c.dataset.type || "").startsWith("s-")) run.push(c); else end(); });
+      end();
+    }
     try { sessionStorage.setItem("fzgMem", JSON.stringify(FZG_MEM)); } catch { /* rien */ }
     placed.sort((x, y) => x.o - y.o);
     /* Une rangée = les cartes qui remplissent la largeur ; toutes prennent la hauteur de la plus haute. Les petites cartes
@@ -116,11 +123,13 @@ async function fzgApply(root = document.getElementById("app")) {
       }
       const heads = layers.length > 1 ? row.filter((x) => !short.includes(x)) : row, piles = layers.length > 1 ? layers : [];
       const high = piles.map((l) => Math.max(...l.map((x) => x.h)));
-      const top = Math.max(...heads.map((x) => x.h), high.reduce((n, x) => n + x, 0));
-      heads.forEach((x) => { x.c.style.gridRow = `span ${x.user ? x.h : top}`; });
+      const sum = high.reduce((n, x) => n + x, 0), top = Math.max(...heads.map((x) => x.h), sum);
+      // tout en bas de la page, face à une très longue liste, une petite carte garde sa hauteur : pas de grand cadre vide
+      const free = j >= placed.length && row.length > 1, own = (h) => free && h * 1.6 < top;
+      heads.forEach((x) => { x.c.style.gridRow = `span ${x.user || (piles.length && own(x.h)) ? x.h : top}`; });
       let left = top;
       piles.forEach((l, n) => {
-        const h = n === piles.length - 1 ? left : high[n] + Math.floor((top - high.reduce((u, x) => u + x, 0)) / piles.length);
+        const h = own(sum) ? high[n] : n === piles.length - 1 ? left : high[n] + Math.floor((top - sum) / piles.length);
         left -= h;
         l.forEach((x) => { x.c.style.gridRow = `span ${x.user ? x.h : h}`; });
       });
@@ -138,7 +147,7 @@ async function fzgApply(root = document.getElementById("app")) {
       FZG.rsT = setTimeout(() => window.dispatchEvent(new Event("resize")), 60);
     } else g.dataset.fzgSig = sig;
   });
-  if (Math.abs(window.scrollY - y0) > 1) window.scrollTo(0, y0);
+  if (Math.abs(window.scrollY - y0) > 1) window.scrollTo({ top: y0, behavior: "instant" });      // le défilement doux du site ferait voir l'aller-retour
   fzgBar();
 }
 

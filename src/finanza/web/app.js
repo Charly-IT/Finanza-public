@@ -60,9 +60,20 @@ function toast(msg) {
 }
 function apiClear() { /* aucune donnée gardée sur l'appareil */ }
 async function apiFetch(path, opts = {}) {
-  const headers = { "Content-Type": "application/json", ...(opts.bg ? { "X-Fz-Bg": "1" } : {}) };
-  const r = await fetch(`/api${path}`, { method: opts.method || "GET", body: opts.body, headers, credentials: "same-origin" });
+  // X-Fz-Bg : la page se met à jour toute seule. Ça ne compte pas comme une utilisation (verrouillage, mise à jour quand personne n'est là)
+  const bg = opts.bg || Date.now() - LIVE.touch > 60000, get = !opts.method || opts.method === "GET";
+  const headers = { "Content-Type": "application/json", ...(bg ? { "X-Fz-Bg": "1" } : {}) };
+  let r;
+  for (let i = 1; !r; i++) {
+    try { r = await fetch(`/api${path}`, { method: opts.method || "GET", body: opts.body, headers, credentials: "same-origin" }); }
+    catch {                                                    // le serveur passe la main à une nouvelle version : une lecture est reprise
+      if (!get || i > 3) throw Object.assign(new Error("Finanza ne répond pas. Vérifie qu'il est ouvert sur ton PC."), { off: true });
+      await new Promise((ok) => setTimeout(ok, i * 500));
+    }
+  }
+  verSeen(r.headers.get("X-Fz-V"));
   if (r.status === 401) { if (typeof lkShow === "function") lkShow().then(render); throw new Error("Finanza est verrouillée."); }
+  liveSeen(+r.headers.get("X-Fz-Rev"), !!opts.method && opts.method !== "GET");
   const body = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(typeof body.detail === "string" ? body.detail : "Erreur inattendue du serveur.");
   return body;
@@ -129,10 +140,7 @@ function shBuild() {
   if (typeof lkWireTop === "function") lkWireTop();
   cdWireCur();
   updBanner();
-  api("/profile").then((p) => {                    // langue du profil (choisie à l'installation) : appliquée au premier affichage
-    state.profile = p;
-    if (p.lang && p.lang !== (localStorage.getItem("fzLang") || "fr")) { localStorage.setItem("fzLang", p.lang); location.reload(); }
-  }).catch(() => {});
+  api("/profile").then((p) => { state.profile = p; }).catch(() => {});
   document.documentElement.style.setProperty("--top-h", `${$("#top").offsetHeight}px`);
 }
 function shClose() { $("#sheet").classList.remove("open"); $("#sheet-back").classList.remove("open"); }
@@ -186,10 +194,10 @@ function setPages(pane) {
   pane.innerHTML = `<section class="card"><div class="card-h"><h2>Pages</h2><span class="more">${ps.length}</span></div>
     <ul class="list set-pages">${ps.map((p, i) => `<li data-id="${esc(p.id)}">
       <select class="pg-icon" aria-label="Icône de ${esc(p.name)}">${Object.entries(ICONS).map(([ic, l]) => `<option value="${ic}"${ic === p.icon ? " selected" : ""}>${l}</option>`).join("")}</select>
-      <input class="pg-name" value="${esc(p.name)}" maxlength="40" aria-label="Nom de la page">
-      <button class="icon-btn" data-mv="-1" aria-label="Monter"${i === 0 ? " disabled" : ""}>${shIcon("up")}</button>
+      <input class="pg-name" value="${esc(tr(p.name))}" maxlength="40" aria-label="Nom de la page">
+      <span class="pg-act"><button class="icon-btn" data-mv="-1" aria-label="Monter"${i === 0 ? " disabled" : ""}>${shIcon("up")}</button>
       <button class="icon-btn" data-mv="1" aria-label="Descendre"${i === ps.length - 1 ? " disabled" : ""}>${shIcon("down")}</button>
-      <button class="icon-btn" data-del aria-label="Supprimer"${ps.length < 2 ? " disabled" : ""}>${shIcon("trash")}</button></li>`).join("")}</ul>
+      <button class="icon-btn" data-del aria-label="Supprimer"${ps.length < 2 ? " disabled" : ""}>${shIcon("trash")}</button></span></li>`).join("")}</ul>
     <form class="actions" id="pg_add"><input id="pg_new" maxlength="40" placeholder="Nom de la nouvelle page" aria-label="Nom de la nouvelle page">
       <button class="btn" type="submit">${shIcon("plus")} Ajouter</button></form></section>
     <section class="card" id="pg_def" hidden><div class="card-h"><h2>Tableaux de bord par défaut</h2></div>
@@ -267,7 +275,7 @@ async function setSecurity(pane) {
   pane.innerHTML = `<section class="card"><div class="card-h"><h2>Changer le code</h2></div>
       <form class="set-form" id="sc_pin"><label for="sc_cur">Code actuel</label><input id="sc_cur" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password">
         <label for="sc_new">Nouveau code (6 chiffres)</label><input id="sc_new" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">
-        <div class="actions"><button class="btn" type="submit">Changer</button></div></form></section>
+        <div class="actions"><button class="btn" type="submit">Changer</button><button class="btn secondary" type="button" id="sc_lost">Code oublié ?</button></div></form></section>
     <section class="card"><div class="card-h"><h2>Face ID / Windows Hello</h2></div>
       <ul class="list">${s.passkeys.map((k) => `<li><span class="t">${esc(k.name)}<small>${esc(k.rp_id)} · ${when(k.created)}</small></span>
         <span class="r"><button class="btn secondary" data-pk="${esc(k.id)}">Retirer</button></span></li>`).join("")}</ul>
@@ -277,7 +285,7 @@ async function setSecurity(pane) {
         <span class="r">${x.current ? "" : `<button class="btn secondary" data-ss="${esc(x.id)}">Déconnecter</button>`}</span></li>`).join("")}</ul>
       ${s.sessions.length ? "" : `<p class="muted small">Aucun appareil connecté pour l'instant.</p>`}</section>
     <section class="card"><div class="card-h"><h2>Journal des connexions</h2></div>
-      <ul class="list">${s.log.map((l) => `<li><span class="t">${esc(l.kind)}<small>${when(l.t)} · ${esc(l.device || "")}</small></span>
+      <ul class="list sc-log">${s.log.map((l) => `<li><span class="t">${esc(l.kind)}<small>${when(l.t)} · ${esc(l.device || "")}</small></span>
         <span class="r ${l.ok ? "pos" : "neg"}">${l.ok ? "réussie" : "refusée"}</span></li>`).join("")}</ul>
       ${s.log.length ? "" : `<p class="muted small">Aucune connexion enregistrée.</p>`}</section>`;
   $("#sc_pin").addEventListener("submit", async (e) => {
@@ -285,6 +293,7 @@ async function setSecurity(pane) {
     try { await send("/sec/pin", "PUT", { current: $("#sc_cur").value, pin: $("#sc_new").value }); toast("Code changé."); e.target.reset(); }
     catch (err) { toast(err.message); }
   });
+  $("#sc_lost").addEventListener("click", () => { LK.lost = true; lkLockNow(); });
   pane.querySelectorAll("[data-pk]").forEach((b) => b.addEventListener("click", async () => {
     try { await api(`/sec/passkey/${encodeURIComponent(b.dataset.pk)}`, { method: "DELETE" }); setSecurity(pane); } catch (e) { toast(e.message); }
   }));
@@ -294,32 +303,35 @@ async function setSecurity(pane) {
   const pk = $("#sc_pk");
   if (pk) pk.addEventListener("click", async () => {
     try {
-      const o = await send("/sec/passkey/options", "POST");
-      const pub = { ...o, challenge: lkBuf(o.challenge), user: { ...o.user, id: lkBuf(o.user.id) },
-        excludeCredentials: (o.excludeCredentials || []).map((c) => ({ ...c, id: lkBuf(c.id) })) };
-      const c = await navigator.credentials.create({ publicKey: pub });
-      await send("/sec/passkey", "POST", { id: c.id, clientDataJSON: lkB64(c.response.clientDataJSON), attestationObject: lkB64(c.response.attestationObject) });
+      await send("/sec/passkey", "POST", await lkCreate(await send("/sec/passkey/options", "POST")));
       toast("Appareil ajouté."); setSecurity(pane);
-    } catch (e) { toast(e.message || "Ajout annulé."); }
+    } catch (e) { toast(e.message); }
   });
 }
 
 /* ---------- mises à jour ---------- */
+/* Installation demandée par l'utilisateur : la page suit l'avancement, puis se recharge dès que la nouvelle version répond (verSeen) */
 async function updInstall(btn) {
   btn.disabled = true; btn.textContent = "Téléchargement…";
   try {
-    const r = await send("/update/install", "POST");
-    toast(`Installation de la version ${r.to}. Finanza va redémarrer.`);
-    setTimeout(() => location.reload(), 25000);
-  } catch (e) { toast(e.message); btn.disabled = false; btn.textContent = "Mettre à jour"; }
+    await send("/update/install", "POST");
+    VER.now = true;
+    for (const end = Date.now() + 300000; Date.now() < end;) {
+      await new Promise((ok) => setTimeout(ok, 700));
+      const u = await api("/update", { bg: true }).catch(() => null), j = u ? u.job || {} : { step: "restart" };
+      if (j.error) throw new Error(j.error);
+      btn.textContent = j.step === "download" ? `Téléchargement… ${j.pct || 0} %` : j.step === "restart" ? "Redémarrage…" : "Installation…";
+    }
+    throw new Error("La mise à jour n'a pas pu s'installer. Réessaie dans un moment.");
+  } catch (e) { VER.now = false; toast(e.message); btn.disabled = false; btn.textContent = "Mettre à jour"; }
 }
-/* Bouton de mise à jour en haut : visible seulement quand une nouvelle version existe */
+/* Bouton en haut : seulement si une nouvelle version existe et ne s'installera pas toute seule */
 async function updBanner() {
   let u;
   try { u = await api("/update", { bg: true }); } catch { return; }
   const b = $("#sh-upd");
   if (!b) return;
-  b.hidden = !u.available;
+  b.hidden = !u.available || u.quiet;
   if (u.available) { b.title = `Version ${u.latest} disponible`; b.setAttribute("aria-label", b.title); }
 }
 async function setUpdate(pane, force = false) {
@@ -328,17 +340,20 @@ async function setUpdate(pane, force = false) {
   try { u = await api(`/update${force ? "?force=true" : ""}`); } catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
   if (!pane.isConnected) return;
   pane.innerHTML = `<section class="card"><div class="card-h"><h2>Mises à jour</h2><span class="more">version ${esc(u.current)}</span></div>
-    <p>${u.available ? `Version <b>${esc(u.latest)}</b> disponible.` : u.error ? esc(u.error) : "Tu as la dernière version."}</p>
+    <p>${u.available ? (u.quiet ? `La version ${esc(u.latest)} s'installera quand tu n'utiliseras pas Finanza.` : `Version ${esc(u.latest)} disponible.`)
+      : u.error ? esc(u.error) : "Tu as la dernière version."}</p>
     ${u.available && u.notes ? `<pre class="upd-notes">${esc(u.notes)}</pre>` : ""}
     <div class="actions">${u.available ? (u.can_install ? `<button class="btn" id="um_go">Mettre à jour</button>`
       : `<a class="btn" href="${esc(u.url)}" target="_blank" rel="noopener noreferrer">Télécharger</a>`) : ""}
-      <button class="btn secondary" id="um_chk">Vérifier maintenant</button></div>
+      <button class="btn secondary" id="um_chk">Vérifier maintenant</button>
+      ${nvSince("").length ? `<button class="btn secondary" id="um_nv">Voir les nouveautés</button>` : ""}</div>
     <label class="al-sw"><input type="checkbox" id="um_auto" ${u.auto === false ? "" : "checked"}> Installer automatiquement</label>
-    <p class="muted small">La nouvelle version s'installe quand Finanza n'est pas utilisé depuis 30 minutes, après vérification de son empreinte.</p></section>`;
+    <p class="muted small">Les nouvelles versions s'installent en arrière-plan, quand tu n'utilises pas Finanza, après vérification de leur empreinte.</p></section>`;
   $("#um_auto").addEventListener("change", async (e) => { try { await send("/update", "PUT", { auto: e.target.checked }); } catch (err) { toast(err.message); } });
   const go = $("#um_go");
   if (go) go.addEventListener("click", () => updInstall(go));
   $("#um_chk").addEventListener("click", () => setUpdate(pane, true));
+  if ($("#um_nv")) $("#um_nv").addEventListener("click", () => nvOpen(nvSince("").slice(0, 1)));
 }
 setInterval(updBanner, 6 * 3600 * 1000);
 
@@ -353,7 +368,9 @@ function freshApp(nav) {
 }
 async function render(nav = false) {
   const app = freshApp(nav);
+  if (nav && VER.next && !document.querySelector(".gd-back")) return verGo(true);       // une nouvelle version attend : changer de page est le bon moment
   shClose();
+  LIVE.due = LIVE.typed = false; LIVE.day = cdToday();
   try {
     if (!state.pages.length) { [state.pages, state.tools] = await Promise.all([api("/pages"), api("/outils")]); shBuild(); }
     const r = route();
@@ -363,19 +380,103 @@ async function render(nav = false) {
     else if (r.tool) await TOOLS[r.tool].render(app, r);
     else renderPage(app, r);
     if (app.isConnected) app.focus({ preventScroll: true });
-  } catch (e) { if (!app.isConnected) return; spNote(e.name || "Error", "app.js", 0); app.innerHTML = `<p class="empty">${esc(e.message)}</p><p><button class="btn secondary small" type="button" data-support>${shIcon("help")}<span>Signaler un problème</span></button></p>`; }
+  } catch (e) {
+    if (!app.isConnected) return;
+    if (!e.off) spNote(e.name || "Error", "app.js", 0);
+    app.innerHTML = `<p class="empty">${esc(e.message)}</p><p>${e.off ? `<button class="btn secondary small" type="button" id="off_go">Réessayer</button>`
+      : `<button class="btn secondary small" type="button" data-support>${shIcon("help")}<span>Signaler un problème</span></button>`}</p>`;
+    if (e.off) $("#off_go").addEventListener("click", () => location.reload());
+  }
 }
-window.addEventListener("hashchange", () => { window.scrollTo(0, 0); render(true); });
+window.addEventListener("hashchange", () => { window.scrollTo({ top: 0, behavior: "instant" }); render(true); });
+
+/* ---------- la page affichée suit les données ----------
+   Le serveur numérote ses données (en-tête X-Fz-Rev). Si elles changent sans que cette page ait écrit (autre appareil, banque, relevé, cours du jour),
+   la page se met à jour sur place. Jamais pendant une saisie, un déplacement de carte ou avec une fenêtre ouverte : elle attend la fin. */
+const LIVE = { rev: 0, due: false, busy: false, typed: false, touch: Date.now(), day: "" };
+const LIVE_TOOLS = ["budget", "objectifs", "plan", "projection", "paie", "dca", "impots"];
+function liveSeen(rev, own) {
+  if (!(rev > LIVE.rev)) return;
+  if (LIVE.rev && !own) { LIVE.due = true; setTimeout(liveDraw, 700); }
+  LIVE.rev = rev;
+}
+async function liveDraw() {
+  if (!LIVE.due || LIVE.busy || LIVE.typed || VER.next || FZG.edit || document.visibilityState !== "visible" || Date.now() - LIVE.touch < 5000
+    || document.querySelector(".gd-back, .sheet.open, #lock") || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
+  LIVE.due = false; LIVE.busy = FX.calm = true; LIVE.day = cdToday();
+  try {
+    const [pages, tools] = await Promise.all([api("/pages"), api("/outils")]);
+    if (JSON.stringify([pages, tools]) !== JSON.stringify([state.pages, state.tools])) { state.pages = pages; state.tools = tools; shBuild(); shHighlight(route().name); }
+    const r = route(), p = pages.find((x) => x.id === r.pid);
+    if (p) await cdLive($("#app"), p); else if (r.pid || LIVE_TOOLS.includes(r.tool)) await render();
+  } catch { /* serveur arrêté ou verrouillé : au prochain passage */ }
+  setTimeout(() => { LIVE.busy = FX.calm = false; }, 400);
+}
+async function livePoll() {
+  if (document.visibilityState !== "visible" || document.getElementById("lock")) return;
+  try { await api("/rev", { bg: true }); } catch { return; }
+  if (LIVE.day !== cdToday()) LIVE.due = true;                 // minuit passé : les dates et le mois changent
+  liveDraw();
+}
+setInterval(livePoll, 20000);
+document.addEventListener("visibilitychange", livePoll);
+["pointerdown", "keydown", "wheel", "touchmove"].forEach((ev) => window.addEventListener(ev, () => { LIVE.touch = Date.now(); }, { passive: true, capture: true }));
+document.addEventListener("input", (e) => { if (e.target.closest("#app")) LIVE.typed = true; }, true);
+
+/* ---------- une nouvelle version s'est installée derrière la page ----------
+   Chaque réponse du serveur porte sa version (en-tête X-Fz-V). Si ce n'est plus celle de cette page, la page se recharge : tout de suite si elle
+   n'est pas à l'écran, sinon au prochain changement de page ou après une minute sans y toucher. Jamais pendant une saisie. */
+const PAGE_V = (document.currentScript.src.match(/[?&]v=([\w.]+)/) || [])[1] || "";
+const VER = { next: "", now: false, busy: false };
+const verFree = () => !LIVE.typed && !FZG.edit && !document.querySelector(".gd-back, .sheet.open") && !/^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+function verSeen(v, now) {
+  if (!v || !PAGE_V || v === PAGE_V || VER.next === v) return;
+  try { if (sessionStorage.getItem("fzMaj") === v) return; } catch { /* rien */ }      // déjà rechargée pour cette version : une fois suffit
+  VER.next = v; verGo(now);
+}
+async function verGo(now) {
+  if (!VER.next || VER.busy) return;
+  if (!now && !VER.now && !(verFree() && (document.visibilityState !== "visible" || Date.now() - LIVE.touch > 60000))) return;
+  VER.busy = true;
+  try { sessionStorage.setItem("fzMaj", VER.next); } catch { /* rien */ }
+  try {                                                      // téléphone : l'interface gardée sur l'appareil est remplacée d'abord, sinon l'ancienne reviendrait
+    const sw = navigator.serviceWorker, reg = sw && await sw.getRegistration();
+    if (reg) {
+      const pris = new Promise((ok) => { sw.addEventListener("controllerchange", ok, { once: true }); setTimeout(ok, 8000); });
+      await reg.update();
+      if (reg.installing || reg.waiting) await pris;
+    }
+  } catch { /* hors ligne */ }
+  location.reload();
+}
+setInterval(verGo, 2000);
+setInterval(async () => {                                    // page cachée ou verrouillée : elle ne lit plus rien, elle se renseigne quand même
+  if (document.visibilityState === "visible" && !document.getElementById("lock")) return;
+  try { verSeen((await (await fetch("/api/health")).json()).version); } catch { /* serveur arrêté */ }
+}, 60000);
 /* Téléphone : le nom de la page passe dans le bandeau quand le grand titre est sorti de l'écran */
 window.addEventListener("scroll", () => document.body.classList.toggle("sh-past", window.scrollY > 56), { passive: true });
 $("#sheet-back").addEventListener("click", shClose);
 $("#sheet").addEventListener("click", (e) => { if (e.target.closest("a")) shClose(); });
+/* Langue du profil (choisie à l'installation ou sur un autre appareil) : appliquée avant tout affichage, écran du code compris.
+   Renvoie true quand la page se recharge. */
+function shLang(l) {
+  if (!I18N_NAMES[l] || l === I18N_LANG) return false;
+  try { localStorage.setItem("fzLang", l); if (localStorage.getItem("fzLang") !== l) return false; } catch { return false; }
+  location.reload();
+  return true;
+}
 (async () => {
   shSetTheme(shTheme());
-  try { const h = await (await fetch("/api/health")).json(); state.version = h.version || ""; state.comptes = !!h.comptes; } catch { /* hors ligne */ }
+  let h = {};
+  try { h = await (await fetch("/api/health")).json(); } catch { /* hors ligne */ }
+  state.version = h.version || ""; state.comptes = !!h.comptes;
+  verSeen(h.version, true);
+  if (VER.busy || shLang(h.lang)) return;
   if (typeof lkBoot === "function") await lkBoot();
   await render();
-  if (typeof gdBoot === "function") gdBoot();
+  if (typeof gdBoot === "function") await gdBoot();
+  nvBoot();
   updBanner();
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch(() => {});
 })();

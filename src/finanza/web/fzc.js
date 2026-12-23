@@ -61,7 +61,7 @@ function fzcTicks(lo, hi, n) {
   return { ticks: out, step };
 }
 const fzcEase = (t) => 1 - (1 - t) ** 3;
-const FZC_MONTHS = ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."];
+const FZC_MONTHS = Array.from({ length: 12 }, (_, m) => new Date(2026, m, 1).toLocaleDateString("fr-FR", { month: "short" }));   // dans la langue choisie (i18n.js)
 
 function fzcMasked(box) {
   if (!document.body.classList.contains("fz-hide")) return false;
@@ -166,7 +166,7 @@ class FzChart {
     if (this.d.money && fzcMasked(this.box)) return "•••";
     if (this.d.fmt) return this.d.fmt(v, axis);
     const a = Math.abs(v);
-    return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: a >= 1000 ? 0 : a >= 10 ? 2 : 4, minimumFractionDigits: a >= 1000 ? 0 : 2 }).format(v);
+    return new Intl.NumberFormat("fr-FR", { maximumFractionDigits: a >= 1000 ? 0 : a >= 10 ? 2 : 4, minimumFractionDigits: a >= 1000 ? 0 : 2 }).format(v).replace("-", "−");
   }
 
   fmtT(t, unit) {
@@ -226,7 +226,7 @@ class FzChart {
     const pts = this.d.pts;
     if (pts.length < 2) {
       ctx.fillStyle = C.muted; ctx.font = `13px ${C.font}`; ctx.textAlign = "center";
-      ctx.fillText("Pas encore assez de données.", W / 2, H / 2);
+      ctx.fillText(tr("Pas encore assez de données."), W / 2, H / 2);
       this.geo = null; this.dot.style.opacity = 0;
       return;
     }
@@ -351,7 +351,10 @@ class FzChart {
     // point final animé (en direct)
     const lx = xAt(n - 1);
     this.dot.style.opacity = p >= 1 ? 1 : 0;
+    const size = `${W}x${H}`, moved = size !== this.size;           // il glisse avec un nouveau cours, jamais quand c'est le cadre qui change
+    if (moved) this.dot.style.transition = "opacity .2s";
     this.dot.style.transform = `translate(${(lx + this.cv.offsetLeft).toFixed(1)}px, ${(ly + this.cv.offsetTop).toFixed(1)}px)`;
+    if (moved) { void this.dot.offsetWidth; this.dot.style.transition = ""; this.size = size; }
     this.dot.style.setProperty("--c", col);
     this.dot.classList.toggle("live", !!this.d.live);
     this.dot.classList.toggle("hid", candle);

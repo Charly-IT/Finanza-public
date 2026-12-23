@@ -26,8 +26,7 @@ function goSummary(list) {
   const pct = tgt > 0 ? Math.round((cur / tgt) * 100) : 0, done = list.filter((g) => g.reached).length;
   const month = list.filter((g) => !g.reached).reduce((s, g) => s + (g.monthly_needed || 0), 0);
   return `<section class="card go-sum" data-k="go-sum" data-w="4"><div class="card-h"><h2>Vue d'ensemble</h2><span class="more">${done} / ${list.length} atteint${done > 1 ? "s" : ""}</span></div>
-    <div class="dm-ring"><svg viewBox="0 0 42 42" aria-hidden="true"><circle cx="21" cy="21" r="17" class="bg"/>
-      <circle cx="21" cy="21" r="17" class="fg" stroke-dasharray="${(pct / 100) * 106.8} 106.8"/></svg><span>${pct} %</span>
+    <div class="dm-ring">${dmRing(pct)}<span>${pct} %</span>
       <div><small class="muted">Épargné</small><b>${cdMoney(cur, { dec: 0 })}</b><small class="muted">sur ${cdMoney(tgt, { dec: 0 })}</small></div></div>
     <div class="dm-facts"><div><span>Effort / mois</span><b>${month ? cdMoney(month, { dec: 0 }) : "—"}</b></div>
       <div><span>Reste à mettre</span><b>${cdMoney(Math.max(0, tgt - cur), { dec: 0 })}</b></div></div></section>`;

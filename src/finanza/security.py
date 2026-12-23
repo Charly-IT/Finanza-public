@@ -8,6 +8,7 @@ Rien de payant, aucune dépendance : PBKDF2 de la bibliothèque standard pour le
 - Inactivité de 15 min → la session est verrouillée ; durée maximale 30 jours.
 - 5 codes faux → blocage 5 min, puis 30 min, puis 2 h.
 - Le premier code ne peut être créé que depuis le PC lui-même (pas depuis Tailscale).
+- Code oublié : sur le PC, Windows Hello confirme l'identité, puis un nouveau code remplace l'ancien. Rien n'est effacé.
 """
 from __future__ import annotations
 
@@ -20,10 +21,13 @@ import threading
 import time
 from typing import Any, Optional
 
+from .db import atomic
+
 IDLE_S = 15 * 60
 MAX_AGE_S = 30 * 86400
 PIN_ITER = 300_000
 CHALLENGE_TTL = 180
+RENEW_TTL = 600                              # code oublié : temps laissé pour choisir le nouveau
 LOG_MAX = 60
 
 
@@ -287,11 +291,13 @@ class Guard:
         f = self.db.kv_get("sec_fail", {}) or {}
         return float(f.get("until", 0)) if float(f.get("until", 0)) > self.now() else 0.0
 
+    @atomic
     def log(self, kind: str, ok: bool, ua: str = "", ip: str = "", note: str = "") -> None:
         lg = self.db.kv_get("sec_log", []) or []
         lg.insert(0, {"t": self.now(), "kind": kind, "ok": ok, "device": device_label(ua), "ip": ip, "note": note})
         self.db.kv_set("sec_log", lg[:LOG_MAX])
 
+    @atomic
     def _fail(self) -> None:
         f = self.db.kv_get("sec_fail", {}) or {}
         n = int(f.get("n", 0)) + 1
@@ -406,12 +412,12 @@ class Guard:
         self._ok()
 
     # ---- passkeys
-    def challenge(self, purpose: str) -> str:
+    def challenge(self, purpose: str, ttl: int = CHALLENGE_TTL) -> str:
         c = b64u(secrets.token_bytes(32))
         with self._lock:
             t = self.now()
             self._chal = {k: v for k, v in self._chal.items() if v[1] > t}
-            self._chal[c] = (purpose, t + CHALLENGE_TTL)
+            self._chal[c] = (purpose, t + ttl)
         return c
 
     def _take_challenge(self, c: str, purpose: str) -> None:
@@ -431,6 +437,17 @@ class Guard:
             raise AuthError("Passkey utilisée depuis une autre adresse.")
         self._take_challenge(cd.get("challenge", ""), purpose)
 
+    def _created(self, body: dict, purpose: str, rp_id: str, origin: str) -> dict:
+        """Passkey qui vient d'être créée : bonne adresse, demande en cours, et identité confirmée par l'appareil."""
+        self._client_data(b64u_dec(body.get("clientDataJSON", "")), "webauthn.create", purpose, origin)
+        att, _ = cbor_decode(b64u_dec(body.get("attestationObject", "")))
+        ad = parse_auth_data(att.get("authData", b""))
+        if not hmac.compare_digest(ad["rp_hash"], _sha(rp_id.encode())):
+            raise AuthError("Passkey créée pour une autre adresse.")
+        if not (ad["up"] and ad["uv"] and ad.get("cred_id")):
+            raise AuthError("Face ID / Windows Hello n'a pas confirmé ton identité.")
+        return ad
+
     def reg_options(self, rp_id: str) -> dict:
         return {"challenge": self.challenge("reg"), "rp": {"id": rp_id, "name": "Finanza"},
                 "user": {"id": b64u(b"finanza-owner"), "name": "finanza", "displayName": "Finanza"},
@@ -442,20 +459,12 @@ class Guard:
                 "excludeCredentials": [{"type": "public-key", "id": k["id"]} for k in self.passkeys(rp_id)]}
 
     def register(self, body: dict, rp_id: str, origin: str, ua: str) -> dict:
-        cdj = b64u_dec(body.get("clientDataJSON", ""))
-        self._client_data(cdj, "webauthn.create", "reg", origin)
-        att, _ = cbor_decode(b64u_dec(body.get("attestationObject", "")))
-        ad = parse_auth_data(att.get("authData", b""))
-        if not hmac.compare_digest(ad["rp_hash"], _sha(rp_id.encode())):
-            raise AuthError("Passkey créée pour une autre adresse.")
-        if not (ad["up"] and ad["uv"] and ad.get("cred_id")):
-            raise AuthError("Face ID / Windows Hello n'a pas confirmé ton identité.")
+        ad = self._created(body, "reg", rp_id, origin)
         key = cose_key(ad["cose"])
         rec = {"id": b64u(ad["cred_id"]), "rp_id": rp_id, "key": key, "count": ad["count"], "created": self.now(),
                "name": (body.get("name") or device_label(ua))[:40], "used": None}
-        ks = [k for k in self.passkeys() if k["id"] != rec["id"]]
-        ks.append(rec)
-        self.db.kv_set("sec_passkeys", ks)
+        with self.db.lock:
+            self.db.kv_set("sec_passkeys", [k for k in self.passkeys() if k["id"] != rec["id"]] + [rec])
         return {"id": rec["id"], "name": rec["name"]}
 
     def auth_options(self, rp_id: str) -> dict:
@@ -467,8 +476,7 @@ class Guard:
         if self.blocked_until():
             raise AuthError("Trop d'essais : réessaie dans quelques minutes.")
         cid = body.get("id", "")
-        ks = self.passkeys()
-        rec = next((k for k in ks if k["id"] == cid and k["rp_id"] == rp_id), None)
+        rec = next((k for k in self.passkeys() if k["id"] == cid and k["rp_id"] == rp_id), None)
         if rec is None:
             raise AuthError("Passkey inconnue : utilise ton code.")
         cdj = b64u_dec(body.get("clientDataJSON", ""))
@@ -482,17 +490,40 @@ class Guard:
         if ad["count"] and rec.get("count") and ad["count"] <= rec["count"]:
             raise AuthError("Passkey clonée détectée : utilise ton code.")
         rec["count"], rec["used"] = ad["count"], self.now()
-        self.db.kv_set("sec_passkeys", ks)
+        with self.db.lock:
+            self.db.kv_set("sec_passkeys", [rec if k["id"] == rec["id"] else k for k in self.passkeys()])
         self._ok()
         return rec["name"]
 
+    @atomic
     def delete_passkey(self, cid: str) -> None:
         self.db.kv_set("sec_passkeys", [k for k in self.passkeys() if k["id"] != cid])
+
+    # ---- code oublié (sur le PC)
+    def forgot_options(self, rp_id: str) -> dict:
+        """Demande à Windows Hello de confirmer l'identité ; la passkey créée au passage n'est pas gardée."""
+        return {**self.reg_options(rp_id), "challenge": self.challenge("oubli"), "excludeCredentials": [],
+                "authenticatorSelection": {"userVerification": "required", "residentKey": "discouraged", "authenticatorAttachment": "platform"}}
+
+    def forgot(self, body: dict, rp_id: str, origin: str) -> str:
+        """Jeton à usage unique qui permet de choisir un nouveau code. L'ancien reste valable jusque-là."""
+        self._created(body, "oubli", rp_id, origin)
+        return self.challenge("nouveau code", RENEW_TTL)
+
+    def renew_pin(self, pin: str, token: str) -> None:
+        if not valid_pin(pin):
+            raise AuthError("Choisis 6 chiffres, pas une suite évidente.")
+        self._take_challenge(token, "nouveau code")
+        with self.db.lock:
+            self.db.kv_set("sec_pin", pin_hash(pin))
+            self._ok()
+        self.revoke("*")                     # les autres appareils se reconnectent, avec le nouveau code ou leur passkey
 
     # ---- clé d'appareil (app iPhone native : Face ID + Secure Enclave)
     def devices(self) -> list[dict]:
         return self.db.kv_get("sec_devices", []) or []
 
+    @atomic
     def add_device(self, pub_b64: str, name: str) -> dict:
         raw = b64u_dec(pub_b64 or "")
         if len(raw) != 65 or raw[0] != 4:
@@ -507,14 +538,14 @@ class Guard:
         self.db.kv_set("sec_devices", ds)
         return {"id": rec["id"], "name": rec["name"]}
 
+    @atomic
     def delete_device(self, did: str) -> None:
         self.db.kv_set("sec_devices", [d for d in self.devices() if d["id"] != did])
 
     def login_device(self, body: dict) -> str:
         if self.blocked_until():
             raise AuthError("Trop d'essais : réessaie dans quelques minutes.")
-        ds = self.devices()
-        rec = next((d for d in ds if d["id"] == body.get("id")), None)
+        rec = next((d for d in self.devices() if d["id"] == body.get("id")), None)
         if rec is None:
             raise AuthError("Appareil inconnu : utilise ton code.")
         c = str(body.get("challenge", ""))
@@ -522,7 +553,8 @@ class Guard:
         if not verify_sig(rec["key"], b"finanza-device:" + c.encode(), b64u_dec(body.get("signature", ""))):
             raise AuthError("Signature de l'appareil invalide.")
         rec["used"] = self.now()
-        self.db.kv_set("sec_devices", ds)
+        with self.db.lock:
+            self.db.kv_set("sec_devices", [rec if d["id"] == rec["id"] else d for d in self.devices()])
         self._ok()
         return rec["name"]
 
@@ -533,17 +565,17 @@ class Guard:
         self._sessions = {}
 
 
-if __name__ == "__main__":     # python -m copilote.security reset   (code oublié : à lancer sur le PC)
+if __name__ == "__main__":     # python -m finanza.security reset   (code oublié, sur un ordinateur sans Windows Hello)
     import sys
 
     from .db import Database, default_data_dir
 
     if sys.argv[1:] != ["reset"]:
-        print("Usage : python -m copilote.security reset")
+        print("Usage : python -m finanza.security reset")
         sys.exit(1)
-    db_file = default_data_dir() / "copilote.db"
+    db_file = default_data_dir() / "finanza.db"
     if not db_file.exists():                  # ne jamais créer une base vide à côté de la vraie
-        print(f"Base introuvable : {db_file}. Définis COPILOTE_DATA vers le dossier qui contient copilote.db.")
+        print(f"Base introuvable : {db_file}. Définis FINANZA_DATA vers le dossier qui contient finanza.db.")
         sys.exit(1)
     print(f"Base utilisée : {db_file}")
     Guard(Database(str(db_file))).reset()

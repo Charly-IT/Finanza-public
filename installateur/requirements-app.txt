@@ -1,6 +1,26 @@
-fastapi>=0.110
-uvicorn>=0.29
-truststore>=0.9
-pywebview>=6
-cryptography>=43
-pypdf>=5
+# Bibliothèques de la version installée, toutes fixées : tant que cette liste ne change pas, une mise à jour ne remplace que le code.
+# Pour passer aux dernières versions : installateur\fabriquer.ps1 -Bibliotheques (réécrit ce fichier).
+annotated_doc==0.0.7
+annotated_types==0.8.0
+anyio==4.16.0
+bottle==0.13.5
+cffi==2.1.1
+click==8.5.1
+clr_loader==0.3.1
+cryptography==51.0.1
+fastapi==0.168.4
+h11==0.16.0
+idna==3.22
+opentelemetry_api==1.46.2
+proxy_tools==0.1.0
+pycparser==3.12
+pydantic==2.14.4
+pydantic_core==2.50.5
+pypdf==7.4.2
+pythonnet==3.2.1
+pywebview==6.2.1
+starlette==1.11.2
+truststore==0.10.5
+typing_extensions==4.16.0
+typing_inspection==0.4.5
+uvicorn==0.58.0

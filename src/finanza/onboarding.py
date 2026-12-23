@@ -8,7 +8,7 @@ from __future__ import annotations
 import time
 from typing import Callable
 
-from .db import Database
+from .db import Database, atomic
 from .workspace import Workspace
 
 KEY = "onboarding"
@@ -21,16 +21,6 @@ STEPS = (
 # Pages, cartes, sources, catégories et alertes sont réglées d'office (defaults.py) : elles se changent dans Réglages.
 IDS = tuple(s["id"] for s in STEPS)
 JOURNAL_MAX = 60
-
-# Pages proposées à l'étape « Tes pages » (l'utilisateur coche celles qu'il veut ; rien n'est ajouté sans son choix)
-PAGE_IDEAS = (
-    {"name": "Budget", "icon": "wallet", "desc": "Revenus, dépenses, reste à vivre"},
-    {"name": "Épargne", "icon": "target", "desc": "Livrets et objectifs"},
-    {"name": "Patrimoine", "icon": "pie", "desc": "Tous tes comptes en un coup d'œil"},
-    {"name": "Bourse", "icon": "trend", "desc": "PEA, compte-titres, assurance vie"},
-    {"name": "Crypto", "icon": "coins", "desc": "Portefeuilles et prix moyen"},
-    {"name": "Échéances", "icon": "cal", "desc": "Prélèvements et dates à venir"},
-)
 
 
 class Onboarding:
@@ -66,6 +56,7 @@ class Onboarding:
             return bool(self.cards.list(self.ws.pages()[0]["id"]))
         return False
 
+    @atomic
     def status(self) -> dict:
         st = self._load()
         changed = False
@@ -96,10 +87,10 @@ class Onboarding:
         return {
             "steps": steps, "next": nxt, "done": done, "total": len(steps), "finished": finished,
             "started": bool(st.get("started_at")), "hidden": bool(st.get("hidden")),
-            "finished_at": st.get("finished_at"), "journal": list(reversed(st["journal"]))[:20],
-            "page_ideas": list(PAGE_IDEAS),
+            "finished_at": st.get("finished_at"), "journal": [j for j in reversed(st["journal"]) if not j.get("step") or j["step"] in IDS][:20],      # sans les étapes retirées depuis
         }
 
+    @atomic
     def act(self, sid: str, action: str) -> dict:
         if sid not in IDS:
             raise KeyError(sid)
@@ -121,6 +112,7 @@ class Onboarding:
         self._save(st)
         return self.status()
 
+    @atomic
     def start(self) -> dict:
         st = self._load()
         if not st.get("started_at"):
@@ -130,6 +122,7 @@ class Onboarding:
         self._save(st)
         return self.status()
 
+    @atomic
     def hide(self, hidden: bool) -> dict:
         st = self._load()
         st.setdefault("started_at", int(time.time()))

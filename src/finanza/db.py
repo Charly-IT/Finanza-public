@@ -1,6 +1,7 @@
 """Base SQLite locale : une table clé-valeur (réglages, pages, dispositions) et un cache des sources."""
 from __future__ import annotations
 
+import functools
 import json
 import os
 import sqlite3
@@ -14,6 +15,18 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, value TEXT NOT NULL, stored_at REAL NOT NULL);
 """
+PRIVATE = ("sec_", "sync_", "watch_paie", "ia_tried", "auto_refresh_at", "backup_")              # jamais exportés ni écrasés par une restauration
+LOCAL = PRIVATE + ("watch", "data_rev", "sources", "alerts", "onboarding", "update_", "coin_ids", "bank", "ia", "veille_")   # réglages et suivi propres à ce PC
+
+
+def atomic(fn):
+    """Lire, modifier puis écrire d'un seul tenant. Sans cela, une page ouverte et une tâche de fond qui enregistrent en même temps
+    effacent l'une le changement de l'autre. Pas de réseau ni de fichier à lire dans une méthode ainsi protégée : toute l'app attendrait."""
+    @functools.wraps(fn)
+    def run(self, *a, **k):
+        with self.db.lock:
+            return fn(self, *a, **k)
+    return run
 
 
 def default_data_dir() -> Path:
@@ -27,7 +40,8 @@ class Database:
         self.path = str(path)
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
-        self._lock = threading.RLock()
+        self.lock = self._lock = threading.RLock()        # le même fil peut le reprendre : une méthode protégée en appelle d'autres
+        self.rev = int(time.time())                       # numéro des données : grandit à chaque changement, pour que les pages ouvertes se mettent à jour
         self._conn = sqlite3.connect(self.path, check_same_thread=False)
         self._conn.row_factory = sqlite3.Row
         with self._lock:
@@ -54,9 +68,13 @@ class Database:
         return default if row is None else json.loads(row["value"])
 
     def kv_set(self, key: str, value: Any) -> None:
+        raw = json.dumps(value)
         with self._tx() as c:
-            c.execute("INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
-                      (key, json.dumps(value)))
+            if not key.startswith(LOCAL):
+                old = c.execute("SELECT value FROM kv WHERE key=?", (key,)).fetchone()
+                if old is None or old["value"] != raw:
+                    self.rev += 1
+            c.execute("INSERT INTO kv(key,value) VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", (key, raw))
 
     def cache_get(self, key: str, max_age_s: float) -> Optional[Any]:
         with self._lock:

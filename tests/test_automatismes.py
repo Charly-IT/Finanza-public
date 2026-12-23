@@ -401,17 +401,21 @@ def test_synchro_decoupage():
 def test_mise_a_jour_automatique(tmp_path, monkeypatch):
     import time
     from finanza import updater
-    u = updater.Updater(Database(tmp_path / "t.db"))
-    ran = []
+    ran, ia = [], [False]
+    u = updater.Updater(Database(tmp_path / "t.db"), busy=lambda: ia[0])
     monkeypatch.setattr(updater, "installed", lambda: True)
-    monkeypatch.setattr(u, "status", lambda force=False: {"can_install": True, "latest": "9.9.9"})
-    monkeypatch.setattr(u, "install", lambda: ran.append(1))
+    monkeypatch.setattr(u, "prepare", lambda: {"version": "9.9.9"})
+    monkeypatch.setattr(u, "apply", lambda ready, after="fond": ran.append(ready["version"]) or "relais")
+    monkeypatch.setattr(u, "_go", lambda how: None)
     assert not u.tick()                                                   # Finanza vient de servir
     u.last_use = time.time() - 4000
     u.auto(False)
     assert not u.tick()
     u.auto(True)
-    assert u.tick() and ran == [1]
+    ia[0] = True
+    assert not u.tick()                                                   # l'IA locale est en train de s'installer
+    ia[0] = False
+    assert u.tick() and ran == ["9.9.9"]
     u.db.kv_set("update_started", {"to": "9.9.9", "at": time.time()})
     assert not u.tick()                                                   # échec : pas de boucle
 
