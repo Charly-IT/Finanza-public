@@ -19,7 +19,9 @@ $txt = [IO.File]::ReadAllText((Join-Path $root $init))
 & $py outils\journal.py; if ($LASTEXITCODE) { throw "CHANGELOG" }
 & $py outils\garde.py; if ($LASTEXITCODE) { throw "Garde-fou" }
 $tmp = Join-Path ([IO.Path]::GetTempPath()) "finanza-publier-$PID"
-& $py -m pytest -q -p no:cacheprovider --basetemp $tmp tests; if ($LASTEXITCODE) { throw "Tests en échec : rien n'est publié." }
+& $py -m pytest -q -p no:cacheprovider --basetemp $tmp tests; $code = $LASTEXITCODE
+Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
+if ($code) { throw "Tests en échec : rien n'est publié." }
 
 git add -A
 git commit -q -m "$Version : $((Get-Content "notes\$Version.md" -TotalCount 1 -Encoding UTF8).Trim())"
