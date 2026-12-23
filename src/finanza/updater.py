@@ -6,7 +6,7 @@ L'installateur sait poser une version de deux façons :
 - à chaud, presque toujours : seul le code change. Il est remplacé pendant que Finanza tourne, puis le serveur passe la main à la
   nouvelle version (lanceur.py), qui rend sa place à l'ancienne si elle ne démarre pas ;
 - complète, quand les bibliothèques changent : Finanza doit être fermé le temps de l'installation. C'est fait quand aucune fenêtre
-  n'est ouverte, ou au moment où l'utilisateur ferme la sienne.
+  n'est ouverte, ou au moment où l'utilisateur ferme la sienne. Elle range aussi le dossier d'une installation d'avant la 1.15.1.
 L'installateur doit venir des Releases du dépôt et avoir l'empreinte SHA-256 publiée par GitHub, sinon il est refusé."""
 from __future__ import annotations
 
@@ -31,6 +31,7 @@ IDLE_S = 1800
 RETRY_S = 3 * 86400                               # une version qui n'a pas pu s'installer n'est retentée que trois jours après
 UA = {"User-Agent": "Finanza-updater", "Accept": "application/vnd.github+json"}
 
+MOTEUR = Path(__file__).resolve().parents[2]      # tout ce que l'installateur pose, sauf Finanza.exe : Python, icônes, langue.txt, ia.txt
 RELAIS: Optional[Callable] = None                 # donné par le lanceur : arrête le serveur proprement, puis passe la main ou s'efface
 COURANT: Optional["Updater"] = None               # celui de l'app en marche, pour le lanceur
 
@@ -52,6 +53,11 @@ def _get_json(url: str):
 def installed() -> bool:
     """Vrai pour une installation faite par l'installateur Windows (le lanceur le signale)."""
     return os.environ.get("FINANZA_INSTALLED") == "1" and sys.platform == "win32"
+
+
+def a_plat() -> bool:
+    """Installé par la 1.15.0 ou avant : Python est encore étalé à côté de Finanza.exe."""
+    return installed() and all((Path(sys.executable).parent / f).exists() for f in ("python312._pth", "finanza.ico"))
 
 
 def on_disk() -> str:
@@ -115,9 +121,10 @@ class Updater:
 
     # --- préparer : téléchargement et vérification ------------------------------------------------------
     def prepare(self) -> Optional[dict]:
-        """La nouvelle version, téléchargée et vérifiée, prête à être posée ; None s'il n'y en a pas."""
+        """La nouvelle version, téléchargée et vérifiée, prête à être posée ; None s'il n'y en a pas.
+        C'est celle qui tourne déjà quand il reste le dossier à ranger."""
         st = self.status()
-        if not st.get("can_install"):
+        if not st.get("can_install") and not (st.get("latest") == __version__ and a_plat()):
             return None
         s = (self.db.cache_get("update:latest", 10 ** 9) or {}).get("setup") or {}
         if not s.get("url", "").startswith(f"https://github.com/{REPO}/releases/download/") or not s.get("sha256"):
@@ -160,7 +167,8 @@ class Updater:
     def _clean(self) -> None:
         """Les installateurs déjà passés ne servent plus."""
         for f in (self.data / "maj").glob("Finanza-Setup-*.exe"):
-            if not newer(f.stem.rsplit("-", 1)[-1]):
+            v = f.stem.rsplit("-", 1)[-1]
+            if not newer(v) and not (v == __version__ and a_plat()):
                 f.unlink(missing_ok=True)
 
     # --- poser ------------------------------------------------------------------------------------------
@@ -168,7 +176,8 @@ class Updater:
         """Cette version vient d'échouer, ou l'ancienne a dû être remise parce qu'elle ne démarrait pas."""
         old = self.db.kv_get("update_started", None) or {}
         no = self.data / "maj" / "refusee.txt"
-        return (old.get("to") == version and not old.get("wait") and time.time() - old.get("at", 0) < RETRY_S) \
+        tried = old.get("to") == version and not old.get("wait") and time.time() - old.get("at", 0) < RETRY_S
+        return (tried and (version != __version__ or bool(old.get("full")))) \
             or (no.exists() and no.read_text(encoding="utf-8").strip() == version)
 
     def _setup(self, file: Path, *args: str) -> subprocess.Popen:
@@ -185,17 +194,19 @@ class Updater:
         if not self._ok(ready["file"], ready["sha256"]):
             raise ValueError("Empreinte de l'installateur incorrecte : mise à jour refusée.")
         self.job = {"step": "install"}
-        self.db.kv_set("update_started", {"to": v, "at": time.time()})
-        try:
-            self._setup(ready["file"], "/NOCLOSEAPPLICATIONS", "/MAJ=chaud").wait(timeout=300)
-        except subprocess.TimeoutExpired:
-            return ""
-        if on_disk() == v:
-            return "relais"
+        if v != __version__:                                           # sinon elle tourne déjà : il ne reste que le dossier à ranger
+            self.db.kv_set("update_started", {"to": v, "at": time.time()})
+            try:
+                self._setup(ready["file"], "/NOCLOSEAPPLICATIONS", "/MAJ=chaud").wait(timeout=300)
+            except subprocess.TimeoutExpired:
+                return ""
+            if on_disk() == v:
+                return "relais"
         if after != "fenetre" and fenetres.ouvertes(self.data):       # les bibliothèques changent : à la fermeture de la fenêtre
             self.db.kv_set("update_started", {"to": v, "at": time.time(), "wait": True})
             self.job = {}
             return ""
+        self.db.kv_set("update_started", {"to": v, "at": time.time(), "full": True})
         self._setup(ready["file"], "/CLOSEAPPLICATIONS", f"/RELANCE={after}")
         return "arret"
 
@@ -239,13 +250,15 @@ class Updater:
         return bool(how)
 
     def at_close(self) -> None:
-        """L'utilisateur vient de fermer sa fenêtre et Finanza s'arrête : le meilleur moment pour poser la version prête."""
-        if not installed() or not self.auto() or fenetres.session_finit() or not self._one.acquire(timeout=5):
+        """L'utilisateur vient de fermer sa fenêtre et Finanza s'arrête : le meilleur moment pour poser la version prête, ou pour ranger
+        le dossier après une mise à jour (même demandée à la main : c'est la fin de celle-ci)."""
+        if not installed() or fenetres.session_finit() or not self._one.acquire(timeout=5):
             return
         info = self.db.cache_get("update:latest", 10 ** 9) or {}
         s, v = info.get("setup") or {}, info.get("version") or ""
         file = self.data / "maj" / (s.get("name") or "-")
-        if newer(v) and on_disk() == __version__ and not self._failed(v) and self._ok(file, s.get("sha256") or ""):
+        if (newer(v) and self.auto() or v == __version__ and a_plat()) and on_disk() == __version__ and not self._failed(v) \
+                and self._ok(file, s.get("sha256") or ""):
             self.apply({"version": v, "file": file, "sha256": s["sha256"]}, "non")
 
     def install(self) -> dict:

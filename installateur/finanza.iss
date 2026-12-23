@@ -1,5 +1,8 @@
 ﻿; Installateur Windows de Finanza (Inno Setup 6, gratuit). Fabriqué par GitHub Actions : voir .github/workflows/release.yml
-; Contenu attendu dans build\ : python\ (Python embarqué, son ._pth et Lib\site-packages), app\finanza\ (le code) et runtime.txt.
+; Contenu attendu dans build\ : Finanza.exe, moteur\ (Python embarqué, son ._pth et Lib\site-packages), app\finanza\ (le code) et runtime.txt.
+;
+; Dans le dossier d'installation, on ne voit que Finanza et son désinstallateur. Tout le reste est dans moteur\, un dossier masqué.
+; Jusqu'à la 1.15.0, tout était à plat à côté de Finanza.exe : la première installation complète range le dossier (procédure Range).
 ;
 ; Trois façons de s'en servir :
 ; - à la main : l'assistant habituel ;
@@ -10,11 +13,14 @@
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
+#define Id "{3D36CE12-19CA-49DB-A10A-BB905A5A6891}"
 #define Runtime Trim(FileRead(FileOpen("..\build\runtime.txt")))
+#define RuntimeAPlat Trim(FileRead(FileOpen("..\build\runtime-a-plat.txt")))
 #define User32 "user32.dll"
+#define Kernel32 "kernel32.dll"
 
 [Setup]
-AppId={{3D36CE12-19CA-49DB-A10A-BB905A5A6891}
+AppId={{#Id}
 AppName=Finanza
 AppVersion={#AppVersion}
 AppVerName=Finanza {#AppVersion}
@@ -32,7 +38,8 @@ PrivilegesRequired=lowest
 OutputDir=..\dist
 OutputBaseFilename=Finanza-Setup-{#AppVersion}
 SetupIconFile=finanza.ico
-UninstallDisplayIcon={app}\Finanza.exe
+UninstallFilesDir={code:Moteur}
+UninstallDisplayIcon={code:Moteur}\finanza.ico
 Compression=lzma2/max
 SolidCompression=yes
 ; Habillage aux couleurs de Finanza (thème Améthyste), toujours en sombre
@@ -222,6 +229,49 @@ nl.SelectTasksLabel2=
 nl.InstallingLabel=
 nl.ClickFinish=
 nl.ClickNext=
+; Le désinstallateur
+fr.UninstallAppFullTitle=Désinstaller %1
+fr.ConfirmUninstall=Désinstaller %1 ?%n%nTes données restent sur ce PC, dans le dossier .finanza. Tu les retrouveras si tu réinstalles %1.
+fr.UninstallStatusLabel=
+fr.UninstalledAll=%1 est désinstallé.
+fr.UninstalledMost=%1 est désinstallé.%n%nCertains fichiers n'ont pas pu être supprimés : tu peux les effacer à la main.
+fr.WizardUninstalling=Désinstallation
+en.UninstallAppFullTitle=Uninstall %1
+en.ConfirmUninstall=Uninstall %1?%n%nYour data stays on this PC, in the .finanza folder. You will find it again if you reinstall %1.
+en.UninstallStatusLabel=
+en.UninstalledAll=%1 is uninstalled.
+en.UninstalledMost=%1 is uninstalled.%n%nSome files could not be removed: you can delete them by hand.
+en.WizardUninstalling=Uninstalling
+es.UninstallAppFullTitle=Desinstalar %1
+es.ConfirmUninstall=¿Desinstalar %1?%n%nTus datos se quedan en este PC, en la carpeta .finanza. Los recuperarás si vuelves a instalar %1.
+es.UninstallStatusLabel=
+es.UninstalledAll=%1 está desinstalado.
+es.UninstalledMost=%1 está desinstalado.%n%nAlgunos archivos no se han podido eliminar: puedes borrarlos a mano.
+es.WizardUninstalling=Desinstalación
+de.UninstallAppFullTitle=%1 deinstallieren
+de.ConfirmUninstall=%1 deinstallieren?%n%nDeine Daten bleiben auf diesem PC, im Ordner .finanza. Du findest sie wieder, wenn du %1 neu installierst.
+de.UninstallStatusLabel=
+de.UninstalledAll=%1 ist deinstalliert.
+de.UninstalledMost=%1 ist deinstalliert.%n%nEinige Dateien konnten nicht entfernt werden: Du kannst sie von Hand löschen.
+de.WizardUninstalling=Deinstallation
+it.UninstallAppFullTitle=Disinstalla %1
+it.ConfirmUninstall=Disinstallare %1?%n%nI tuoi dati restano su questo PC, nella cartella .finanza. Li ritroverai se reinstalli %1.
+it.UninstallStatusLabel=
+it.UninstalledAll=%1 è disinstallato.
+it.UninstalledMost=%1 è disinstallato.%n%nAlcuni file non sono stati rimossi: puoi eliminarli a mano.
+it.WizardUninstalling=Disinstallazione
+pt.UninstallAppFullTitle=Desinstalar o %1
+pt.ConfirmUninstall=Desinstalar o %1?%n%nOs teus dados ficam neste PC, na pasta .finanza. Voltas a encontrá-los se reinstalares o %1.
+pt.UninstallStatusLabel=
+pt.UninstalledAll=O %1 está desinstalado.
+pt.UninstalledMost=O %1 está desinstalado.%n%nAlguns ficheiros não puderam ser removidos: podes apagá-los à mão.
+pt.WizardUninstalling=Desinstalação
+nl.UninstallAppFullTitle=%1 verwijderen
+nl.ConfirmUninstall=%1 verwijderen?%n%nJe gegevens blijven op deze pc, in de map .finanza. Je vindt ze terug als je %1 opnieuw installeert.
+nl.UninstallStatusLabel=
+nl.UninstalledAll=%1 is verwijderd.
+nl.UninstalledMost=%1 is verwijderd.%n%nSommige bestanden konden niet worden verwijderd: je kunt ze zelf wissen.
+nl.WizardUninstalling=Verwijderen
 
 [CustomMessages]
 fr.Desktop=Icône sur le Bureau
@@ -260,23 +310,31 @@ Name: "ia"; Description: "{cm:Ia}"; Flags: unchecked
 
 [InstallDelete]
 ; le code et les bibliothèques sont remplacés en entier (les données, elles, sont ailleurs et ne sont jamais touchées)
-Type: filesandordirs; Name: "{app}\app-neuf"
-Type: filesandordirs; Name: "{app}\app"; Check: not Chaud
-Type: filesandordirs; Name: "{app}\app-avant"; Check: not Chaud
-Type: filesandordirs; Name: "{app}\app-ko"; Check: not Chaud
-Type: filesandordirs; Name: "{app}\Lib"; Check: not Chaud
+Type: filesandordirs; Name: "{code:Moteur}\app-neuf"
+Type: filesandordirs; Name: "{app}\moteur\app"; Check: not Chaud
+Type: filesandordirs; Name: "{app}\moteur\app-avant"; Check: not Chaud
+Type: filesandordirs; Name: "{app}\moteur\app-ko"; Check: not Chaud
+Type: filesandordirs; Name: "{app}\moteur\Lib"; Check: not Chaud
+; restes d'une installation coupée en route (PC éteint)
+Type: files; Name: "{app}\is-*.tmp"; Check: not Chaud
+Type: files; Name: "{app}\moteur\is-*.tmp"; Check: not Chaud
+
+[Dirs]
+Name: "{app}\moteur"; Attribs: hidden; Check: not Chaud
 
 [Files]
-Source: "..\build\python\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: not Chaud
-Source: "..\build\python\pythonw.exe"; DestDir: "{app}"; DestName: "Finanza.exe"; Flags: ignoreversion; Check: not Chaud
-Source: "..\build\app\*"; DestDir: "{app}\{code:DossierDuCode}"; Flags: ignoreversion recursesubdirs createallsubdirs
-Source: "finanza.ico"; DestDir: "{app}"; Flags: ignoreversion; Check: not Chaud
-Source: "..\build\runtime.txt"; DestDir: "{app}"; Flags: ignoreversion; Check: not Chaud
+Source: "..\build\moteur\*"; DestDir: "{app}\moteur"; Flags: ignoreversion recursesubdirs createallsubdirs; Check: not Chaud
+Source: "..\build\app\*"; DestDir: "{code:DossierDuCode}"; Flags: ignoreversion recursesubdirs createallsubdirs
+Source: "*.ico"; DestDir: "{app}\moteur"; Flags: ignoreversion; Check: not Chaud
+Source: "..\build\runtime.txt"; DestDir: "{app}\moteur"; Flags: ignoreversion; Check: not Chaud
+; en dernier : si l'installation s'arrête avant, l'ancien Finanza marche encore
+Source: "..\build\Finanza.exe"; DestDir: "{app}"; Flags: ignoreversion; Check: not Chaud
 
 [Icons]
-Name: "{autoprograms}\Finanza"; Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{app}"; IconFilename: "{app}\finanza.ico"; AppUserModelID: "Finanza.Finanza"; Check: Icone('{autoprograms}')
-Name: "{autodesktop}\Finanza"; Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{app}"; IconFilename: "{app}\finanza.ico"; AppUserModelID: "Finanza.Finanza"; Tasks: desktopicon; Check: Icone('{autodesktop}')
-Name: "{userstartup}\Finanza"; Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur --arriere-plan"; WorkingDir: "{app}"; IconFilename: "{app}\finanza.ico"; Tasks: startup; Check: Icone('{userstartup}')
+Name: "{app}\{cm:UninstallProgram,Finanza}"; Filename: "{uninstallexe}"; IconFilename: "{app}\moteur\desinstaller.ico"; Check: not Chaud
+Name: "{autoprograms}\Finanza"; Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{app}"; AppUserModelID: "Finanza.Finanza"; Check: Icone('{autoprograms}')
+Name: "{autodesktop}\Finanza"; Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{app}"; AppUserModelID: "Finanza.Finanza"; Tasks: desktopicon; Check: Icone('{autodesktop}')
+Name: "{userstartup}\Finanza"; Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur --arriere-plan"; WorkingDir: "{app}"; Tasks: startup; Check: Icone('{userstartup}')
 
 [Run]
 Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{app}"; Description: "{cm:Open}"; Flags: nowait postinstall skipifsilent
@@ -286,14 +344,12 @@ Filename: "{app}\Finanza.exe"; Parameters: "-m finanza.lanceur"; WorkingDir: "{a
 Filename: "{sys}\WindowsPowerShell\v1.0\powershell.exe"; Parameters: "-NoProfile -Command ""Get-Process Finanza -ErrorAction SilentlyContinue | Where-Object {{ $_.Path -like '{app}\*' } | Stop-Process -Force"""; Flags: runhidden; RunOnceId: "StopFinanza"
 
 [UninstallDelete]
-Type: files; Name: "{app}\langue.txt"
-Type: files; Name: "{app}\ia.txt"
-Type: filesandordirs; Name: "{app}\__pycache__"
-Type: filesandordirs; Name: "{app}\app"
-Type: filesandordirs; Name: "{app}\app-avant"
-Type: filesandordirs; Name: "{app}\app-neuf"
-Type: filesandordirs; Name: "{app}\app-ko"
-Type: filesandordirs; Name: "{app}\Lib"
+; tout y est à Finanza : le code des mises à jour à chaud, langue.txt, ce qu'une installation coupée en route a laissé…
+; (désinstallé avant d'avoir été rangé, il suffit du journal de l'ancienne installation)
+Type: filesandordirs; Name: "{app}\moteur"
+Type: files; Name: "{app}\finanza.ico"
+; le journal d'une installation à plat, où la création du dossier était notée, est parti avec elle
+Type: dirifempty; Name: "{app}"; Check: APlat
 
 [Code]
 var
@@ -312,6 +368,8 @@ function SetWindowLong(Fenetre: HWND; Quoi: Integer; Valeur: Longint): Longint;
   external 'SetWindowLongW@{#User32} stdcall';
 function SetLayeredWindowAttributes(Fenetre: HWND; Couleur: Cardinal; Alpha: Byte; Quoi: Cardinal): Boolean;
   external 'SetLayeredWindowAttributes@{#User32} stdcall';
+function SetFileAttributes(Nom: String; Attributs: Cardinal): Boolean;
+  external 'SetFileAttributesW@{#Kernel32} stdcall';
 
 // Mise à jour à chaud : seul le code change, Finanza continue de tourner
 function Chaud: Boolean;
@@ -319,9 +377,24 @@ begin
   Result := ExpandConstant('{param:MAJ|}') = 'chaud';
 end;
 
+// Installé par la 1.15.0 ou avant : Python est à plat à côté de Finanza.exe (finanza.ico : c'est bien le nôtre)
+function APlat: Boolean;
+begin
+  Result := FileExists(ExpandConstant('{app}\python312._pth')) and FileExists(ExpandConstant('{app}\finanza.ico'));
+end;
+
+// Le dossier de tout ce qui fait tourner Finanza. À chaud, une installation à plat reste comme elle est : Finanza la fera ranger plus tard,
+// quand personne ne s'en servira (updater.py)
+function Moteur(Param: String): String;
+begin
+  Result := ExpandConstant('{app}');
+  if not (Chaud and APlat) then Result := Result + '\moteur';
+end;
+
 function DossierDuCode(Param: String): String;
 begin
-  if Chaud then Result := 'app-neuf' else Result := 'app';
+  Result := Moteur('') + '\app';
+  if Chaud then Result := Result + '-neuf';
 end;
 
 // Une mise à jour lancée par Finanza ne remet pas une icône que l'utilisateur a supprimée
@@ -379,9 +452,11 @@ end;
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var
   Ici: AnsiString;
+  Voulu: String;
 begin
   Dossier := ExpandConstant('{app}');
-  if Chaud and (not LoadStringFromFile(Dossier + '\runtime.txt', Ici) or (Trim(String(Ici)) <> '{#Runtime}')) then
+  if APlat then Voulu := '{#RuntimeAPlat}' else Voulu := '{#Runtime}';
+  if Chaud and (not LoadStringFromFile(Moteur('') + '\runtime.txt', Ici) or (Trim(String(Ici)) <> Voulu)) then
     Result := 'runtime';
 end;
 
@@ -401,11 +476,74 @@ end;
 
 // L'ancien code reste à côté : Finanza y revient tout seul si le nouveau ne démarre pas
 procedure Echange;
+var
+  Code: String;
 begin
+  Code := Moteur('') + '\app';
+  DelTree(Code + '-avant', True, True, True);
+  if Renomme(Code, Code + '-avant') then
+    if not Renomme(Code + '-neuf', Code) then
+      RenameFile(Code + '-avant', Code);
+end;
+
+// Supprime ces fichiers du dossier d'installation. Ceux qui sont encore lus (antivirus) ont quelques secondes pour se libérer.
+// Vrai s'il n'en reste aucun
+function Efface(Liste: String): Boolean;
+var
+  Noms: TStringList;
+  I, Essai, Reste: Integer;
+begin
+  Noms := TStringList.Create;
+  Noms.CommaText := Liste;
+  for Essai := 1 to 20 do
+  begin
+    Reste := 0;
+    for I := 0 to Noms.Count - 1 do
+      if FileExists(Dossier + '\' + Noms[I]) and not DeleteFile(Dossier + '\' + Noms[I]) then
+        Reste := Reste + 1;
+    Result := Reste = 0;
+    if Result then Break;
+    Sleep(250);
+  end;
+  Noms.Free;
+end;
+
+// L'ancien désinstallateur, reconnu à son journal : un autre programme peut avoir laissé le sien dans ce dossier
+procedure EffaceRetrait;
+var
+  I: Integer;
+  Nom: String;
+  Journal: AnsiString;
+begin
+  for I := 0 to 9 do
+  begin
+    Nom := 'unins00' + IntToStr(I);
+    if LoadStringFromFile(Dossier + '\' + Nom + '.dat', Journal) and (Pos('{#Id}', String(Journal)) > 0) then
+      Efface(Nom + '.exe,' + Nom + '.msg,' + Nom + '.dat');
+  end;
+end;
+
+// Le moteur est dans son dossier : l'ancien, à plat, s'en va. Seuls ses fichiers sont supprimés, par leur nom.
+// finanza.ico reste, masqué : une icône épinglée à la barre des tâches s'en sert encore.
+// python312._pth, le signe d'une installation à plat, part en dernier et seulement s'il ne reste rien : arrêté en route (PC éteint)
+// ou gêné par un fichier occupé, le rangement sera refait
+procedure Range;
+begin
+  if not APlat then Exit;
+  DelTree(Dossier + '\app', True, True, True);
   DelTree(Dossier + '\app-avant', True, True, True);
-  if Renomme(Dossier + '\app', Dossier + '\app-avant') then
-    if not Renomme(Dossier + '\app-neuf', Dossier + '\app') then
-      RenameFile(Dossier + '\app-avant', Dossier + '\app');
+  DelTree(Dossier + '\app-neuf', True, True, True);
+  DelTree(Dossier + '\app-ko', True, True, True);
+  DelTree(Dossier + '\Lib', True, True, True);
+  DelTree(Dossier + '\__pycache__', True, True, True);
+  EffaceRetrait;
+  SetFileAttributes(Dossier + '\finanza.ico', 2);
+  if Efface('LICENSE.txt,python.cat,python.exe,pythonw.exe,python3.dll,python312.dll,python312.zip,libcrypto-3.dll,libffi-8.dll,libssl-3.dll,' +
+    'sqlite3.dll,vcruntime140.dll,vcruntime140_1.dll,_asyncio.pyd,_bz2.pyd,_ctypes.pyd,_decimal.pyd,_elementtree.pyd,_hashlib.pyd,_lzma.pyd,' +
+    '_msi.pyd,_multiprocessing.pyd,_overlapped.pyd,_queue.pyd,_socket.pyd,_sqlite3.pyd,_ssl.pyd,_uuid.pyd,_wmi.pyd,_zoneinfo.pyd,pyexpat.pyd,' +
+    'select.pyd,unicodedata.pyd,winsound.pyd,langue.txt,ia.txt,runtime.txt') and not DirExists(Dossier + '\app') and
+    not DirExists(Dossier + '\Lib') then
+    Efface('python312._pth');
 end;
 
 // Réussie ou non, une installation complète lancée par Finanza le remet en marche
@@ -425,13 +563,17 @@ end;
 // La langue choisie à l'installation est celle de l'app au premier lancement
 procedure CurStepChanged(CurStep: TSetupStep);
 begin
+  // Le désinstallateur porte un nom dans la langue choisie : celui d'une autre langue ne reste pas à côté
+  if (CurStep = ssInstall) and not Chaud then
+    Efface('"Désinstaller Finanza.lnk","Uninstall Finanza.lnk","Desinstalar Finanza.lnk","Finanza entfernen.lnk","Disinstalla Finanza.lnk",' +
+      '"Desinstalar o Finanza.lnk","Verwijder Finanza.lnk"');
   if CurStep = ssPostInstall then
   begin
-    if Chaud then Echange;
-    SaveStringToFile(ExpandConstant('{app}\langue.txt'), ActiveLanguage, False);
+    if Chaud then Echange else Range;
+    SaveStringToFile(Moteur('') + '\langue.txt', ActiveLanguage, False);
     // Case « IA locale » : Finanza l'installe lui-même au premier lancement (jamais lors d'une mise à jour silencieuse)
     if (not WizardSilent) and WizardIsTaskSelected('ia') then
-      SaveStringToFile(ExpandConstant('{app}\ia.txt'), '1', False);
+      SaveStringToFile(Moteur('') + '\ia.txt', '1', False);
   end;
 end;
 

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import Callable, Optional
 
 from .db import atomic
+from .updater import MOTEUR
 
 HOST = "http://127.0.0.1:11434"
 SETUP = "https://ollama.com/download/OllamaSetup.exe"
@@ -198,7 +199,7 @@ class LocalAI:
 
     def autostart(self) -> None:
         """Case « IA locale » cochée dans l'installateur : tout s'installe au premier lancement."""
-        flag = Path(sys.executable).parent / "ia.txt"
+        flag = MOTEUR / "ia.txt"
         if os.environ.get("FINANZA_INSTALLED") == "1" and flag.is_file():
             try:
                 flag.unlink()

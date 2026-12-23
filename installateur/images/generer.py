@@ -1,6 +1,6 @@
 """Dessine les images de l'installateur aux couleurs du thème Améthyste (Pillow).
 
-  python installateur/images/generer.py   → fond.png, panneau.png, logo.png dans ce dossier"""
+  python installateur/images/generer.py   → fond.png, panneau.png, logo.png dans ce dossier ; finanza.ico et desinstaller.ico au-dessus"""
 from __future__ import annotations
 
 import math
@@ -13,6 +13,7 @@ ICON = HERE.parents[1] / "src" / "finanza" / "web" / "icons" / "icon-512.png"
 BG = (14, 13, 17)
 ACC = (207, 166, 223)
 ACC2 = (167, 127, 186)
+TAILLES = (256, 128, 64, 48, 40, 32, 24, 20, 16)      # celles que Windows demande selon l'endroit
 
 
 def _font(size: int, bold: bool = True):
@@ -77,8 +78,42 @@ def logo():
     ic.save(HERE / "logo.png", optimize=True)
 
 
+def _ico(nom, images):
+    images[0].save(HERE.parent / nom, sizes=[i.size for i in images], append_images=images[1:])
+
+
+def finanza():
+    """Icône de l'app, nette dans chaque taille."""
+    ic = Image.open(ICON).convert("RGBA")
+    _ico("finanza.ico", [ic.resize((n, n), Image.LANCZOS) for n in TAILLES])
+
+
+def desinstaller():
+    """Icône de « Désinstaller Finanza » : la corbeille de l'app sur une tuile sombre, dessinée pour chaque taille."""
+    traits = [[(4, 7), (20, 7)], [(10, 11), (10, 17)], [(14, 11), (14, 17)], [(6, 7), (7, 20), (17, 20), (18, 7)], [(9, 7), (9, 4), (15, 4), (15, 7)]]
+    images = []
+    for n in TAILLES:
+        k = n * 8                                                      # dessinée huit fois plus grande, puis réduite
+        img = Image.new("RGBA", (k, k), (0, 0, 0, 0))
+        d = ImageDraw.Draw(img)
+        d.rounded_rectangle([0, 0, k - 1, k - 1], k * 0.22, fill=(56, 50, 68, 255))
+        e = k * (0.62 if n > 24 else 0.74) / 24                        # échelle du dessin, un peu plus grand quand l'icône est petite
+        gros = max(e * 1.9, 1.25 * 8)
+        for t in traits:
+            if n < 24 and t[0][1] == 11:                               # trop petit pour les deux rayures
+                continue
+            p = [(k / 2 + (x - 12) * e, k / 2 + (y - 12) * e) for x, y in t]
+            d.line(p, fill=ACC, width=round(gros), joint="curve")
+            for x, y in p:
+                d.ellipse([x - gros / 2, y - gros / 2, x + gros / 2, y + gros / 2], fill=ACC)
+        images.append(img.resize((n, n), Image.LANCZOS))
+    _ico("desinstaller.ico", images)
+
+
 if __name__ == "__main__":
     fond()
     panneau()
     logo()
+    finanza()
+    desinstaller()
     print("Images prêtes dans", HERE)

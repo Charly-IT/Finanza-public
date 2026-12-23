@@ -15,6 +15,8 @@ puis tu modifies ce que tu veux : pages, cartes, règles de calcul, apparence.
 
 Les mises à jour s'installent seules quand Finanza ne sert pas (réglable), après vérification de leur empreinte. Ce qui change à chaque version : [Nouveautés](CHANGELOG.md).
 
+Pour enlever Finanza : **Désinstaller Finanza**, dans son dossier, ou la liste des applications de Windows. Tes données restent dans le dossier `.finanza` de ton compte Windows.
+
 ![Accueil](docs/accueil.png)
 
 ## Ce que fait Finanza

@@ -58,7 +58,7 @@ def _version(port: int) -> str:
 
 
 def _icon() -> str | None:
-    p = Path(sys.executable).resolve().parent / "finanza.ico"
+    p = updater.MOTEUR / "finanza.ico"
     return str(p) if p.exists() else None
 
 

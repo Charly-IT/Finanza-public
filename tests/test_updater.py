@@ -155,6 +155,44 @@ def test_anciens_installateurs_effaces(pose):
     assert [f.name for f in (pose.data / "maj").iterdir()] == ["Finanza-Setup-9.1.0.exe"]
 
 
+# ---------- dossier d'une ancienne installation, à ranger ----------
+@pytest.fixture
+def a_plat(pose, monkeypatch):
+    """La 9.1.0 vient d'être posée à chaud sur une installation d'avant la 1.15.1 : elle tourne, mais Python est encore à côté de Finanza.exe."""
+    monkeypatch.setattr(up, "__version__", "9.1.0")
+    monkeypatch.setattr(up, "newer", lambda v: up.parse_version(v) > (9, 1, 0))
+    monkeypatch.setattr(up, "a_plat", lambda: True)
+    pose.etat.disque = "9.1.0"
+    pose.db.kv_set("update_started", {"to": "9.1.0", "at": up.time.time()})
+    return pose
+
+
+def test_le_dossier_est_range_quand_personne_ne_regarde(a_plat):
+    a_plat.last_use = up.time.time()
+    assert not a_plat.tick() and a_plat.etat.telecharge == 1         # l'installateur est là, on attend le bon moment
+    a_plat.last_use, a_plat.etat.fenetres = 0, [42]
+    assert not a_plat.tick() and not a_plat.appels                   # une fenêtre est ouverte : on n'y touche pas
+    a_plat.etat.fenetres = []
+    assert a_plat.tick() and a_plat.etat.relais == ["arret"]
+    assert a_plat.appels == [("/CLOSEAPPLICATIONS", "/RELANCE=fond")] and a_plat.etat.telecharge == 1
+    assert not a_plat.tick() and len(a_plat.appels) == 1             # s'il reste à plat, on ne recommence pas sans arrêt
+
+
+@pytest.mark.parametrize("auto", [True, False])                      # sans mises à jour automatiques, celle demandée à la main se termine aussi
+def test_le_dossier_est_range_a_la_fermeture(a_plat, auto):
+    a_plat.auto(auto)
+    a_plat.prepare()
+    a_plat.at_close()
+    assert a_plat.appels == [("/CLOSEAPPLICATIONS", "/RELANCE=non")]
+
+
+def test_dossier_deja_range_rien_a_faire(a_plat, monkeypatch):
+    monkeypatch.setattr(up, "a_plat", lambda: False)
+    assert a_plat.prepare() is None and not a_plat.tick()
+    a_plat.at_close()
+    assert not a_plat.appels and not a_plat.etat.telecharge
+
+
 def test_version_sur_le_disque():
     assert up.on_disk() == up.__version__
 

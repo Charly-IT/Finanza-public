@@ -47,11 +47,10 @@ LANGS = ("fr", "en", "es", "de", "it", "pt", "nl")
 
 
 def _install_lang() -> str:
-    """Langue choisie dans l'installateur (fichier langue.txt à côté de Finanza.exe), français sinon."""
-    import sys
-    from pathlib import Path
+    """Langue choisie dans l'installateur (fichier langue.txt de son dossier « moteur »), français sinon."""
+    from .updater import MOTEUR
     try:
-        v = (Path(sys.executable).parent / "langue.txt").read_text(encoding="utf-8", errors="ignore").strip().lower()
+        v = (MOTEUR / "langue.txt").read_text(encoding="utf-8", errors="ignore").strip().lower()
     except OSError:
         return "fr"
     return v if v in LANGS else "fr"

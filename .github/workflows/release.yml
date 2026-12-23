@@ -32,6 +32,9 @@ jobs:
       - name: Fabriquer l'installateur
         shell: pwsh
         run: ./installateur/fabriquer.ps1 -Version $env:VERSION
+      - name: Essayer l'installateur
+        shell: pwsh
+        run: ./outils/essai_installateur.ps1 -Setup dist/Finanza-Setup-$env:VERSION.exe
       - name: Publier
         shell: pwsh
         env:
