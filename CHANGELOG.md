@@ -2,6 +2,14 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 1.15.1
+
+Dossier d'installation rangé.
+
+- **Dossier d'installation** : on n'y voit plus que Finanza et son désinstallateur. Le rangement se fait tout seul après la mise à jour, quand tu fermes Finanza ou que tu ne t'en sers pas.
+- **Finanza.exe** : un double-clic l'ouvre, et Windows l'affiche avec son nom et son icône au lieu de ceux de Python.
+- **Désinstallation** : la fenêtre dit que tes données restent sur ton PC, et dans quel dossier. Plus rien d'autre ne reste.
+
 ## 1.15.0
 
 Mises à jour en arrière-plan, fenêtre des nouveautés et code oublié.
