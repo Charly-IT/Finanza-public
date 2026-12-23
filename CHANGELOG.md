@@ -2,6 +2,19 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 1.15.0
+
+Mises à jour en arrière-plan, fenêtre des nouveautés et code oublié.
+
+- **Mises à jour** : elles s'installent en arrière-plan, quand tu n'utilises pas Finanza, et ne ferment plus ta fenêtre. Si une version ne démarre pas, la précédente reprend sa place. Cette fois encore, Finanza se ferme une trentaine de secondes puis se rouvre tout seul.
+- **Nouveautés** : après une mise à jour, une fenêtre te montre ce qui a changé. Tu la retrouves dans Réglages › Mises à jour.
+- **Code oublié** : sur ton PC, Windows Hello vérifie que c'est toi, puis tu choisis un nouveau code. Rien n'est effacé.
+- **Banque et relevés** : une opération saisie à la main, importée ou envoyée par ta banque n'est plus comptée deux fois. Les comptes en devise étrangère sont convertis, et Finanza te prévient dix jours avant la fin de l'accès à ta banque.
+- **Pages à jour** : une page laissée ouverte suit tes données toute seule. Deux changements faits en même temps, sur le PC et sur le téléphone, sont gardés tous les deux.
+- **Rapidité** : la fenêtre s'affiche sans attendre la fin du chargement, et un site en panne ne ralentit plus Finanza.
+- **Langues** : les six langues sont complètes dès le premier écran, messages d'erreur et notifications compris.
+- **Affichage** : plus de cartes invisibles en bas de page sur téléphone, tous les onglets des Réglages visibles sur PC, logos des cryptos dès la première ouverture, vrai prix des très petites cryptos.
+
 ## 1.14.2
 
 Corrections d'affichage.
