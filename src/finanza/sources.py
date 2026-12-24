@@ -446,6 +446,10 @@ class Sources:
             raise SourceError("Devise non prise en charge.")
         return {"base": d.get("base", base), "date": d.get("date"), "rates": d["rates"]}
 
+    def home(self) -> str:
+        """La monnaie du profil."""
+        return (self.db.kv_get("profile", None) or {}).get("currency") or "EUR"
+
     def convert(self, amount: float, frm: str, to: str) -> float:
         if frm == to:
             return amount
@@ -568,14 +572,28 @@ class Sources:
         pos = a.get("positions") or []
         stocks = [p for p in pos if p.get("kind") == "bourse"]
         cryptos = [p for p in pos if p.get("kind") == "crypto"]
+        fixed = [p for p in pos if p.get("kind") == "fixe"]
         if len(stocks) > 1:
-            self.quotes([p["symbol"] for p in stocks])   # tous d'un coup, gardés en mémoire pour la suite
+            try:
+                self.quotes([p["symbol"] for p in stocks])   # tous d'un coup, gardés en mémoire pour la suite
+            except SourceError:
+                if any(p.get("worth") is None for p in stocks):
+                    raise
         for p in stocks:
-            q = self.quote(p["symbol"])
-            v = self.convert(q["price"] * p["qty"], q["currency"], cur)
+            try:
+                q = self.quote(p["symbol"])
+                v = self.convert(q["price"] * p["qty"], q["currency"], cur)
+            except SourceError:
+                if p.get("worth") is None:
+                    raise
+                fixed.append(p)
+                continue
+            if p.get("worth") and not 0.6 < v / p["worth"] < 1.6:       # ce code n'est pas le bon titre : le service, lui, connaît la valeur
+                fixed.append(p)
+                continue
             line = {**p, "price": q["price"], "currency": q["currency"], "value": round(v, 2), "change_pct": q["change_pct"], "name": p.get("name") or q["name"]}
             if p.get("pru") is not None:
-                self._gain(line, self.convert(p["pru"] * p["qty"], q["currency"], cur))
+                self._gain(line, self.convert(p["pru"] * p["qty"], p.get("pru_cur") or q["currency"], cur))
             lines.append(line)
             total += v
         addr = a.get("address") or {}
@@ -621,8 +639,14 @@ class Sources:
                     if soft:
                         lines.append({**p, "kind": "inconnu", "value": None})
                         continue
+                    if p.get("worth") is not None:
+                        fixed.append(p)
+                        continue
                     raise SourceError(f"Crypto introuvable : {p['symbol']}.")
                 v = prices[p["symbol"]]["price"] * p["qty"]
+                if p.get("worth") and not 0.5 < v / p["worth"] < 2:
+                    fixed.append(p)
+                    continue
                 line = {**p, "name": p.get("name") or p["symbol"].replace("-", " ").title(), "price": prices[p["symbol"]]["price"], "currency": cur, "value": round(v, 2), "change_pct": prices[p["symbol"]]["change_pct"]}
                 if p.get("pru") is not None:
                     self._gain(line, p["pru"] * p["qty"])
@@ -630,4 +654,17 @@ class Sources:
                     line.pop("pru", None)
                 lines.append(line)
                 total += v
+        for p in fixed:
+            line = {**p, "price": None, "currency": cur, "value": round(p.get("worth") or 0, 2), "change_pct": None}
+            if p.get("pru") is not None:
+                try:
+                    self._gain(line, self.convert(p["pru"] * p["qty"], p.get("pru_cur") or cur, cur))
+                except SourceError:
+                    line.pop("pru")
+            lines.append(line)
+            total += line["value"]
+        for c, amount in (a.get("cash") or {}).items():
+            v = self.convert(amount, c, cur)
+            lines.append({"kind": "devise", "symbol": c, "qty": amount, "name": "Espèces", "price": None, "currency": c, "value": round(v, 2), "change_pct": None})
+            total += v
         return round(total, 2), lines

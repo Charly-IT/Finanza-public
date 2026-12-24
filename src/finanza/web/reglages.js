@@ -5,6 +5,8 @@
 const RG = {
   comptes: ["Comptes", (p) => setAccounts(p)],
   banque: ["Banque", (p) => setBank(p)],
+  finary: ["Finary", (p) => setFinary(p)],
+  ibkr: ["Interactive Brokers", (p) => setIbkr(p)],
   imports: ["Imports automatiques", (p) => setImports(p)],
   alertes: ["Alertes", (p) => setAlerts(p)],
   sources: ["Sources de données", (p) => setSources(p)],

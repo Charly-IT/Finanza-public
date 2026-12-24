@@ -70,6 +70,7 @@ def _amount(v) -> float:
 SECRET_RE = re.compile(r"(0x)?[0-9a-fA-F]{64}|[5KL][1-9A-HJ-NP-Za-km-z]{50,51}|(xprv|yprv|zprv)[1-9A-HJ-NP-Za-km-z]{100,}"
                        r"|[1-9A-HJ-NP-Za-km-z]{80,90}|\[\s*\d+(\s*,\s*\d+){31,}\s*\]")
 POS_MAX = 50
+FEED_MAX = 300                       # un service peut en donner bien plus qu'on n'en saisit
 AUTO_EVERY_S = 1800
 RETRY_S = 300                        # nouvel essai plus tôt quand un service n'a pas répondu (PC sorti de veille, coupure…)
 
@@ -96,12 +97,16 @@ def _positions(v) -> list[dict]:
             sym = sym.upper() if not sym.startswith("^") else sym
         elif kind == "crypto" and COIN_RE.fullmatch(sym.lower()):
             sym = sym.lower()
+        elif kind == "fixe" and _name(sym):                   # titre sans cotation publique, repris d'un service : sa valeur est celle qu'il donnait
+            sym = _name(sym)
         else:
             raise ValueError(f"Position invalide : {sym or '?'}.")
         qty = _amount(p.get("qty"))
         if qty <= 0:
             raise ValueError("La quantité doit être positive.")
         q = {"kind": kind, "symbol": sym, "qty": qty, "name": _name(p.get("name"))}
+        if kind == "fixe":
+            q["worth"] = _amount(p.get("worth") or 0)
         pru = _pru(p.get("pru"))
         if pru is not None:
             q["pru"] = pru
@@ -170,7 +175,7 @@ class Accounts:
             prev30 = older[-1][1] if older else None
         age = (dt.date.today() - dt.date.fromisoformat(last[0])).days if last else None
         label, group = TYPES.get(a["type"], TYPES["autre"])
-        linked = bool(a.get("positions") or a.get("address") or a.get("exchange") or a.get("bank"))
+        linked = bool(a.get("positions") or a.get("address") or a.get("exchange") or a.get("bank") or a.get("feed"))
         return {**a, "linked": linked, "type_label": label, "group": group, "group_label": GROUPS[group],
                 "balance": last[1] if last else None, "date": last[0] if last else None,
                 "change_30d": round(last[1] - prev30, 2) if last and prev30 is not None else None,
@@ -217,6 +222,7 @@ class Accounts:
             for a, v in by_date[d]:
                 cur[a["id"]] = self._sign(a) * v
             series.append({"date": d, "value": round(sum(cur.values()), 2)})
+        series = self._with_past(series, accs, bal)
         def dom_of(a):
             g = TYPES.get(a["type"], TYPES["autre"])[1]
             return "crypto" if a["type"] == "crypto" else "banque" if g == "liquidites" else g
@@ -235,6 +241,26 @@ class Accounts:
                 "groups": [{"id": g, "label": GROUPS[g], "value": round(v, 2)} for g, v in groups.items() if v],
                 "change_30d": round(total - prev30, 2) if prev30 is not None else None,
                 "series": series, "series_by": series_by, "accounts": len(accs), "with_balance": sum(1 for a in accs if bal.get(a["id"]))}
+
+    def _with_past(self, series: list[dict], accs: list[dict], bal: dict) -> list[dict]:
+        """La courbe d'avant Finanza, telle qu'un service (Finary) l'a gardée pour ses comptes. Les autres comptes s'y ajoutent."""
+        p = self.db.kv_get("past", None) or {}
+        pts, until, ids = p.get("points") or {}, p.get("until") or "", set(p.get("ids") or [])
+        old = sorted(d for d in pts if d < until)
+        if not old:
+            return series
+        others = [(self._sign(a), bal.get(a["id"], [])) for a in accs if a["id"] not in ids]
+        days = sorted(set(old) | {d for _, h in others for d, _ in h if old[0] <= d < until})
+        out, base, at = [], 0.0, [0] * len(others)
+        for d in days:
+            base = pts.get(d, base)
+            tot = base
+            for i, (sign, h) in enumerate(others):
+                while at[i] < len(h) and h[at[i]][0] <= d:
+                    at[i] += 1
+                tot += sign * h[at[i] - 1][1] if at[i] else 0.0
+            out.append({"date": d, "value": round(tot, 2)})
+        return [x for x in series if x["date"] < old[0]] + out + [x for x in series if x["date"] >= until]
 
     # --- écriture ---------------------------------------------------------------------------
     @atomic
@@ -298,22 +324,26 @@ class Accounts:
 
     @staticmethod
     def _live(a: dict) -> bool:
-        return not a.get("archived") and bool(a.get("positions") or a.get("address") or a.get("exchange"))
+        return not a.get("archived") and bool(a.get("positions") or a.get("cash") or a.get("address") or a.get("exchange"))
+
+    LIVE = ("positions", "address", "exchange", "archived", "cash")      # ce qui fait la valeur d'un compte relié
 
     def due(self) -> bool:
         """Au moins un compte suit une source, et ses derniers cours ont plus d'une demi-heure."""
         return time.time() - int(self.db.kv_get("auto_refresh_at", 0) or 0) >= AUTO_EVERY_S and any(self._live(a) for a in self._list())
 
-    def refresh(self, src, cur: str, force: bool = False, only: Optional[str] = None) -> int:
-        """Recalcule le solde des comptes reliés à une source (positions, adresse). Renvoie le nombre de comptes mis à jour."""
+    def refresh(self, src, cur: str, force: bool = False, only: Optional[str] = None, feed: Optional[str] = None) -> int:
+        """Recalcule le solde des comptes reliés à une source (positions, adresse). Renvoie le nombre de comptes mis à jour.
+        only : un seul compte ; feed : seulement ceux que ce service tient."""
         now = int(time.time())
         with self.db.lock:
             if not force and now - int(self.db.kv_get("auto_refresh_at", 0) or 0) < AUTO_EVERY_S:
                 return 0
-            self.db.kv_set("auto_refresh_at", now)
+            if not feed:
+                self.db.kv_set("auto_refresh_at", now)
         got, silent = {}, False
         for a in self._list():
-            if not self._live(a) or (only and a["id"] != only):
+            if not self._live(a) or only and a["id"] != only or feed and (a.get("feed") or {}).get("id") != feed:
                 continue
             try:
                 value, lines = src.value_account(a, cur)
@@ -330,7 +360,7 @@ class Accounts:
         accs, todo = self._list(), []
         for a in accs:
             old, value, auto = got.get(a["id"], (None, None, None))
-            if old is None or any(a.get(k) != old.get(k) for k in ("positions", "address", "exchange", "archived")):
+            if old is None or any(a.get(k) != old.get(k) for k in self.LIVE):
                 continue                                                     # calculé sur l'ancien contenu : le prochain passage s'en charge
             a["auto"] = auto
             if value is not None:
@@ -359,22 +389,106 @@ class Accounts:
 
     @atomic
     def absorb(self, new: str, old: str) -> None:
-        """Le compte `new`, que la banque vient d'apporter, n'est autre que `old`, noté à la main : `old` garde son nom, son
-        historique et sa place dans les objectifs, et c'est lui qui est relié désormais."""
+        """Le compte `new`, que la banque ou un service vient d'apporter, n'est autre que `old`, noté à la main : `old` garde son nom,
+        son historique et sa place dans les objectifs, et c'est lui qui est relié désormais."""
         accs = self._list()
         by = {a["id"]: a for a in accs}
         n, o = by.get(new), by.get(old)
         if n is None or o is None or n is o:
             raise KeyError(old)
-        if not n.get("bank") or self._view(o, [])["linked"]:
+        k = "bank" if n.get("bank") else "feed"
+        if not n.get(k) or not self._by_hand(o, k):
             raise ValueError("Ces deux comptes ne peuvent pas être réunis.")
-        o["bank"] = {k: v for k, v in n["bank"].items() if k != "ask"}
+        o[k] = {x: v for x, v in n[k].items() if x != "ask"}
+        if k == "feed":                                       # le service connaît les lignes et les espèces : les siennes remplacent celles notées
+            for x in ("positions", "cash", "auto"):
+                o.pop(x, None)
+                if n.get(x):
+                    o[x] = n[x]
         o["institution"] = o.get("institution") or n.get("institution") or ""
         self.db.kv_set("accounts", [a for a in accs if a["id"] != new])
         bal = self._bal()
         pts = {**dict(bal.get(old, [])), **dict(bal.pop(new, []))}
         bal[old] = [[d, pts[d]] for d in sorted(pts)][-MAX_POINTS:]
         self.db.kv_set("balances", bal)
+        self._past_id(new, old)
+
+    # --- comptes tenus par un service (Finary, Interactive Brokers) ----------------------------------
+    @staticmethod
+    def _by_hand(a: dict, k: str = "feed") -> bool:
+        """Un compte que l'utilisateur tient lui-même. Des titres notés à la main peuvent laisser la place à ceux d'un service."""
+        return not (a.get("bank") or a.get("feed") or a.get("address") or a.get("exchange") or k == "bank" and a.get("positions"))
+
+    @atomic
+    def set_feed(self, aid: str, link: Optional[dict]) -> None:
+        """Confie le compte à un service, ou le reprend : il garde alors ses lignes et son historique, à tenir à la main."""
+        accs = self._list()
+        a = next((x for x in accs if x["id"] == aid), None)
+        if a is None:
+            raise KeyError(aid)
+        a.pop("feed", None)
+        if link:
+            a["feed"] = link
+        self.db.kv_set("accounts", accs)
+
+    @atomic
+    def feed(self, aid: str, positions: list[dict], cash: dict, balance: Optional[float] = None) -> None:
+        """Range ce qu'un service vient de lire : des lignes et des espèces, ou un simple solde."""
+        accs = self._list()
+        a = next((x for x in accs if x["id"] == aid), None)
+        if a is None:
+            raise KeyError(aid)
+        for k, v in (("positions", positions[:FEED_MAX]), ("cash", cash)):
+            if v:
+                a[k] = v
+            else:
+                a.pop(k, None)
+        if not (positions or cash):
+            a.pop("auto", None)
+        self.db.kv_set("accounts", accs)
+        if not (positions or cash) and balance is not None:
+            self.set_balance(aid, {"amount": balance, "date": _today()})
+
+    def maybe_same(self, feed: str) -> list[dict]:
+        """Comptes qu'un service vient d'apporter et qui sont peut-être déjà là : tant que l'utilisateur n'a pas répondu, l'argent
+        est compté deux fois."""
+        accs, out = self.list(), []
+        for a in accs:
+            f = a.get("feed") or {}
+            if f.get("id") == feed and f.get("ask"):
+                old = [{k: x[k] for k in ("id", "name", "type", "balance", "date")} for x in accs
+                       if x["group"] == a["group"] and (x.get("feed") or {}).get("id") != feed]
+                if old:
+                    out.append({**{k: a[k] for k in ("id", "name", "type", "balance")}, "bank": a.get("institution") or "", "old": old})
+        return out
+
+    @atomic
+    def same(self, new: str, old: str) -> Optional[str]:
+        """Réponse à « est-ce le même compte ? » pour un service. `old` vide : c'en est un autre. Noté à la main, il est désormais tenu
+        par le service ; déjà relié ailleurs, il le reste, et le doublon s'en va. Renvoie le compte qui s'en va."""
+        a = self._find(new)
+        if not a.get("feed"):
+            raise KeyError(new)
+        if not old:
+            self.set_feed(new, {k: v for k, v in a["feed"].items() if k != "ask"})
+            return None
+        if self._by_hand(self._find(old)):
+            self.absorb(new, old)
+        else:
+            self._past_id(new, old)
+            self.delete(new)
+        return new
+
+    @atomic
+    def set_past(self, points: dict, ids: list[str]) -> None:
+        """Le patrimoine d'avant, donné par un service pour l'ensemble de ses comptes."""
+        self.db.kv_set("past", {"points": points, "until": _today(), "ids": ids})
+
+    @atomic
+    def _past_id(self, new: str, old: str) -> None:
+        p = self.db.kv_get("past", None)
+        if p and new in p.get("ids", []):
+            self.db.kv_set("past", {**p, "ids": sorted({old if i == new else i for i in p["ids"]})})
 
     def statement_due(self, aid: str, bal: Optional[dict]) -> bool:
         """Le solde donné par un relevé vaut-il pour ce compte ? Il doit être daté, au moins aussi récent que le dernier connu,
@@ -414,7 +528,7 @@ class Accounts:
             if a["group"] == "dettes" or a["balance"] is None:
                 continue
             lines = [l for l in ((a.get("auto") or {}).get("lines") or [])]
-            costed = [l for l in lines if l.get("cost") is not None]
+            costed, lines = [l for l in lines if l.get("cost") is not None], [l for l in lines if l.get("kind") != "devise"]
             if costed:
                 value = sum(l["value"] for l in costed)
                 cost = sum(l["cost"] for l in costed)

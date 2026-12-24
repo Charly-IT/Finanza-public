@@ -2536,8 +2536,9 @@ select option, select optgroup { background: var(--bg-0); color: var(--ink); }
 .rg-sep { margin-top: 1rem; } .rg-more + .rg-sep { margin-top: 0; }
 .rg-l:has(+ [hidden]:last-child) { margin-bottom: -.75rem; }
 .rg-r { display: flex; align-items: center; gap: .75rem; min-height: 52px; margin: 0; padding: .4rem 1.25rem; color: var(--ink); font-size: .92rem; font-weight: 500; line-height: 1.35; }
-a.rg-r:hover, label.rg-r:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); text-decoration: none; }
+a.rg-r:hover, label.rg-r:hover, button.rg-r:hover { background: color-mix(in srgb, var(--ink) 4%, transparent); text-decoration: none; }
 label.rg-r { cursor: pointer; }
+button.rg-r { width: 100%; border: 0; border-radius: 0; background: none; box-shadow: none; font-family: inherit; text-align: left; cursor: pointer; }
 .rg-r > .fzi { width: 20px; height: 20px; color: var(--muted); }
 .rg-r > .fzi:last-child { width: 16px; height: 16px; margin-left: -.25rem; }
 .rg-r > .lg { margin-right: 0; }

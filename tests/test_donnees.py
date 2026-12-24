@@ -125,6 +125,10 @@ def _rempli(c):
     c.delete("/api/sources/news")
     Vault(c.db).put("ex_" + cry["id"], {"key": "CLE-PLATEFORME", "secret": "SECRET-PLATEFORME"})
     Vault(c.db).put("bank", {"pem": "PEM-DE-LA-BANQUE"})
+    Vault(c.db).put("finary", {"client": "app-f", "access": "ACCES-FINARY", "refresh": "SUITE-FINARY", "end": 0})
+    Vault(c.db).put("finary_pending", {"state": "en-cours"})
+    c.db.kv_set("finary", {"known": [{"key": "pea", "name": "PEA"}], "at": 5, "ok": 5})
+    Vault(c.db).put("ibkr", {"token": "JETON-COURTIER", "query": "77"})
     c.db.kv_set("bank", {"app_id": "app-1", "app_name": "Mienne", "sessions": [{"id": "s1", "bank": "Banque X", "accounts": [liv["id"]]}], "pending": {"state": "local"}, "synced_at": 5})
     c.db.kv_set("watch", {"rules": [{"id": "w1", "folder": "C:/Prive"}]})
     c.db.kv_set("sec_pin", {"local": "A"})
@@ -140,7 +144,7 @@ def test_tout_revient_sur_un_autre_appareil(monde):
     code = r["code"]
     assert len(code.replace("-", "")) == 24 and "code" not in a.get("/api/compte").json()                       # montré une seule fois
     envoye = "\n".join(s.recu)
-    for prive in ("Prudence", "Livret", "98765", "Voyage", "PLATEFORME", "PEM-DE", "Banque X", "AIR.PA", MDP, code, code.replace("-", "")):
+    for prive in ("Prudence", "Livret", "98765", "Voyage", "PLATEFORME", "PEM-DE", "ACCES-FINARY", "SUITE-FINARY", "JETON-COURTIER", "Banque X", "AIR.PA", MDP, code, code.replace("-", "")):
         assert prive not in envoye, prive
     b = poste("b")
     b.db.kv_set("sec_pin", {"local": "B"})
@@ -149,6 +153,8 @@ def test_tout_revient_sur_un_autre_appareil(monde):
     assert b.noms() == a.noms() == ["Bitpanda", "Livret Secret"] and b.get("/api/goals").json()[0]["name"] == "Voyage"
     assert b.get("/api/profile").json()["name"] == "Prudence" and b.get("/api/wealth").json()["total"] == a.get("/api/wealth").json()["total"]
     assert Vault(b.db).get("ex_" + cry["id"])["secret"] == "SECRET-PLATEFORME" and Vault(b.db).get("bank")["pem"] == "PEM-DE-LA-BANQUE"
+    assert Vault(b.db).get("finary")["refresh"] == "SUITE-FINARY" and Vault(b.db).get("ibkr") == {"token": "JETON-COURTIER", "query": "77"}
+    assert not Vault(b.db).get("finary_pending") and b.get("/api/finary").json()["on"] and b.get("/api/ibkr").json()["on"]
     assert b.get("/api/bank").json()["configured"] and [x["bank"] for x in b.get("/api/bank").json()["sessions"]] == ["Banque X"]
     assert [x["symbol"] for x in b.get("/api/alerts").json()["rules"] if x["kind"] == "cours"] == ["AIR.PA"]
     assert not next(x for x in b.get("/api/sources").json() if x["id"] == "news")["installed"]

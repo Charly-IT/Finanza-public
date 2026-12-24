@@ -124,23 +124,23 @@ Object.assign(CD_DRAW, {
 /* ---------- fiche d'un compte : le relier à une source ---------- */
 const SR_LINKABLE = { bourse: "bourse", assurance_vie: "bourse", retraite: "bourse", crypto: "crypto" };
 async function srLinkSection(a, box, redraw) {
-  const kind = SR_LINKABLE[a.type];
-  if (!kind) { box.innerHTML = ""; return; }
+  const kind = SR_LINKABLE[a.type], fed = a.feed ? SE_FEED[a.feed.id] : "";
+  if (!kind) { box.innerHTML = fed ? `<p class="muted small">${fed}</p>` : ""; return; }
   if (!SR.list) await srLoad();
   const srcId = kind === "crypto" ? "coingecko" : "yahoo";
   const pos = a.positions || [];
   const auto = a.auto || {};
   const lines = auto.lines || [];
   box.innerHTML = `<h3 class="cd-h3">Suivi automatique</h3>
-    ${!srOn(srcId) ? `<div class="cd-empty"><p>Relie ce compte à ${esc(srName(srcId))} : indique tes ${kind === "crypto" ? "cryptos" : "titres"} et leur quantité, le solde se calcule tout seul.</p>
+    ${!fed && !srOn(srcId) ? `<div class="cd-empty"><p>Relie ce compte à ${esc(srName(srcId))} : indique tes ${kind === "crypto" ? "cryptos" : "titres"} et leur quantité, le solde se calcule tout seul.</p>
         <button class="btn secondary small" type="button" id="sl_inst">Activer ${esc(srName(srcId))}</button></div>` : `
-      <p class="muted small">${a.linked ? auto.error ? `<span class="neg">${esc(auto.error)}</span>` : auto.at ? `Solde calculé ${srAgo(auto.at)}.` : "Calcul au prochain affichage."
+      <p class="muted small">${fed ? `<span>${fed}</span> ` : ""}${a.linked ? auto.error ? `<span class="neg">${esc(auto.error)}</span>` : auto.at ? `<span>Solde calculé ${srAgo(auto.at)}.</span>` : "Calcul au prochain affichage."
         : `Ajoute tes ${kind === "crypto" ? "cryptos" : "titres"} : le solde se calculera tout seul et s'ajoutera à l'historique.`}</p>
-      ${pos.length || lines.length ? `<ul class="list sr-pos">${(lines.length ? lines : pos).map((p) => { const own = p.kind && pos.find((x) => x.symbol === p.symbol); return `<li><span class="t">${esc(p.name || p.symbol)}<small>${esc(p.symbol)} · ${srNum(p.qty, p.qty % 1 ? 6 : 0)}${p.price != null ? ` × ${srNum(p.price)} ${esc(p.currency)}` : ""}</small>
+      ${pos.length || lines.length ? `<ul class="list sr-pos">${(lines.length ? lines : pos).map((p) => { const own = !fed && p.kind && pos.find((x) => x.symbol === p.symbol); return `<li><span class="t">${esc(p.name || p.symbol)}<small>${esc(p.symbol)} · ${srNum(p.qty, p.qty % 1 ? 6 : 0)}${p.price != null ? ` × ${srNum(p.price)} ${esc(p.currency)}` : ""}</small>
           ${own ? `<label class="sr-pru">PRU <input data-pru="${esc(p.symbol)}" inputmode="decimal" value="${own.pru != null ? srNum(own.pru).replace(/\s/g, "") : ""}" placeholder="—" aria-label="Prix de revient unitaire de ${esc(p.symbol)}"> ${esc(p.kind === "crypto" ? (state.profile || {}).currency || "EUR" : p.currency || "")}</label>` : ""}</span>
         <span class="r">${p.value != null ? `<b>${cdMoney(p.value)}</b>` : ""}${p.gain != null ? `<small class="${p.gain >= 0 ? "pos" : "neg"}">${p.gain >= 0 ? "+" : "−"}${cdMoney(Math.abs(p.gain))}${p.gain_pct != null ? ` (${p.gain >= 0 ? "+" : "−"}${srNum(Math.abs(p.gain_pct))} %)` : ""}</small>` : ""}</span>
         ${own ? `<button class="icon-btn" type="button" data-rmpos="${esc(p.symbol)}" aria-label="Retirer ${esc(p.symbol)}">${shIcon("trash")}</button>` : "<span></span>"}</li>`; }).join("")}</ul>` : ""}
-      <form class="cd-form sr-addpos" id="sl_f" autocomplete="off">
+      ${fed ? "" : `<form class="cd-form sr-addpos" id="sl_f" autocomplete="off">
         <label>${kind === "crypto" ? "Crypto" : "Titre (nom ou code)"}<input id="sl_q" list="sl_dl" placeholder="${kind === "crypto" ? "Ex. bitcoin" : "Ex. MSCI World, CW8.PA"}" required><datalist id="sl_dl"></datalist></label>
         <label>Quantité<input id="sl_n" inputmode="decimal" placeholder="0" required></label>
         <label>Prix de revient (facultatif)<input id="sl_p" inputmode="decimal" placeholder="Prix moyen d'achat"></label>
@@ -153,7 +153,7 @@ async function srLinkSection(a, box, redraw) {
         <label>Prix de revient<input id="sl_ap" inputmode="decimal" value="${(a.address || {}).pru != null ? a.address.pru : ""}" placeholder="Facultatif"></label>
         <button class="btn secondary" type="submit">${a.address ? "Modifier" : "Suivre"}</button></form>
         <p class="muted small">Lecture seule. N'indique jamais ta phrase de récupération ni ta clé privée : Finanza les refuse.</p>
-        <div id="sl_ex"></div>` : ""}
+        <div id="sl_ex"></div>` : ""}`}
       ${a.linked ? `<div class="actions"><button class="btn secondary small" type="button" id="sl_r">${shIcon("sync")}<span>Actualiser maintenant</span></button></div>` : ""}`}`;
   const exBox = box.querySelector("#sl_ex");
   if (exBox) srExchange(a, exBox, redraw);

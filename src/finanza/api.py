@@ -1,6 +1,7 @@
 """Serveur local de Finanza : l'interface, le verrou (code, passkey) et l'espace de l'utilisateur (pages, dispositions)."""
 from __future__ import annotations
 
+import base64
 import html as _html
 import json
 import urllib.parse
@@ -97,30 +98,38 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     from .compte import Compte, serveur as serveur_comptes
     from .dca import Dca
     from .donnees import Donnees
+    from .finary import Finary
     from .ia import LocalAI
+    from .ibkr import Ibkr
     from .impots import Taxes
     from .mobile import Mobile
     from .paie import Payroll
     from .plan import Plan
     from .synchro import Sync
     from .veille import News
+    finary, ibkr = Finary(db, acc, src), Ibkr(db, acc, src)
+    finary.taken = ibkr.linked                              # lu directement chez le courtier : la copie de Finary ne sert plus
     paie, taxes, dca, mobile, ai = Payroll(db), Taxes(db, ws, acc, src), Dca(db, acc, ana), Mobile(db), LocalAI(db)
     plan = Plan(db, acc, bud, goals, proj, paie)
     news = News(db, src, ws, acc, ana, ai)
     sync = Sync(db, Vault(db), bk, ws.bump_rev)
     compte = Compte(db, ws)
     donnees = Donnees(db, Vault(db), bk, compte, sync, ws.bump_rev, neuf=lambda: (defaults.seed(db, alerts), ws.pages()), vu=lambda: upd.last_use)
+    finary.fresh = lambda: donnees.run(True)
     alerts.taxes, alerts.dca, alerts.ana, alerts.mobile, alerts.bank = taxes, dca, ana, mobile, bank
     if defaults_on:
         defaults.upgrade_alerts(db, alerts)
     tasks: list = []                                      # tâches de fond : (fonction, toutes les n secondes), lancées aussi au démarrage
     app = FastAPI(title="Finanza", version=__version__)
     app.state.compte, app.state.donnees, app.state.updater = compte, donnees, upd
+    app.state.finary, app.state.ibkr = finary, ibkr
     app.state.sources, app.state.backups, app.state.tasks, app.state.alerts = src, bk, tasks, alerts
     tasks.append((bk.auto, 900))
     tasks.append((alerts.check, 900))
     tasks.append((watch.scan, 120))
     tasks.append((bank.sync, 900))
+    tasks.append((finary.sync, 300))                       # se limite à une lecture par heure
+    tasks.append((ibkr.sync, 1800))                        # et à un relevé par jour
     from . import pays as _pays
 
     def regles_pays():                                   # lois et taux du pays : dernière version publiée, une fois par jour
@@ -200,7 +209,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
                                     "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
                                     "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"),
     }
-    OPEN = ("/api/health", "/api/auth/", "/api/bank/callback")
+    OPEN = ("/api/health", "/api/auth/", "/api/bank/callback", "/api/finary/callback")
 
     @app.middleware("http")
     async def gate(request: Request, call_next):
@@ -665,8 +674,9 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     def settings_home():
         """Où en est chaque réglage, en une seule lecture et sans rien demander à Internet."""
         b, sy, copies, steps, cf = bank.state(), sync.state(), bk.list()["items"], onb.status(), compte.state()
+        feeds = {n: ("check" if x["lost"] or x["error"] or x["same"] else "on" if x["on"] or x["accounts"] else "") for n, x in (("finary", finary.state()), ("ibkr", ibkr.state()))}
         suit = cf["donnees"]["etat"]
-        return {"accounts": len(acc.list()), "banks": [s["bank"] for s in b["sessions"]],
+        return {"accounts": len(acc.list()), "banks": [s["bank"] for s in b["sessions"]], "feeds": feeds,
                 "bank_check": bool(b["lost"] or b["error"] or b["same"] or any(s["ended"] for s in b["sessions"])),
                 "imports": bool(watch.state()["rules"]) or paie.state()["watch"]["on"],
                 "alerts": any(r["on"] for r in alerts.state()["rules"]), "sources": sum(1 for s in src.list() if s["installed"]),
@@ -1075,6 +1085,10 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
             msg, ok = "Banque reliée. Tu peux fermer cet onglet et revenir dans Finanza.", True
         except ValueError as e:
             msg, ok = str(e), False
+        return _back(msg, ok)
+
+    def _back(msg: str, ok: bool) -> Response:
+        """Page de retour d'un service, ouverte dans le navigateur."""
         lang = ws.profile()["lang"]
         html = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Finanza</title>"
                 f"<body style='font:16px system-ui;background:#111;color:#eee;display:grid;place-items:center;height:90vh;text-align:center'>"
@@ -1092,6 +1106,75 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     @app.delete("/api/bank/sessions/{sid}")
     def bank_remove(sid: str):
         return guard(bank.remove, sid)
+
+    # --- Finary et Interactive Brokers, en lecture seule ------------------------------------------
+    @app.get("/api/finary")
+    def finary_state():
+        return finary.state()
+
+    @app.post("/api/finary/start")
+    def finary_start(body: dict):
+        return guard(finary.start, body)
+
+    @app.get("/api/finary/callback")
+    def finary_callback(code: str = "", state: str = "", error: str = ""):
+        """Retour de Finary dans le navigateur. Protégé par l'état à usage unique."""
+        try:
+            if error or not code:
+                raise ValueError("Finary n'a pas donné son accord.")
+            finary.finish(code, state)
+            return _back("Finary est relié. Tu peux fermer cet onglet et revenir dans Finanza.", True)
+        except (ValueError, SourceError) as e:
+            return _back(str(e), False)
+
+    @app.post("/api/finary/sync")
+    def finary_sync():
+        return guard(finary.sync, True)
+
+    @app.post("/api/finary/again")
+    def finary_again(body: dict):
+        """Un compte supprimé ici revient."""
+        guard(finary.again, str(body.get("key") or ""))
+        return guard(finary.sync, True)
+
+    @app.delete("/api/finary")
+    def finary_forget():
+        return finary.forget()
+
+    @app.get("/api/ibkr")
+    def ibkr_state():
+        return ibkr.state()
+
+    @app.put("/api/ibkr")
+    def ibkr_config(body: dict):
+        return guard(ibkr.config, body)
+
+    @app.post("/api/ibkr/file")
+    def ibkr_file(body: dict):
+        try:
+            raw = base64.b64decode(str(body.get("data") or ""), validate=True)
+        except ValueError:
+            raise HTTPException(422, "Fichier illisible.")
+        return guard(ibkr.upload, raw)
+
+    @app.post("/api/ibkr/sync")
+    def ibkr_sync():
+        return guard(ibkr.sync, True)
+
+    @app.delete("/api/ibkr")
+    def ibkr_forget():
+        return ibkr.forget()
+
+    @app.post("/api/feeds/same")
+    def feed_same(body: dict):
+        """Réponse à « est-ce le même compte ? »."""
+        return {"gone": guard(_feed_same, str(body.get("id") or ""), str(body.get("old") or ""))}
+
+    def _feed_same(new: str, old: str):
+        gone = acc.same(new, old)
+        if gone:
+            bud.move(new, old)
+        return gone
 
     # --- dossier surveillé ----------------------------------------------------------------------
     @app.get("/api/watch")

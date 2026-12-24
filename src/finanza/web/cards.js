@@ -265,7 +265,8 @@ async function setAccounts(pane) {
       <div id="ac_add" ${act.length ? "hidden" : ""}>${cdAddForm(T)}</div>
       ${act.length ? `<ul class="list cd-accs">${act.map(row).join("")}</ul>` : ""}
       ${arch.length ? rgMore("Comptes archivés", `<ul class="list cd-accs">${arch.map(row).join("")}</ul>`) : ""}</section>
-    <section class="card"><ul class="rg-l">${rgLink("banque", "bank", rgBank(h), !h.bank_check && h.banks.length === 1)}</ul></section>`;
+    <section class="card"><ul class="rg-l">${rgLink("banque", "bank", rgBank(h), !h.bank_check && h.banks.length === 1)}
+      ${rgLink("finary", "pie", seState(h.feeds.finary))}${rgLink("ibkr", "trend", seState(h.feeds.ibkr))}</ul></section>`;
   const nw = pane.querySelector("#ac_new"), box = pane.querySelector("#ac_add");
   if (nw) nw.addEventListener("click", () => { box.hidden = !box.hidden; nw.setAttribute("aria-expanded", String(!box.hidden)); if (!box.hidden) box.querySelector("input").focus(); });
   pane.querySelector("#ac_f").addEventListener("submit", async (e) => {
@@ -293,9 +294,9 @@ async function cdAccount(id, done) {
       <div class="cd-acct-b">
         <div class="cd-big">${a.balance == null ? "—" : cdMoney(a.group === "dettes" ? -a.balance : a.balance)}</div>
         <p class="cd-sub">${esc(a.type_label)}${a.date ? ` · solde du ${cdDate(a.date)}` : ""}</p>
-        <form class="cd-form" id="ca_bal"><label>Nouveau solde<input id="ca_v" inputmode="decimal" placeholder="0,00" required></label>
+        ${a.feed ? "" : `<form class="cd-form" id="ca_bal"><label>Nouveau solde<input id="ca_v" inputmode="decimal" placeholder="0,00" required></label>
           <label>Date<input id="ca_d" type="date" value="${cdToday()}" max="${cdToday()}" required></label>
-          <button class="btn" type="submit">Enregistrer</button></form>
+          <button class="btn" type="submit">Enregistrer</button></form>`}
         <div id="ca_link"></div>
         <h3 class="cd-h3">Historique</h3>
         ${a.history.length ? `<ul class="list cd-hist">${a.history.map((h) => `<li><span class="t">${cdDate(h.date)}</span><span class="r"><b>${cdMoney(h.amount)}</b>
@@ -311,7 +312,7 @@ async function cdAccount(id, done) {
           <button class="btn danger" type="button" id="ca_rm">Supprimer le compte</button></div>
       </div></div>`;
     srLinkSection(a, back.querySelector("#ca_link"), draw);
-    back.querySelector("#ca_bal").addEventListener("submit", async (e) => {
+    if (!a.feed) back.querySelector("#ca_bal").addEventListener("submit", async (e) => {
       e.preventDefault();
       try { await send(`/accounts/${encodeURIComponent(id)}/balance`, "POST", { amount: back.querySelector("#ca_v").value, date: back.querySelector("#ca_d").value }); toast("Solde enregistré."); draw(); }
       catch (err) { toast(err.message); }
@@ -335,7 +336,7 @@ async function cdAccount(id, done) {
       try { await api(`/accounts/${encodeURIComponent(id)}`, { method: "DELETE" }); toast("Compte supprimé."); close(); }
       catch (err) { toast(err.message); }
     });
-    back.querySelector("#ca_v").focus();
+    back.querySelector(a.feed ? "[data-close]" : "#ca_v").focus();
   };
   draw();
 }

@@ -5,11 +5,11 @@ const BK2_COUNTRIES = [["FR", "France"], ["BE", "Belgique"], ["LU", "Luxembourg"
   ["NO", "Norvège"], ["PL", "Pologne"], ["EE", "Estonie"], ["LV", "Lettonie"], ["LT", "Lituanie"]];
 
 /* Un compte que la banque vient d'apporter est peut-être déjà noté à la main : tant qu'on ne sait pas, il compterait deux fois. */
-function bk2Same(list) {
+function bk2Same(list, why = "Tu avais déjà noté un compte à la main. Si ta banque vient d'ajouter le même, réunis-les : il garde son nom et son historique, et n'est plus compté deux fois.") {
   if (!list.length) return "";
   const twin = (x) => x.old.filter((o) => o.type === x.type).sort((a, b) => Math.abs((a.balance || 0) - (x.balance || 0)) - Math.abs((b.balance || 0) - (x.balance || 0)))[0];
   return `<div class="bk2-same"><div class="card-h"><h2>Est-ce le même compte ?</h2></div>
-    <p class="muted small">Tu avais déjà noté un compte à la main. Si ta banque vient d'ajouter le même, réunis-les : il garde son nom et son historique, et n'est plus compté deux fois.</p>
+    <p class="muted small">${why}</p>
     <ul class="list">${list.map((x) => `<li data-id="${esc(x.id)}"><span class="t">${esc(x.name)}<small>${esc(x.bank)}${x.balance == null ? "" : ` · ${cdMoney(x.balance)}`}</small></span>
       <span class="r"><select class="bu-sel" aria-label="Est-ce le même compte ?">${x.old.map((o) => `<option value="${esc(o.id)}" ${o === twin(x) ? "selected" : ""}>Le même que ${esc(o.name)}</option>`).join("")}
         <option value="" ${twin(x) ? "" : "selected"}>Un autre compte</option></select><button class="btn small" type="button">Valider</button></span></li>`).join("")}</ul></div>`;
