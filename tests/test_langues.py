@@ -108,7 +108,11 @@ Le cours est passé au-dessus de 120,50 EUR.|Le cours est passé en dessous de 5
 1 120,00 € dépensés ce mois-ci, pour un budget de 100,00 €.|Objectif atteint|Zorglub : 5 000,00 € réunis sur 5 000,00 €.|Impôts : aujourd'hui|Impôts : demain
 Impôts : dans 3 jours|Date limite de la déclaration en ligne (date estimée).|Achat régulier aujourd'hui|Achat régulier demain|L'avis passe de « Attendre » à « Investir ».
 Fiche de paye ajoutée|03/2026 : lue dans ton dossier.|Les notifications fonctionnent.|Banque reliée. Tu peux fermer cet onglet et revenir dans Finanza.
-La banque n'a pas donné son accord.|Ouvrir Finanza""".replace("\n", "|").split("|")
+La banque n'a pas donné son accord.|Ouvrir Finanza|Paye du mois|À virer : Zorglub 100 €, Zut 20 €.|Dépense planifiée|Pneus zut, 5 janvier : 200 €, déjà de côté.
+Zorglub, 1er mars 2028 : 1 200 €, il manque 300 €.|Bilan de la semaine|Patrimoine : 5 000 €, +200 € en 7 jours.|Patrimoine : 5 000 €.|Paye du mois : encore 200 € à mettre de côté.
+Paye demain : 500 € à mettre de côté.|Paye dans 6 jours : 500 € à mettre de côté.|Zorglub : il reste 20 € pour 3 jours.|Zorglub : budget dépassé de 10 €.|Coussin de sécurité : 500 € sur 3 000 €.
+Résultats de Zorglub : 5 août.|Patrimoine : 5 000 €, −200 € en 7 jours. Paye demain : 500 € à mettre de côté. Zut, 31 décembre : 80 €, déjà de côté. Résultats de Zorglub : 14 février.
+Abonnement plus cher|Zorglub : 15,99 € au lieu de 13,49 €.|Liaison à vérifier : Zorglub|Cryptos reçues|Cryptos sorties""".replace("\n", "|").split("|")
 
 
 @avec_node

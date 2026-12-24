@@ -15,11 +15,12 @@ async function exRender(app) {
   if (app.isConnected) exDraw(app, s);
 }
 function exDraw(app, s) {
-  const m = s.months, wait = [m >= 12 ? `${Math.floor(m / 12)} an${m >= 24 ? "s" : ""}` : "", m % 12 ? `${m % 12} mois` : ""].filter(Boolean).join(" et ");
+  const m = s.months, y = Math.floor(m / 12), r = m % 12;
+  const wait = !y ? `dans ${r} mois` : !r ? (y > 1 ? `dans ${y} ans` : "dans un an") : y > 1 ? `dans ${y} ans et ${r} mois` : `dans un an et ${r} mois`;
   app.innerHTML = `<div class="topline"><h1>Expatriation</h1><span class="spacer"></span><button class="btn" type="button" id="ex_new">${shIcon("plus")}<span>Ajouter une destination</span></button></div>
     <div id="ex_add"></div>
     <div class="dash" id="ou_grid"><section class="card" data-k="ex-top" data-w="12"><div class="pj-kpis ex-k">
-        <div><small>Départ prévu</small><input type="month" id="ex_date" min="${s.first}" value="${s.date || ""}" aria-label="Mois du départ"><span class="muted small">${s.date ? `dans ${wait}` : "Choisis le mois du départ"}</span></div>
+        <div><small>Départ prévu</small><input type="month" id="ex_date" min="${s.first}" value="${s.date || ""}" aria-label="Mois du départ"><span class="muted small">${s.date ? wait : "Choisis le mois du départ"}</span></div>
         ${s.ready == null ? "" : `<div><small>Épargne prévue au départ</small><b class="cd-big">${cdMoney(s.ready, { dec: 0 })}</b><a class="small" href="#/projection">Voir la projection</a></div>`}
         ${s.best ? `<div><small>Là où tu épargnerais le plus</small><b class="cd-big" translate="no">${esc(s.best.name)}</b><span class="small pos">${cdMoney(s.best.save, { dec: 0 })} par mois</span></div>` : ""}</div></section>
       ${s.items.map((d) => exCard(d, s)).join("") || `<section class="card" data-k="ex-none" data-w="12"><div class="cd-empty"><p>Ajoute une destination : Finanza calcule le salaire net, ce qu'il te resterait chaque mois et la somme à avoir avant de partir.</p></div></section>`}</div>`;

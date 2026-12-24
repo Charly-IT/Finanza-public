@@ -51,7 +51,7 @@ const HP = [
     <p>Sans compte, plusieurs PC se synchronisent par un dossier partagé et chiffré.</p>`],
   ["Ce que Finanza fait seul", `<ul><li>Soldes des comptes reliés, opérations de la banque, relevés et fiches de paye qui arrivent dans tes dossiers.</li><li>Classement des opérations, plan du mois, avis sur les actions suivies, achats réguliers.</li>
     <li>Rappels, règles fiscales de ton pays, sauvegarde chaque jour, synchronisation et mises à jour.</li></ul><p>Il ne fait jamais de virement ni d'ordre de bourse : ça, c'est toi. Il travaille tant qu'il est ouvert ou lancé au démarrage de Windows.</p>`],
-  ["Alertes", `<p><a href="#/reglages/alertes">Réglages › Alertes</a> : soldes à mettre à jour, cours qui franchit un prix, budget atteint, objectif atteint, paye à répartir, bilan de la semaine, impôts, achats réguliers, changement d'avis.
+  ["Alertes", `<p><a href="#/reglages/alertes">Réglages › Alertes</a> : solde ancien, liaison en panne, cryptos reçues, cours qui franchit un prix, budget atteint, objectif atteint, paye à répartir, bilan de la semaine, impôts, achats réguliers, changement d'avis.
     Les alertes ne sont vérifiées que lorsque Finanza tourne. Pour recevoir les alertes même fenêtre fermée, coche « Lancer Finanza au démarrage de Windows »
     en réinstallant Finanza.</p>`],
   ["Sauvegarde et changement de PC", `<p>Une copie est faite chaque jour ; les 30 dernières sont gardées. Pour changer de PC : <a href="#/reglages/sauvegarde">Réglages › Sauvegarde</a>,

@@ -26,7 +26,7 @@ function pjChart(box, p, height, key = "projection") {
   fzChart(box, { points: c.map((x) => ({ t: `${x.month}-15T12:00:00`, c: x.nominal, lo: x.low, hi: x.high, w: x.invested })), key: `${key}-${p.months}`, money: true, color: "accent", candles: false, noChange: true, height,
     fmt: (v, axis) => (axis ? pjK(v) : cdMoney(v, { dec: 0 })), when: (t) => new Date(t).toLocaleDateString("fr-FR", { month: "long", year: "numeric" }),
     marks: Object.entries(by).map(([i, l]) => ({ i: +i, label: (l.find((d) => d.kind === "objectif") || {}).name || "" })),
-    extra: (i, f) => [`Versé ${f(c[i].invested)}`, ...(by[i] || []).map((d) => esc(PJ_KIND[d.kind].t(d)))].map((x) => `<span class="fzc-x">${x}</span>`).join("") });
+    extra: (i, f) => [`${f(c[i].invested)} versés`, ...(by[i] || []).map((d) => esc(PJ_KIND[d.kind].t(d)))].map((x) => `<span class="fzc-x">${x}</span>`).join("") });
 }
 
 /* D'où vient l'inflation : « Inflation : 3,1 % par an (Eurostat, novembre 2026). » */
@@ -131,7 +131,7 @@ async function pjRender(app) {
     <section class="card" data-k="pj-dates" data-w="6" ${p.dates.length ? "" : "hidden"}><div class="card-h"><h2>Dates clés</h2></div><div id="pj_dates"></div></section>
     <section class="card pj-side" data-k="pj-accs" data-w="6"><div class="card-h"><h2>Tes comptes</h2></div>
       ${p.plan.known ? `<label class="rg-r pj-sw"><span class="t">Suivre le plan du mois<small>Paye, prime, salaires à venir et dépenses planifiées</small></span><input type="checkbox" role="switch" class="sw" id="pj_follow" ${on ? "checked" : ""}></label>`
-        : `<p class="muted small bu-intro">Note ta paye et tes dépenses dans le <a href="#/plan/revenus">plan du mois</a> : la projection les suivra, hausses de salaire et prime comprises.</p>`}
+        : `<p class="muted small bu-intro">La projection suivra ta paye, tes hausses de salaire et ta prime une fois notées dans <a href="#/plan/revenus">Revenus et charges</a>.</p>`}
       <ul class="list pj-accs${on && placed.length < 2 && !p.accounts.some((a) => a.debt) ? " one" : ""}">${p.accounts.filter((a) => a.id !== "~").map((a) => `<li data-id="${a.id}"><span class="t">${esc(a.name)}<small>${esc(a.type_label)} · ${cdMoney(a.debt ? -a.balance : a.balance)}${on && !a.debt && a.monthly >= 1 ? ` · ${cdMoney(a.monthly, { dec: 0 })} / mois` : ""}</small></span>
         <label>Rendement<span class="pj-in"><input data-k="rate" inputmode="decimal" value="${a.own_rate ? pjNum(a.rate) : ""}" placeholder="${pjNum(a.own_rate ? s.rates[a.type] : a.rate)}"><em>% / an</em></span></label>
         ${!on || a.debt ? `<label>${a.debt ? "Mensualité" : "Versement"}<span class="pj-in"><input data-k="monthly" inputmode="decimal" value="${a.monthly ? pjNum(a.monthly) : ""}" placeholder="0"><em>${esc(cdSym())} / mois</em></span></label>`

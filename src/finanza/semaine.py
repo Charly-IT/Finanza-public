@@ -38,7 +38,8 @@ def text(accounts, plan, money, watched: tuple = (), today: Optional[dt.date] = 
         ref = (today - dt.timedelta(days=7)).isoformat()
         old = [p["value"] for p in w["series"] if p["date"] <= ref]
         diff = w["total"] - old[-1] if old else None
-        out.append(f"Patrimoine : {money(w['total'])}" + (f", {'+' if diff >= 0 else '−'}{money(abs(diff))} en 7 jours." if diff is not None else "."))
+        move = "" if diff is None else ("+" if diff >= 0 else "−") + money(abs(diff))
+        out.append(f"Patrimoine : {money(w['total'])}, {move} en 7 jours." if move else f"Patrimoine : {money(w['total'])}.")
     p = plan.compute(today)
     if p["pay"]["known"] and p["capacity"]:
         left = round(p["capacity"] - p["done"], 2)
@@ -46,7 +47,8 @@ def text(accounts, plan, money, watched: tuple = (), today: Optional[dt.date] = 
             if left >= 1:
                 out.append(f"Paye du mois : encore {money(left)} à mettre de côté.")
         elif p["pay"]["days"] <= 10:
-            out.append(f"Paye {'demain' if p['pay']['days'] == 1 else 'dans %d jours' % p['pay']['days']} : {money(p['capacity'])} à mettre de côté.")
+            n, put = p["pay"]["days"], money(p["capacity"])
+            out.append(f"Paye demain : {put} à mettre de côté." if n == 1 else f"Paye dans {n} jours : {put} à mettre de côté.")
     f = p["fun"]
     if f:
         out.append(f"{f['name']} : il reste {money(f['left'])} pour {f['days']} jours." if f["left"] >= 0 else f"{f['name']} : budget dépassé de {money(-f['left'])}.")

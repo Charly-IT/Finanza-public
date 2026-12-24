@@ -69,7 +69,7 @@ async function imReport(pane, data) {
     ${r.carry === 0 && !r.notes.length && !r.since ? "" : `<section class="card" data-k="im-more" data-w="12">
       ${r.carry === 0 ? "" : `<form class="cd-form im-loss" id="im_loss" autocomplete="off"><label>Moins-values des années passées à reporter<span class="pj-in"><input name="v" inputmode="decimal" value="${r.prior || ""}" placeholder="0"><em>${esc(cdSym())}</em></span></label><button class="btn secondary" type="submit">Enregistrer</button></form>`}
       ${r.notes.length ? `<ul class="im-notes">${r.notes.map((n) => `<li>${esc(n)}</li>`).join("")}</ul>` : ""}
-      ${r.since ? `<p class="muted small">Opérations du courtier connues depuis le ${ouDay(r.since)}. ` + (any ? "Une estimation, à vérifier avant de déclarer." : "") + `</p>` : any ? `<p class="muted small">Une estimation, à vérifier avant de déclarer.</p>` : ""}</section>`}
+      ${r.since ? `<p class="muted small"><span>Opérations du courtier connues depuis le ${ouDay(r.since)}.</span>${any ? " <span>Une estimation, à vérifier avant de déclarer.</span>" : ""}</p>` : any ? `<p class="muted small">Une estimation, à vérifier avant de déclarer.</p>` : ""}</section>`}
   </div>`;
   const again = async (p) => { try { imReport(pane, await p); } catch (e) { toast(e.message); } }, load = (y) => api(`/impots/declaration?annee=${y}`);
   const y = $("#im_y"); if (y) y.addEventListener("change", () => again(load(y.value)));

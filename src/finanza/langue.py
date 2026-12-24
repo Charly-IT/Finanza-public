@@ -14,6 +14,14 @@ SRC = Path(__file__).parent / "web" / "i18n.js"
 LANGS = ("en", "es", "de", "it", "pt", "nl")
 NUM = re.compile(r"\d+(?:[ .,/:]\d+)*")
 SENT = re.compile(r"(?<=[.?]) (?=\S)")
+DATE = re.compile(r"(\d+)(?:er)? (janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre)( \d{4})?")
+MONTHS = {"fr": "janvier février mars avril mai juin juillet août septembre octobre novembre décembre",
+          "en": "January February March April May June July August September October November December",
+          "es": "enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre",
+          "de": "Januar Februar März April Mai Juni Juli August September Oktober November Dezember",
+          "it": "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre",
+          "pt": "janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro",
+          "nl": "januari februari maart april mei juni juli augustus september oktober november december"}
 OPEN = re.compile(r'^(?:const (I18N\w*) = \{|"(\w\w)": \{|([TMPHS]): \{)(.*)$')
 
 
@@ -60,7 +68,14 @@ def _lang(lang: str) -> dict:
             "num": {**y, **get("I18N_T", "", ""), **x},
             "start": {**get("I18N_Y", lang, "P"), **get("I18N_P", "", ""), **get("I18N_X", lang, "P")},
             "holes": sorted(holes, key=lambda h: -h[0]), "words": get("I18N_W", lang, ""),
-            "guess": (get("I18N_X", lang, "S") or get("I18N_S", "", ""))["estime"]}
+            "guess": (get("I18N_X", lang, "S") or get("I18N_S", "", ""))["estime"], "lang": lang}
+
+
+def _date(m: re.Match, lang: str) -> str:
+    """« 5 janvier » ou « 5 janvier 2027 », comme l'interface l'écrit dans cette langue."""
+    month, year = MONTHS[lang].split()[MONTHS["fr"].split().index(m[2])], (m[3] or "").strip()
+    de = " de " if lang in ("es", "pt") else " "
+    return m[1] + ("." if lang == "de" else "") + de + month + (de + year if year else "")
 
 
 def tr(text: str, lang: str) -> str:
@@ -74,6 +89,9 @@ def tr(text: str, lang: str) -> str:
 def _tr(k: str, t: dict) -> Optional[str]:
     if k in t["exact"]:
         return t["exact"][k]
+    m = DATE.fullmatch(k)
+    if m:
+        return _date(m, t["lang"])
     m = re.fullmatch(r"dans (\d+) jours", k)
     if m:
         return t["words"]["days"].replace("{n}", m[1])

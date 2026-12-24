@@ -3,9 +3,7 @@
 budget.js | , ¤ opération¤ classée¤
 goals.js | , arrivée probable le ¤
 outils.js | après ¤ % d'impôt
-outils.js | dès
 outils.js | (conseillé pour ce PC)
-outils.js | (montant choisi)
 pays.py | , ramené à ¤ % par prudence
 alerts.py | et ¤ autre(s)
 alerts.py | Le cours est passé ¤ ¤ ¤.
@@ -125,3 +123,12 @@ marches.py | Climat des affaires Ifo
 marches.py | Moral des investisseurs ZEW
 marches.py | sur un mois
 marches.py | sur un trimestre
+# débuts de libellés bancaires, reconnus dans plusieurs langues : jamais affichés
+recurrents.py | ^(?:facture carte
+recurrents.py | ^(?:prlv
+recurrents.py | \b(?:ref|réf
+recurrents.py | \S{20,}|notprovided
+# noms des mois, déjà dans chaque langue
+langue.py | (\d+)(?:er)?
+langue.py | janvier février
+langue.py | janeiro fevereiro
