@@ -364,7 +364,7 @@ async function ouPhone(box) {
 /* ================= Réglages › Pages et menu : les outils ================= */
 const ouShown = (k) => (state.tools || {})[k] ?? !TOOLS[k].optional;
 /* L'ordre du menu : l'argent du mois, les projets, puis les placements */
-const OU_ORDER = ["plan", "budget", "paie", "objectifs", "projection", "impots", "analyse", "crypto", "veille"];
+const OU_ORDER = ["plan", "budget", "paie", "objectifs", "projection", "expatriation", "impots", "analyse", "crypto", "veille"];
 const ouList = () => { const at = (k) => (OU_ORDER.indexOf(k) + 1 || 99); return Object.entries(TOOLS).sort(([a], [b]) => at(a) - at(b)); };
 function ouTools(pane) {
   pane.insertAdjacentHTML("beforeend", `<section class="card"><div class="card-h"><h2>Outils du menu</h2></div><ul class="rg-l">${ouList().map(([k, t]) =>

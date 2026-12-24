@@ -82,16 +82,35 @@ class Taxes:
         s = self.db.kv_get(KEY, None) or {}
         return {"done": s.get("done") or {}, "custom": s.get("custom") or [], "dep": s.get("dep") or "", "losses": s.get("losses") or 0, "costs": s.get("costs") or {}}
 
+    @staticmethod
+    def _kind(a: dict) -> Optional[str]:
+        return "pea" if a["type"] == "bourse" and PEA.search(a["name"]) else "av" if a["type"] == "assurance_vie" else None
+
     def _ages(self, today: dt.date) -> list[dict]:
         """France : les enveloppes dont l'ancienneté compte, d'après la date d'ouverture notée sur le compte."""
         out = []
         for a in self.acc.list():
-            kind = "pea" if a["type"] == "bourse" and PEA.search(a["name"]) else "av" if a["type"] == "assurance_vie" else None
+            kind = self._kind(a)
             if not kind or not a.get("opened"):
                 continue
             d, n = dt.date.fromisoformat(a["opened"]), 5 if kind == "pea" else 8
             out.append({"id": a["id"], "kind": kind, "name": a["name"], "years": n, "age": round((today - d).days / 365.25, 2), "date": _later(d, n)})
         return out
+
+    def ages(self) -> list[dict]:
+        """Les anniversaires d'enveloppes à venir, pour les dates clés de la projection."""
+        today = dt.date.today()
+        return [{"month": a["date"].strftime("%Y-%m"), "kind": "age", "name": a["name"], "years": a["years"]}
+                for a in (self._ages(today) if self.ws.profile()["country"] == "FR" else ()) if a["date"] > today]
+
+    def due(self, a: Optional[dict], gain: float, years: float) -> Optional[float]:
+        """Impôt sur le gain d'un compte vendu dans `years` ans, quand son ancienneté compte (PEA, assurance vie) ; None : taux de son type."""
+        kind = self._kind(a) if a and self.ws.profile()["country"] == "FR" else None
+        env = next((e for e in pays.country("FR").get("compare") or [] if e["id"] == kind), None)
+        if env is None:
+            return None
+        age = (dt.date.today() - dt.date.fromisoformat(a["opened"])).days / 365.25 if a.get("opened") else 0.0
+        return gain_tax(env, gain, age + years)
 
     # --- calendrier ----------------------------------------------------------------------------
     def calendar(self, today: Optional[dt.date] = None) -> dict:

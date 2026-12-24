@@ -155,8 +155,8 @@ function plRows(box, rows, line, label) {
   rows.forEach((v) => plus.before(one(v)));
   box.addEventListener("click", (e) => {
     const x = e.target.closest("[data-x]");
-    if (x) { x.closest(".pl-row").remove(); ouGrid(box.closest(".set-pane")); }
-    if (e.target.closest("[data-add]")) { const li = one({}); plus.before(li); li.querySelector("input").focus(); ouGrid(box.closest(".set-pane")); }
+    if (x) { x.closest(".pl-row").remove(); ouGrid($("#app")); }
+    if (e.target.closest("[data-add]")) { const li = one({}); plus.before(li); li.querySelector("input").focus(); ouGrid($("#app")); }
   });
   return () => [...box.querySelectorAll(".pl-row")].map((li) => Object.fromEntries([...li.querySelectorAll("[data-f]")].map((i) => [i.dataset.f, i.type === "checkbox" ? i.checked : i.value.trim()])));
 }

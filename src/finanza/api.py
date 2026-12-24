@@ -28,6 +28,7 @@ from .backups import Backups
 from .budget import Budget, KINDS as BUDGET_KINDS
 from .goals import Goals
 from .projection import Projection
+from .expat import Expat
 from .alerts import Alerts
 from .langue import tr
 from .watch import Watch
@@ -122,6 +123,8 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     paie, taxes, dca, mobile, ai = Payroll(db), Taxes(db, ws, acc, src, ibkr), Dca(db, acc, ana), Mobile(db), LocalAI(db)
     plan = Plan(db, acc, bud, goals, proj, paie)
     planned = plan.planned
+    proj.plan, proj.goals, proj.ages, proj.due = plan, goals, taxes.ages, taxes.due
+    expat = Expat(db, src, proj)
     acc.after.append(plan.note)                             # ce que l'on détient avant la paye : de quoi repérer ensuite les achats faits
     news = News(db, src, ws, acc, ana, ai)
     markets = Markets(db, src, ana, acc, ws)
@@ -990,6 +993,28 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     def planned_delete(pid: str):
         return guard(planned.delete, pid)
 
+    @app.get("/api/expatriation")
+    def expat_state():
+        return guard(expat.state)
+
+    @app.put("/api/expatriation")
+    def expat_leave(body: dict):
+        guard(expat.leave, body)
+        return guard(expat.state)
+
+    @app.post("/api/expatriation")
+    def expat_add(body: dict):
+        return guard(expat.add, body)
+
+    @app.put("/api/expatriation/{did}")
+    def expat_update(did: str, body: dict):
+        return guard(expat.update, did, body)
+
+    @app.delete("/api/expatriation/{did}")
+    def expat_delete(did: str):
+        guard(expat.delete, did)
+        return guard(expat.state)
+
     @app.get("/api/achat/{ticker}")
     def achat(ticker: str, montant: str, compte: str = ""):
         p = ws.profile()
@@ -1203,8 +1228,12 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     # --- projection et règles de calcul ------------------------------------------------------------
     @app.get("/api/projection")
-    def projection(years: int = 0):
-        return guard(proj.compute, years if 1 <= years <= 50 else None)
+    def projection(years: int = 0, until: str = ""):
+        return guard(proj.compute, years if 1 <= years <= 50 else None, until or None)
+
+    @app.post("/api/projection/et-si")
+    def projection_try(body: dict):
+        return guard(proj.attempt, body)
 
     @app.put("/api/projection")
     def projection_save(body: dict):

@@ -10,12 +10,13 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-from typing import Optional
+from itertools import islice
+from typing import Iterator, Optional
 
 from . import pays
 from .accounts import _amount, _name
 from .db import atomic
-from .prevues import Planned, idx, key, last_pay, pay_date, share
+from .prevues import Planned, idx, key, last_pay, pay_date, roll, share
 from .recurrents import Subs, nice
 
 KEY, BASE = "plan", "plan_base"
@@ -54,6 +55,18 @@ def _month_of(v) -> str:
     if not re.fullmatch(r"20\d{2}-(0[1-9]|1[0-2])", m):
         raise ValueError("Mois invalide.")
     return m
+
+
+def tried(body: dict) -> dict:
+    """« Et si… » : les montants du plan essayés dans la projection, relus comme ceux qu'on enregistre."""
+    out = {k: _pos(body[k]) for k in ("net", "living", "cushion", "amount") if body.get(k) not in (None, "")}
+    if body.get("raises") is not None:
+        out["raises"] = _raises(body["raises"])
+    return out
+
+
+def _raises(rows) -> list[dict]:
+    return sorted([{"from": _month_of(r.get("from")), "net": _pos(r.get("net"), 0.0)} for r in rows or []][:12], key=lambda r: r["from"])
 
 
 class Plan:
@@ -100,8 +113,7 @@ class Plan:
                 raise ValueError("Mois invalide.")
             s["bonus"] = {"month": m, "amount": a} if a else None
         if "raises" in body:
-            l = [{"from": _month_of(r.get("from")), "net": _pos(r.get("net"), 0.0)} for r in body["raises"] or []][:12]
-            s["raises"] = sorted(l, key=lambda r: r["from"])
+            s["raises"] = _raises(body["raises"])
         if "charges" in body:
             l = [{"name": _name(c.get("name")), "amount": _pos(c.get("amount"), 0.0), "helped": bool(c.get("helped"))} for c in body["charges"] or []][:40]
             s["charges"] = [c for c in l if c["name"] and c["amount"]]
@@ -230,6 +242,36 @@ class Plan:
         old = [v for d, v in pts if before is None or d < before]
         return old[-1] if old else (pts[0][1] if pts else None)
 
+    @staticmethod
+    def _livrets(accs: list[dict], ps: dict) -> list[dict]:
+        """Les livrets, le mieux payé d'abord, avec la place qu'il leur reste."""
+        out = []
+        for a in accs:
+            if a["type"] != "livret":
+                continue
+            reg = next((r for r in ps["country"]["regulated"] if r["name"].lower() in a["name"].lower()), {})
+            cap = reg.get("cap")
+            out.append({**a, "rate": reg.get("rate", ps["rates"]["livret"]), "cap": cap, "room": max(0.0, cap - (a["base"] or 0)) if cap else None})
+        return sorted(out, key=lambda x: -x["rate"])
+
+    @staticmethod
+    def _where(accs: list[dict], ps: dict) -> tuple[dict, bool]:
+        """Où part ce qui reste à placer : la part de chaque compte, et si elle a été choisie (Projection) ou prise d'office."""
+        inv = [a for a in accs if a["group"] == "placements"]
+        for k in ("share", "monthly"):
+            w = {a["id"]: (ps["accounts"].get(a["id"]) or {}).get(k) or 0 for a in inv}
+            tot = sum(v for v in w.values() if v > 0)
+            if tot > 0:
+                return {i: v / tot for i, v in w.items() if v > 0}, True
+        order = {"bourse": 0, "assurance_vie": 1, "retraite": 2}
+        pick = sorted((a for a in inv if a["type"] in order), key=lambda a: (order[a["type"]], not re.search(r"\bpea\b", a["name"], re.I)))
+        return ({pick[0]["id"]: 1.0} if pick else {}), False
+
+    @staticmethod
+    def _promised(before: list[dict], k: str, held: float) -> float:
+        """Ce qui attend déjà les dépenses planifiées avant la paye k : ce n'est pas du coussin."""
+        return min(held, sum(max(0.0, min(o["saved"], o["amount"]) - (o.get("put", 0.0) if o["since"] >= k else 0.0)) for o in before))
+
     # --- le plan -----------------------------------------------------------------------------------
     def compute(self, today: Optional[dt.date] = None) -> dict:
         today, s = today or dt.date.today(), self.settings()
@@ -258,17 +300,9 @@ class Plan:
             steps.append({"id": sid, "kind": kind, "title": title, "amount": amount, "why": why, "account": account, "link": link})
 
         # 1. dépenses planifiées et coussin de sécurité, ensemble sur le livret le mieux payé qui a encore de la place
-        regs = ps["country"]["regulated"]
-        livrets = []
-        for a in accs:
-            if a["type"] != "livret":
-                continue
-            reg = next((r for r in regs if r["name"].lower() in a["name"].lower()), {})
-            cap = reg.get("cap")
-            livrets.append({**a, "rate": reg.get("rate", ps["rates"]["livret"]), "cap": cap,
-                            "room": max(0.0, cap - (a["base"] or 0)) if cap else None})
+        livrets = self._livrets(accs, ps)
         held = sum((a["base"] or 0) for a in livrets)
-        reserve = min(held, sum(max(0.0, min(o["saved"], o["amount"]) - (o.get("put", 0.0) if o["since"] >= k else 0.0)) for o in before))      # déjà promis : ce n'est pas du coussin
+        reserve = self._promised(before, k, held)
         cushion = held - reserve
         target = s["cushion"] if s["cushion"] is not None else round(spent * s["cushion_months"], 2)
         todo = self._to_cushion(left - prov, target - cushion, cushion, spent, s["first"])
@@ -280,7 +314,7 @@ class Plan:
                 why.append(f"Ton coussin : {_money(cushion)} sur {_money(target)}." if s["cushion"] is not None else
                            f"Ton coussin couvre {_dec(cushion / spent)} mois de dépenses sur {s['cushion_months']} visés.")
             pot = prov + todo
-            for a in sorted(livrets, key=lambda x: -x["rate"]):
+            for a in livrets:
                 put = pot if a["room"] is None else min(pot, a["room"])
                 if put >= 1:
                     add("coussin", f"coussin-{a['id']}", f"Virer vers {a['name']}", put, " ".join(why), a["id"], "#/plan/planifiees" if prov and not todo else "")
@@ -301,21 +335,14 @@ class Plan:
         for g in sorted(dated, key=lambda g: g["date"]):
             aid = next(iter(g.get("accounts") or []), None)
             add("objectif", f"objectif-{g['id']}", g["name"], g["monthly_needed"], f"{_money(g['left'])} à réunir d'ici le {pays._fr(g['date'])}.", aid, "#/objectifs")
-        # 4. le reste, investi : selon les versements réglés dans Projection, sinon le premier placement
-        inv = [a for a in accs if a["group"] == "placements"]
-        w = {a["id"]: (ps["accounts"].get(a["id"]) or {}).get("monthly") or 0 for a in inv}
-        if left >= 1 and sum(w.values()) > 0:
-            pot, tot = left, sum(w.values())
-            for a in inv:
-                if w[a["id"]] > 0:
-                    add("placement", f"placement-{a['id']}", f"Verser sur {a['name']}", pot * w[a["id"]] / tot, "Réparti comme tes versements réglés dans Projection.", a["id"],
-                        "#/analyse/plan" if a["type"] == "bourse" else "")
-        else:
-            order = {"bourse": 0, "assurance_vie": 1, "retraite": 2}
-            pick = sorted((a for a in inv if a["type"] in order), key=lambda a: (order[a["type"]], not re.search(r"\bpea\b", a["name"], re.I)))
-            if left >= 1 and pick:
-                add("placement", f"placement-{pick[0]['id']}", f"Verser sur {pick[0]['name']}", left, "Le coussin et les objectifs sont servis : le reste travaille à long terme.", pick[0]["id"],
-                    "#/analyse/plan" if pick[0]["type"] == "bourse" else "")
+        # 4. le reste, investi : selon la répartition réglée dans Projection, sinon le premier placement
+        parts, chosen = self._where(accs, ps)
+        pot = left
+        for a in accs:
+            if parts.get(a["id"]):
+                add("placement", f"placement-{a['id']}", f"Verser sur {a['name']}", pot * parts[a["id"]],
+                    "Réparti comme tes versements réglés dans Projection." if chosen else "Le coussin et les objectifs sont servis : le reste travaille à long terme.", a["id"],
+                    "#/analyse/plan" if a["type"] == "bourse" else "")
         if left >= 1:
             add("libre", "libre", "Reste à placer", left, "Compare les enveloppes de ton pays pour choisir où l'investir.", None, "#/impots")
         # les dépenses planifiées qui tombent avant la paye suivante
@@ -348,20 +375,55 @@ class Plan:
                 "split": self._split(m, s, prov, steps, fixed, fun, capacity) if m else [], "fixed": fixed, "settings": {a: b for a, b in s.items() if a != "done"},
                 "done": round(sum(x["amount"] for x in steps if x["done"]), 2), "need": need, "warnings": warn}
 
-    def _ahead(self, k: str, day: int, s: dict, av: dict, cushion: float, target: float, spent: float) -> tuple[list[dict], Optional[str]]:
-        """Les prochaines payes : ce qui se garde, ce qui part sur les livrets et ce qui reste à placer. Et le mois où le coussin est plein."""
-        out, full = [], None
-        for i in range(AHEAD):
+    def _pays(self, k: str, day: int, s: dict, av: dict, cushion: float, target: float, spent: float, growth: float = 0.0) -> Iterator[dict]:
+        """Les payes à venir, l'une après l'autre : ce qui se garde, ce qui part sur les livrets, ce qui reste à placer.
+        `growth` : hausse de l'épargne, en % par an. `level` et `held` : le coussin et l'argent des dépenses planifiées, juste après la paye."""
+        rows, i = self.planned._all(), 0
+        while True:
             m = key(idx(k) + i)
-            prov = float(sum(share(o, m, day) for o in self.planned.rows(_prev(m, 1), pay_date(m, day), day)))
+            rows = [o for o in (roll(o, _prev(m, 1), day, pay_date(m, day).isoformat()) for o in rows) if o]
+            prov = float(sum(share(o, m, day) for o in rows))
             x = self._share(m, s, av, prov)
-            put = self._to_cushion(x["base"], target - cushion, cushion, spent, s["first"])
+            base = (x["base"] if s["amount"] is None else max(0.0, s["amount"] - prov)) * (1 + growth / 100) ** (i // 12)
+            put = self._to_cushion(base, target - cushion, cushion, spent, s["first"])
             cushion += put
-            if full is None and target and cushion >= target - .5:
-                full = m
-            out.append({"month": m, "pay": round(x["net"] + x["bonus"], 2), "bonus": x["bonus"], "keep": x["keep"], "planned": prov, "cushion": round(put, 2),
-                        "rest": round(x["base"] - put, 2), "tight": x["tight"]})
-        return out, full
+            yield {"month": m, "pay": round(x["net"] + x["bonus"], 2), "bonus": x["bonus"], "keep": x["keep"], "planned": prov, "cushion": round(put, 2),
+                   "rest": round(base - put, 2), "tight": x["tight"], "level": cushion,
+                   "held": sum(max(0.0, min(o["saved"], o["amount"]) - (o.get("put", 0.0) if o["since"] >= m else 0.0)) for o in rows) + prov}
+            i += 1
+
+    def _ahead(self, k: str, day: int, s: dict, av: dict, cushion: float, target: float, spent: float) -> tuple[list[dict], Optional[str]]:
+        """Les prochaines payes, et le mois où le coussin est plein."""
+        out = list(islice(self._pays(k, day, s, av, cushion, target, spent), AHEAD))
+        full = next((x["month"] for x in out if target and x["level"] >= target - .5), None)
+        return [{a: x[a] for a in ("month", "pay", "bonus", "keep", "planned", "cushion", "rest", "tight")} for x in out], full
+
+    def flows(self, n: int, growth: float = 0.0, what: Optional[dict] = None, today: Optional[dt.date] = None) -> Optional[dict]:
+        """Pour la projection : ce que les n prochaines payes versent sur les livrets et sur les placements. None tant que la paye
+        ou les dépenses sont inconnues. `what` : des montants essayés à la place de ceux du plan (« Et si… »)."""
+        today, s = today or dt.date.today(), {**self.settings(), **(what or {})}
+        month = today.strftime("%Y-%m")
+        if what and "net" in what:                                    # la paye essayée remplace celle d'aujourd'hui
+            s["raises"] = [r for r in s["raises"] if r["from"] > month]
+        k, day, start, arrived, _auto = self._when(today, s, *self._ops())
+        av = self.averages(month)
+        if self._share(k, s, av, 0.0) is None:
+            return None
+        k = key(idx(k) + 1) if arrived else k
+        ps, accs = self.proj.settings(), [{**a, "base": a["balance"]} for a in self.acc.list()]
+        spent = (s["living"] if s["living"] is not None else av["spent"]) or 0.0
+        target = s["cushion"] if s["cushion"] is not None else round(spent * s["cushion_months"], 2)
+        livrets = self._livrets(accs, ps)
+        cash = sum((a["base"] or 0) for a in livrets)
+        held = self._promised(self.planned.rows(_prev(k, 1), today, day), k, cash)
+        rows, before, full = [], held, None
+        for x in islice(self._pays(k, day, s, av, cash - held, target, spent, growth), max(0, n)):
+            rows.append({"month": x["month"], "livrets": x["cushion"] + x["held"] - before, "rest": x["rest"]})      # la dépense payée quitte le livret
+            before = x["held"]
+            if full is None and target and cash - held < target - .5 <= x["level"]:
+                full = x["month"]
+        return {"rows": rows, "livrets": {a["id"]: a["cap"] for a in livrets}, "parts": self._where(accs, ps)[0], "target": target, "full": full,
+                "net": self._share(month, s, av, 0.0)["net"], "living": spent, "amount": s["amount"], "raises": [r for r in s["raises"] if r["from"] > month]}
 
     def _fun(self, s: dict, txs: list[dict], today: dt.date) -> Optional[dict]:
         """Budget plaisir : la catégorie choisie, sinon celle des loisirs, si elle a un budget."""

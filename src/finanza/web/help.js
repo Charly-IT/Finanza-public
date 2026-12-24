@@ -29,8 +29,9 @@ const HP = [
     <p><a href="#/budget/abonnements">Abonnements</a> repère tout seul ce qui revient chaque mois.</p>`],
   ["Objectifs et projection", `<p>Un <a href="#/objectifs">objectif</a> est un montant, avec une date si tu veux, relié aux comptes qui y servent. Finanza calcule l'effort
     mensuel et te dit si tu es dans les temps.</p>
-    <p>La <a href="#/projection">projection</a> applique tes règles de calcul (rendement par type de compte, versements mensuels, inflation) pour estimer
-    ton patrimoine dans 5 à 40 ans. C'est une estimation, pas une promesse.</p>`],
+    <p>La <a href="#/projection">projection</a> suit ton plan du mois (paye, salaires à venir, dépenses planifiées) et tes règles de calcul pour estimer
+    ton patrimoine, dans 5 à 40 ans ou à la date d'un objectif. « Et si… » essaie d'autres montants sans rien enregistrer. C'est une estimation, pas une promesse.</p>
+    <p><a href="#/expatriation">Expatriation</a> compare des destinations : salaire net, coût de la vie, somme à avoir avant de partir. Elle s'affiche depuis <a href="#/reglages/pages">Pages et menu</a>.</p>`],
   ["Plan du mois", `<p>Le <a href="#/plan">plan du mois</a> part de ta paye : les charges, de quoi vivre, les dépenses planifiées, le coussin de sécurité, puis les placements.
     Une ligne se coche seule quand le virement apparaît dans tes comptes. Sans réglage, il utilise tes revenus et dépenses moyens ; précise-les dans <a href="#/plan/revenus">Revenus et charges</a>.</p>
     <p>Note ce qui est prévu (vacances, assurance, cadeaux) dans <a href="#/plan/planifiees">Dépenses planifiées</a> : la somme se répartit sur tes payes d'ici là.</p>`],

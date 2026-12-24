@@ -106,11 +106,14 @@ class FzChart {
     b.setAttribute("aria-label", b.title);
   }
 
-  /* d : { points:[{t,c,o?,h?,l?,v?}], key, ref, money, color:"auto"|"accent", span, live, fmt, height } */
+  /* d : { points:[{t,c,o?,h?,l?,v?}], key, ref, money, color:"auto"|"accent", span, live, fmt, height (ou une fonction : la courbe remplit la place de son cadre) }
+     Projection : points avec lo et hi (fourchette) et w (seconde ligne, en pointillé), marks:[{i,label}] (dates à repérer),
+     when(t) et extra(i, montant) pour l'infobulle. */
   set(d) {
     const pts = (d.points || []).map((p) => {
       const c = +p.c;
-      return { t: typeof p.t === "number" ? p.t : Date.parse(p.t), c, o: p.o != null ? +p.o : null, h: p.h != null ? +p.h : null, l: p.l != null ? +p.l : null, v: +p.v || 0 };
+      return { t: typeof p.t === "number" ? p.t : Date.parse(p.t), c, o: p.o != null ? +p.o : null, h: p.h != null ? +p.h : null, l: p.l != null ? +p.l : null, v: +p.v || 0,
+        ...(p.lo != null ? { lo: +p.lo, hi: +p.hi } : {}), ...(p.w != null ? { w: +p.w } : {}) };
     }).filter((p) => Number.isFinite(p.c) && Number.isFinite(p.t));
     const sameKey = this.key === d.key && this.d;
     this.d = { ...d, pts };
@@ -158,7 +161,7 @@ class FzChart {
   layout() {
     const W = Math.max(200, Math.round(this.box.clientWidth || 600));
     const a = this.d.auto || [200, 340, 0.36];          // hauteur selon la largeur : [min, max, ratio]
-    const H = this.d.height || Math.round(Math.min(a[1], Math.max(a[0], W * a[2])));
+    const H = (typeof this.d.height === "function" ? this.d.height() : this.d.height) || Math.round(Math.min(a[1], Math.max(a[0], W * a[2])));
     return { W, H };
   }
 
@@ -179,6 +182,7 @@ class FzChart {
   }
 
   fmtFull(t) {
+    if (this.d.when) return this.d.when(t);
     const d = new Date(t), span = (this.d.pts.at(-1).t - this.d.pts[0].t) / 864e5;
     return span <= 8 ? d.toLocaleString("fr-FR", { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
       : d.toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
@@ -236,8 +240,8 @@ class FzChart {
     ctx.font = `11px ${C.font}`;
     // largeur de l'axe de droite selon les libellés
     const items0 = candle ? this.candles(Math.floor(W / 6)) : pts;
-    const lo0 = Math.min(...items0.map((p) => (candle ? p.l : p.c)), ...(this.d.ref ? [this.d.ref] : []));
-    const hi0 = Math.max(...items0.map((p) => (candle ? p.h : p.c)), ...(this.d.ref ? [this.d.ref] : []));
+    const lo0 = Math.min(...items0.map((p) => (candle ? p.l : Math.min(p.c, p.lo ?? p.c, p.w ?? p.c))), ...(this.d.ref ? [this.d.ref] : []));
+    const hi0 = Math.max(...items0.map((p) => (candle ? p.h : Math.max(p.c, p.hi ?? p.c, p.w ?? p.c))), ...(this.d.ref ? [this.d.ref] : []));
     const R = Math.max(46, Math.ceil(Math.max(ctx.measureText(this.fmtV(hi0, true)).width, ctx.measureText(this.fmtV(lo0, true)).width)) + 18);
     const P = { l: 6, r: R, t: 12, b: 24 + VB };
     const x0 = P.l, x1 = W - P.r, y0 = P.t, y1 = H - P.b;
@@ -336,11 +340,34 @@ class FzChart {
       area.lineTo(xAt(n - 1), y1); area.lineTo(xAt(0), y1); area.closePath();
       const gr = ctx.createLinearGradient(0, y0, 0, y1);
       gr.addColorStop(0, fzcAlpha(col, 0.14)); gr.addColorStop(0.6, fzcAlpha(col, 0.05)); gr.addColorStop(1, fzcAlpha(col, 0));
-      ctx.fillStyle = gr; ctx.fill(area);
+      if (items[0].lo != null) {                       // fourchette, à la place du dégradé
+        const band = new Path2D();
+        items.forEach((q, i) => { if (i) band.lineTo(xAt(i), yAt(q.hi)); else band.moveTo(xAt(0), yAt(q.hi)); });
+        for (let i = n - 1; i >= 0; i--) band.lineTo(xAt(i), yAt(items[i].lo));
+        band.closePath();
+        ctx.fillStyle = fzcAlpha(col, 0.16); ctx.fill(band);
+      } else { ctx.fillStyle = gr; ctx.fill(area); }
+      if (items[0].w != null) {
+        ctx.strokeStyle = C.muted; ctx.lineWidth = 1.4; ctx.setLineDash([5, 4]); ctx.beginPath();
+        items.forEach((q, i) => { if (i) ctx.lineTo(xAt(i), yAt(q.w)); else ctx.moveTo(xAt(0), yAt(q.w)); });
+        ctx.stroke(); ctx.setLineDash([]);
+      }
       ctx.strokeStyle = col; ctx.lineWidth = 1.8; ctx.lineJoin = "round"; ctx.lineCap = "round";
       ctx.stroke(path);
     }
     ctx.restore();
+    // dates à repérer : un trait fin et son nom en haut
+    if (p >= 1) for (const m of this.d.marks || []) {
+      if (m.i <= 0 || m.i >= n) continue;
+      const x = Math.round(xAt(m.i)) + 0.5, y = yAt(items[m.i].c);
+      ctx.strokeStyle = C.line2; ctx.lineWidth = 1; ctx.setLineDash([2, 4]);
+      ctx.beginPath(); ctx.moveTo(x, y0 + 12); ctx.lineTo(x, y1); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(x, y, 3.5, 0, Math.PI * 2); ctx.fill();
+      const w = ctx.measureText(m.label).width;
+      ctx.fillStyle = C.ink; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+      ctx.fillText(m.label, Math.max(x0, Math.min(x1 - w, x - w / 2)), y0 + 7);
+      ctx.textBaseline = "middle";
+    }
     // dernier cours : trait pointillé + étiquette sur l'axe
     const ly = yAt(lastV);
     if (p >= 1 && ly >= y0 - 2 && ly <= y1 + 2) {
@@ -434,7 +461,7 @@ class FzChart {
     const when = g.candle && it.t2 && it.t2 !== it.t ? `${this.fmtFull(it.t)} → ${this.fmtFull(it.t2)}` : this.fmtFull(it.t);
     this.tip.innerHTML = g.candle
       ? `${esc(when)}<b>${f(it.c)}</b><span class="fzc-ohlc"><i>Ouv.</i>${f(it.o)}<i>Haut</i>${f(it.h)}<i>Bas</i>${f(it.l)}</span>${ch != null ? `<span class="${ch >= 0 ? "pos" : "neg"}">${ch >= 0 ? "+" : "−"}${Math.abs(ch).toFixed(2).replace(".", ",")} %</span>` : ""}`
-      : `${esc(when)}<b>${f(it.c)}</b>${ch != null && !this.d.noChange ? `<span class="${ch >= 0 ? "pos" : "neg"}">${ch >= 0 ? "+" : "−"}${Math.abs(ch).toFixed(2).replace(".", ",")} %</span>` : ""}${it.v && this.d.volFmt ? `<span class="muted"> · vol. ${this.d.volFmt(it.v)}</span>` : ""}`;
+      : `${esc(when)}<b>${f(it.c)}</b>${ch != null && !this.d.noChange ? `<span class="${ch >= 0 ? "pos" : "neg"}">${ch >= 0 ? "+" : "−"}${Math.abs(ch).toFixed(2).replace(".", ",")} %</span>` : ""}${it.v && this.d.volFmt ? `<span class="muted"> · vol. ${this.d.volFmt(it.v)}</span>` : ""}${this.d.extra ? this.d.extra(i, f) : ""}`;
     this.box.classList.add("on");
     const tw = this.tip.offsetWidth || 140, th = this.tip.offsetHeight || 50;
     let left = x + 14;
