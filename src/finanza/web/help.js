@@ -37,7 +37,9 @@ const HP = [
     <p><a href="#/paie">Paie</a> lit tes fiches de paye en PDF, de France et de la plupart des pays proposés. Vérifie toujours les montants lus : la mise en page change d'un logiciel de paie à l'autre.</p>`],
   ["IA locale", `<p><a href="#/reglages/ia">Réglages › IA locale</a> installe Ollama et le modèle adapté à ton PC. Elle classe les opérations inconnues et résume la veille. Elle peut se tromper :
     corrige une catégorie d'un clic dans Budget.</p>`],
-  ["Téléphone et plusieurs PC", `<p><a href="#/reglages/appareils">Réglages › Téléphone et autres PC</a> explique comment ouvrir Finanza depuis ton téléphone, et synchronise plusieurs PC par un dossier partagé et chiffré.</p>`],
+  ["Téléphone et plusieurs PC", `<p><a href="#/reglages/appareils">Réglages › Téléphone et autres PC</a> explique comment ouvrir Finanza depuis ton téléphone.</p>
+    <p data-comptes>Pour un autre PC, connecte-toi au même <a href="#/reglages/moncompte">compte Finanza</a> : tes comptes, tes analyses et tes réglages y reviennent, sans rien reconnecter.</p>
+    <p>Sans compte, plusieurs PC se synchronisent par un dossier partagé et chiffré.</p>`],
   ["Ce que Finanza fait seul", `<ul><li>Soldes des comptes reliés, opérations de la banque, relevés et fiches de paye qui arrivent dans tes dossiers.</li><li>Classement des opérations, plan du mois, avis sur les actions suivies, achats réguliers.</li>
     <li>Rappels, règles fiscales de ton pays, sauvegarde chaque jour, synchronisation et mises à jour.</li></ul><p>Il ne fait jamais de virement ni d'ordre de bourse : ça, c'est toi. Il travaille tant qu'il est ouvert ou lancé au démarrage de Windows.</p>`],
   ["Alertes", `<p><a href="#/reglages/alertes">Réglages › Alertes</a> : soldes à mettre à jour, cours qui franchit un prix, budget atteint, objectif atteint, impôts, achats réguliers, changement d'avis.
@@ -48,7 +50,8 @@ const HP = [
   ["Confidentialité et sécurité", `<p>Tout reste sur ton ordinateur, dans le dossier de données indiqué plus bas. Finanza n'a ni publicité, ni mesure d'audience.
     Les seules connexions sont celles des sources de données (que tu peux couper), de tes comptes reliés, et la vérification des mises à jour sur GitHub.</p>
     <p data-comptes>Le <a href="#/reglages/moncompte">compte Finanza</a> est facultatif. Il garde ton pseudo, ton e-mail si tu le donnes, ta langue, ton pays, ta version, ton système
-    et ton dernier jour d'activité, jamais tes finances. Sans compte, rien de tout cela n'est envoyé.</p>
+    et ton dernier jour d'activité. Tes finances y sont chiffrées par ton ordinateur : seuls ton mot de passe et ton code de secours les ouvrent, et personne ne peut te les redonner.
+    Sans compte, rien n'est envoyé.</p>
     <p>Finanza ne demande jamais tes identifiants de banque, et refuse les phrases de récupération et les clés privées des portefeuilles crypto.
     Le code de verrouillage se règle dans <a href="#/reglages/securite">Réglages › Sécurité</a>. Si tu l'oublies, touche <b>Code oublié ?</b>
     sur l'écran de verrouillage de ton PC : Windows Hello vérifie que c'est toi, puis tu en choisis un nouveau.</p>`],

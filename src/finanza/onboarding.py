@@ -15,6 +15,7 @@ KEY = "onboarding"
 STEPS = (
     {"id": "profil", "title": "Ton profil", "desc": "Ton prénom et ta devise."},
     {"id": "securite", "title": "Sécurité", "desc": "Le code qui protège tes données."},
+    {"id": "finanza", "title": "Compte Finanza", "desc": "Retrouve tout sur un autre appareil.", "option": True},
     {"id": "comptes", "title": "Tes comptes", "desc": "Relie ta banque ou saisis tes soldes."},
     {"id": "auto", "title": "Automatisations", "desc": "Fiches de paye, mises à jour, IA locale."},
 )
@@ -24,8 +25,9 @@ JOURNAL_MAX = 60
 
 
 class Onboarding:
-    def __init__(self, db: Database, ws: Workspace, pin_set: Callable[[], bool], accounts=None, cards=None, sources=None):
+    def __init__(self, db: Database, ws: Workspace, pin_set: Callable[[], bool], accounts=None, cards=None, sources=None, finanza=lambda: None):
         self.db, self.ws, self.pin_set, self.accounts, self.cards, self.sources = db, ws, pin_set, accounts, cards, sources
+        self.finanza = finanza                 # compte Finanza : True ouvert, False non, None quand les comptes n'existent pas
 
     def _load(self) -> dict:
         st = self.db.kv_get(KEY, None) or {}
@@ -46,6 +48,8 @@ class Onboarding:
             return bool(self.ws.profile()["name"])
         if sid == "securite":
             return bool(self.pin_set())
+        if sid == "finanza":
+            return bool(self.finanza())
         if sid == "pages":
             return len(self.ws.pages()) > 1
         if sid == "sources" and self.sources is not None:
@@ -62,6 +66,8 @@ class Onboarding:
         changed = False
         steps = []
         for s in STEPS:
+            if s["id"] == "finanza" and self.finanza() is None:
+                continue
             rec = st["steps"].get(s["id"]) or {}
             if not rec.get("done_at") and self._auto(s["id"]):          # fait ailleurs (Réglages…) : on le note une fois
                 rec = {"done_at": int(time.time()), "auto": True}
@@ -70,9 +76,11 @@ class Onboarding:
                 changed = True
             state = "done" if rec.get("done_at") else "skipped" if rec.get("skipped_at") else "todo"
             steps.append({**s, "state": state, "at": rec.get("done_at") or rec.get("skipped_at"), "auto": bool(rec.get("auto"))})
-        done = sum(1 for s in steps if s["state"] == "done")
-        nxt = next((s["id"] for s in steps if s["state"] == "todo"), None) \
-            or next((s["id"] for s in steps if s["state"] == "skipped"), None)
+        # une étape facultative passée est réglée ; arrivée après coup, elle ne rouvre pas une mise en route terminée
+        regle = lambda s: s["state"] == "done" or bool(s.get("option")) and (s["state"] == "skipped" or bool(st.get("finished_at")))      # noqa: E731
+        done = sum(1 for s in steps if regle(s))
+        nxt = next((s["id"] for s in steps if s["state"] == "todo" and not regle(s)), None) \
+            or next((s["id"] for s in steps if s["state"] == "skipped" and not regle(s)), None)
         finished = nxt is None
         if finished and not st.get("finished_at"):
             st["finished_at"] = int(time.time())

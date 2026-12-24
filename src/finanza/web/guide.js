@@ -13,6 +13,7 @@ const gdWhen = (t) => (t ? new Date(t * 1000).toLocaleDateString("fr-FR", { day:
 const gdWhenFull = (t) => new Date(t * 1000).toLocaleString("fr-FR", { dateStyle: "medium", timeStyle: "short" });
 const gdStep = (id) => GD.st.steps.find((s) => s.id === id);
 const gdTitle = (id) => (id && gdStep(id) ? gdStep(id).title : "");
+const gdGo = (id) => { GD.cur = id; gdDraw(); };
 
 async function gdLoad() { GD.st = await api("/onboarding"); return GD.st; }
 
@@ -65,6 +66,17 @@ function gdDraw() {
     box.querySelector("#gd_end").focus();
     return;
   }
+  if (GD.cur === "compte") {                                  // un compte existant : ses données remplissent toutes les étapes
+    box.innerHTML = `${gdRail()}<section class="gd-main">
+      <header class="gd-head"><span class="gd-of">Compte Finanza</span><button class="icon-btn" type="button" id="gd_x" title="Terminer plus tard" aria-label="Terminer plus tard">${shIcon("close")}</button></header>
+      <div class="gd-body"><h2 id="gd_t">Retrouver mes données</h2><div id="gd_step"></div></div>
+      <footer class="gd-foot"><button class="btn secondary" type="button" id="gd_prev">Retour</button></footer></section>`;
+    gdWireRail(box);
+    box.querySelector("#gd_x").addEventListener("click", gdClose);
+    box.querySelector("#gd_prev").addEventListener("click", () => gdGo(s.next || s.steps[0].id));
+    mcGuide(box.querySelector("#gd_step")).then(() => { const f = box.querySelector("#gd_step input"); if (f) f.focus({ preventScroll: true }); }).catch((e) => toast(e.message));
+    return;
+  }
   const st = gdStep(GD.cur);
   const i = s.steps.indexOf(st);
   box.innerHTML = `${gdRail()}<section class="gd-main">
@@ -87,19 +99,19 @@ function gdDraw() {
   const step = GD_STEPS[st.id];
   const pane = box.querySelector("#gd_step");
   Promise.resolve(step.draw(pane)).then(() => {
-    const f = pane.querySelector("input:not([disabled]), select, button");
+    const f = pane.querySelector("input:not([disabled]):not([type=checkbox])") || pane.querySelector("select, button");
     (f || ok).focus({ preventScroll: true });
   });
   ok.addEventListener("click", async () => {
     ok.disabled = true;
     try {
-      if (step.save) await step.save(pane);
+      if (step.save && (await step.save(pane)) === false) { ok.disabled = false; return; }
       await gdAct(st.id, "done");
     } catch (e) { toast(e.message); ok.disabled = false; }
   });
 }
 function gdWireRail(box) {
-  box.querySelectorAll("[data-gd-go]").forEach((b) => b.addEventListener("click", () => { GD.cur = b.dataset.gdGo; gdDraw(); }));
+  box.querySelectorAll("[data-gd-go]").forEach((b) => b.addEventListener("click", () => gdGo(b.dataset.gdGo)));
 }
 async function gdAct(id, action) {
   GD.st = await send(`/onboarding/${id}`, "POST", { action });
@@ -115,7 +127,9 @@ const GD_STEPS = {
       const pr = state.profile = await api("/profile");
       const known = GD_CURRENCIES.some(([c]) => c === pr.currency);
       const pays = await api("/pays");
-      p.innerHTML = `<p class="gd-lead">Comment t'appeler, ton pays (taux d'épargne et fiscalité appliqués aux calculs) et ta monnaie.</p>
+      p.innerHTML = `${state.comptes && !pr.name ? `<div class="gd-alt">${shIcon("user")}<b>Déjà un compte Finanza ?</b>
+          <button class="btn secondary small" type="button" id="gd_has">Se connecter</button></div>` : ""}
+        <p class="gd-lead">Comment t'appeler, ton pays (taux d'épargne et fiscalité appliqués aux calculs) et ta monnaie.</p>
         <form class="gd-form" id="gd_pf" autocomplete="off">
           <label for="gd_n">Prénom</label><input id="gd_n" maxlength="30" value="${esc(pr.name)}" placeholder="Ton prénom">
           <label for="gd_p">Pays</label><select id="gd_p">${pays.map((c) => `<option value="${c.code}" ${c.code === pr.country ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
@@ -127,6 +141,8 @@ const GD_STEPS = {
         if (c && [...sel.options].some((o) => o.value === c.currency)) sel.value = c.currency;
       });
       p.querySelector("#gd_pf").addEventListener("submit", (e) => { e.preventDefault(); $("#gd_ok").click(); });
+      const has = p.querySelector("#gd_has");
+      if (has) has.addEventListener("click", () => gdGo("compte"));
     },
     async save(p) {
       const name = p.querySelector("#gd_n").value.trim();
@@ -147,7 +163,7 @@ const GD_STEPS = {
             <small>${st.passkeys ? "Activé sur cet appareil." : st.passkey_ok ? "Facultatif : déverrouiller sans taper le code."
               : "Facultatif. Disponible quand Finanza est ouvert depuis une adresse https (accès à distance)."}</small></span>
             ${!st.passkeys && st.passkey_ok ? `<button class="btn secondary small" type="button" id="gd_pk">Activer</button>` : ""}</li>
-          <li class="ok">${shIcon("device")}<span><b>Données sur ce PC</b><small>Rien n'est envoyé ailleurs.</small></span></li>
+          <li class="ok">${shIcon("device")}<span><b>Données sur ce PC</b><small>Rien ne part ailleurs sans ton accord.</small></span></li>
         </ul>`;
       const pk = p.querySelector("#gd_pk");
       if (pk) pk.addEventListener("click", async () => {
@@ -185,6 +201,7 @@ GD_STEPS.comptes = {
   },
 };
 GD_STEPS.auto = OU_GD;
+GD_STEPS.finanza = MC_GD;
 
 /* ---------- carte sur la première page ---------- */
 async function gdCard(app) {

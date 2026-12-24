@@ -87,7 +87,7 @@ async function rgHome(pane) {
       rgLink("securite", "lock", [s.passkeys ? "Code et biométrie" : "Code à 6 chiffres"]),
       rgLink("sauvegarde", "box", rgDay(s.backup)),
       rgLink("appareils", "device", s.sync_check ? ["À vérifier", "mid"] : [s.sync ? "Synchronisé" : ""]),
-      ...(state.comptes ? [rgLink("moncompte", "user", [s.account || "Facultatif"], !!s.account)] : [])])}
+      ...(state.comptes ? [rgLink("moncompte", "user", s.account_check ? ["À vérifier", "mid"] : [s.account || "Facultatif"], !!s.account && !s.account_check)] : [])])}
     ${card("Application", [
       rgLink("pages", "grid", many(state.pages.length, "page", "pages")),
       rgLink("ia", "chip"),
@@ -118,7 +118,7 @@ async function rgHome(pane) {
     try { localStorage.setItem("fzLang", state.profile.lang); } catch { /* rien */ }
     location.reload();
   });
-  pane.querySelectorAll("[data-theme-pick]").forEach((b) => b.addEventListener("click", () => shSetTheme(b.dataset.themePick)));
+  pane.querySelectorAll("[data-theme-pick]").forEach((b) => b.addEventListener("click", () => { shSetTheme(b.dataset.themePick); save({ theme: b.dataset.themePick }); }));
   if ($("#rg_go")) $("#rg_go").addEventListener("click", () => gdOpen());
   api("/ia").then((i) => {                                   // demande à Ollama : la page ne l'attend pas
     const v = pane.querySelector('[data-rg="ia"]');

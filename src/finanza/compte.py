@@ -113,7 +113,9 @@ class Compte:
         return {k: v for k, v in o.items() if v and (k != "pays" or re.fullmatch("[A-Z]{2}", v))}
 
     def state(self) -> dict:
-        return {"enabled": bool(serveur()), "account": self.compte(), "sends": self.infos(), "privacy": serveur() + "/confidentialite" if serveur() else "",
+        c = self.compte()
+        return {"enabled": bool(serveur()), "account": c, "sends": self.infos(), "privacy": serveur() + "/confidentialite" if serveur() else "",
+                "admin": serveur() + "/admin" if c and c.get("admin") else "",
                 "donnees": self.donnees.state() if self.donnees else {"etat": "off"}}
 
     def compte(self) -> Optional[dict]:

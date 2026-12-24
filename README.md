@@ -37,7 +37,8 @@ Pour enlever Finanza : **Désinstaller Finanza**, dans son dossier, ou la liste 
 - **Fiches de paye** : lues en PDF sur ton PC, pour la France et 13 autres pays, toutes seules si tu le souhaites.
 - **Veille** : l'actualité de tes sociétés et de l'économie, résumée chaque matin par une **IA locale** facultative (Ollama) que Finanza installe et règle.
 - **Facultatif** : marché crypto, achats réguliers (DCA) avec simulateur, notifications sur le téléphone.
-- **Plusieurs PC** : synchronisation par un dossier partagé, chiffrée avec ta phrase secrète.
+- **Compte Finanza**, facultatif : tes comptes, tes analyses et tes réglages reviennent sur un autre PC, sans rien reconnecter. Tout est chiffré sur ton ordinateur avant de partir ; le serveur ne peut rien lire.
+- **Plusieurs PC sans compte** : synchronisation par un dossier partagé, chiffrée avec ta phrase secrète.
 - **Ton pays** : taux de l'épargne réglementée, fiscalité des gains et inflation de ton pays ; rendements calculés automatiquement d'après les marchés.
 - **7 langues** (français, anglais, espagnol, allemand, italien, portugais, néerlandais), choisies à l'installation ; affichage en euros ou en dollars d'un clic.
 - **Alertes** : notifications Windows quand un solde est à mettre à jour, qu'un cours franchit un prix, qu'un budget ou un objectif est atteint, qu'une date d'impôts approche ou qu'un avis change.
@@ -79,7 +80,7 @@ Ou directement sur [GitHub](https://github.com/Charly-IT/Finanza-public/issues).
 
 ## Principes
 
-- **Local** : un petit serveur sur ton ordinateur, une base SQLite. Rien n'est envoyé ailleurs, sauf ce que tu actives : synchronisation (fichier chiffré), notifications sur le téléphone et compte Finanza (facultatif, sans aucune donnée financière : voir [comptes/](comptes/LISEZMOI.md)).
+- **Local** : un petit serveur sur ton ordinateur, une base SQLite. Rien n'est envoyé ailleurs, sauf ce que tu actives : synchronisation (fichier chiffré), notifications sur le téléphone et compte Finanza (facultatif ; tes données y sont chiffrées de bout en bout : voir [comptes/](comptes/LISEZMOI.md)).
 - **Gratuit** : uniquement des sources de données et des bibliothèques gratuites.
 - **Lecture seule** : Finanza lit tes comptes et calcule. Il ne passe aucun ordre, aucun virement.
 

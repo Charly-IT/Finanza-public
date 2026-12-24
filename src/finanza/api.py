@@ -78,7 +78,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     acc = Accounts(db)
     src = Sources(db)
     cards = Cards(db)
-    onb = Onboarding(db, ws, guard_.configured, acc, cards, src)
+    onb = Onboarding(db, ws, guard_.configured, acc, cards, src, lambda: None if not serveur_comptes() else bool(compte.compte()))
     bk = Backups(db)
     bud = Budget(db)
     goals = Goals(db, acc)
@@ -268,7 +268,8 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     @app.get("/api/health")
     def health():
-        return {"ok": True, "version": __version__, "comptes": bool(serveur_comptes()), "lang": ws.profile()["lang"]}
+        p = ws.profile()
+        return {"ok": True, "version": __version__, "comptes": bool(serveur_comptes()), "lang": p["lang"], "theme": p["theme"]}
 
     @app.get("/api/auth/status")
     def auth_status(request: Request):
@@ -663,13 +664,15 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     @app.get("/api/reglages")
     def settings_home():
         """Où en est chaque réglage, en une seule lecture et sans rien demander à Internet."""
-        b, sy, copies, steps = bank.state(), sync.state(), bk.list()["items"], onb.status()
+        b, sy, copies, steps, cf = bank.state(), sync.state(), bk.list()["items"], onb.status(), compte.state()
+        suit = cf["donnees"]["etat"]
         return {"accounts": len(acc.list()), "banks": [s["bank"] for s in b["sessions"]],
                 "bank_check": bool(b["lost"] or b["error"] or b["same"] or any(s["ended"] for s in b["sessions"])),
                 "imports": bool(watch.state()["rules"]) or paie.state()["watch"]["on"],
                 "alerts": any(r["on"] for r in alerts.state()["rules"]), "sources": sum(1 for s in src.list() if s["installed"]),
                 "passkeys": len(guard_.passkeys()), "backup": copies[0]["at"] if copies else None,
-                "sync": sy["on"], "sync_check": bool(sy.get("error")), "account": (compte.state()["account"] or {}).get("pseudo"),
+                "sync": sy["on"] or suit == "on", "sync_check": bool(sy.get("error")), "account": (cf["account"] or {}).get("pseudo"),
+                "account_check": bool(cf["account"]) and (suit != "on" or bool(cf["donnees"]["error"]) or not cf["donnees"]["note"]),
                 "update": upd.known(), "guide": {k: steps[k] for k in ("done", "total", "finished")}}
 
     # --- mise en route -------------------------------------------------------------------------
@@ -1006,7 +1009,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     @app.get("/api/synchro")
     def sync_get():
-        return sync.state()
+        return {**sync.state(), "compte": donnees.state()["etat"] == "on"}
 
     @app.post("/api/synchro/dossier")
     def sync_look(body: dict):

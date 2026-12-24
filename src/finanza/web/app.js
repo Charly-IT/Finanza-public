@@ -92,7 +92,7 @@ async function apiFetch(path, opts = {}) {
 const api = apiFetch;
 const send = (path, method, data) => api(path, { method, body: JSON.stringify(data ?? {}) });
 
-/* ---------- thèmes (gardés sur l'appareil) ---------- */
+/* ---------- thèmes : chaque appareil garde le sien ; le dernier choisi est proposé à un nouvel appareil ---------- */
 const SH_THEMES = [
   { id: "dark", name: "Améthyste", light: false, bg: "#0e0d11", sw: ["#0e0d11", "#1f1d24", "#cfa6df"] },
   { id: "oled", name: "Minuit", light: false, bg: "#000000", sw: ["#000000", "#151518", "#d9d9de"] },
@@ -309,14 +309,17 @@ function shLang(l) {
   return true;
 }
 (async () => {
+  let h = {}, premier = false;                               // premier : ce navigateur n'a encore choisi aucun thème
+  try { premier = !localStorage.getItem("finanzaTheme"); } catch { /* rien */ }
   shSetTheme(shTheme());
-  let h = {};
   try { h = await (await fetch("/api/health")).json(); } catch { /* hors ligne */ }
+  if (premier && h.theme) shSetTheme(h.theme);
   state.version = h.version || ""; state.comptes = !!h.comptes;
   verSeen(h.version, true);
   if (VER.busy || shLang(h.lang)) return;
   if (typeof lkBoot === "function") await lkBoot();
   await render();
+  if (!premier && !h.theme && shTheme() !== "dark") send("/profile", "PUT", { theme: shTheme() }).catch(() => {});      // choisi avant que le thème ne suive les données
   if (typeof gdBoot === "function") await gdBoot();
   nvBoot();
   updBanner();

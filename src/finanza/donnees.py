@@ -40,6 +40,7 @@ BANQUE = ("app_id", "app_name", "sessions", "synced_at", "last_sync")
 DEPART = ("started_at", "finished_at", "hidden", "steps")
 PERSO = ("accounts", "tx", "goals", "dca", "paie", "suivi")    # de quoi dire si cet ordinateur contient déjà quelque chose
 VITE, NORMAL, LENT = 90, 300, 1800                             # secondes entre deux passages : après un changement, app ouverte, app en fond
+OUBLI = 90                                                     # jours : un appareil qui ne vient plus sort de la liste
 
 COURANT: Optional["Donnees"] = None                            # celles de l'app en marche, pour le lanceur
 
@@ -142,7 +143,9 @@ class Donnees:
         c, a = self._conf(), self.compte.compte()
         if not a or not c or _k(c["pseudo"]) != _k(a["pseudo"]):
             return {"etat": "off"}
-        app = [{"nom": x.get("nom") or "PC", "vu": x.get("vu"), "ici": i == c["id"]} for i, x in (c.get("appareils") or {}).items()]
+        vieux = (dt.date.today() - dt.timedelta(days=OUBLI)).isoformat()
+        app = [{"nom": x.get("nom") or "PC", "vu": x.get("vu"), "ici": i == c["id"]} for i, x in (c.get("appareils") or {}).items()
+               if i == c["id"] or str(x.get("vu") or "") >= vieux]
         return {"etat": "attente" if c["etat"] == "choix" and c.get("garder") else c["etat"], "at": c.get("at"), "error": c.get("error"), "note": bool(c.get("note")), "vide": bool(c.get("vide")),
                 "attente": bool(c.get("pousse")), "appareils": sorted(app, key=lambda x: (not x["ici"], x["nom"]))}
 
@@ -199,6 +202,7 @@ class Donnees:
         self.compte.appel("PUT", "/v1/donnees/cles", {"action": action, "mdp": enfermer(kek, "mdp", pseudo, cle),
                                                       "secours": enfermer(cle_code(pseudo, code), "secours", pseudo, cle)})
 
+    @atomic
     def _poser_conf(self, pseudo: str, etat: str, **new) -> dict:
         c = {"id": secrets.token_hex(6), "pseudo": pseudo, "etat": etat, "version": 0, "note": True, "appareils": {}, **new}
         self.db.kv_set(CONF, c)

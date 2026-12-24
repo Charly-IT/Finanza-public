@@ -409,13 +409,15 @@ async function setDevices(pane) {
               <a class="btn secondary small" href="https://tailscale.com/download" target="_blank" rel="noopener">Ouvrir Tailscale</a></li>
             <li><b>Lance cette commande dans un terminal du PC</b><span class="rg-copy"><code>tailscale serve --bg ${esc(port)}</code><button class="btn secondary small" type="button" id="ou_cp">Copier</button></span></li>
             <li><b>Ouvre sur le téléphone l'adresse en .ts.net qui s'affiche</b><p>Ajoute-la à l'écran d'accueil. Seuls tes appareils peuvent l'ouvrir, et ton code reste demandé.</p></li></ol>`}</section>
-    <section class="card" id="ou_sy"><div class="card-h"><h2>Autres PC</h2>${s.on ? `<span class="pill ${s.error ? "gd-sk" : "gd-ok"}">${s.error ? "À vérifier" : "Synchronisé"}</span>` : ""}</div>
+    <section class="card" id="ou_sy"><div class="card-h"><h2>Autres PC</h2>${s.on || s.compte ? `<span class="pill ${s.error ? "gd-sk" : "gd-ok"}">${s.error ? "À vérifier" : "Synchronisé"}</span>` : ""}</div>
       ${s.on ? `${s.error ? `<p class="neg small">${esc(s.error)}</p>` : ""}
           <ul class="rg-l"><li><div class="rg-r">${shIcon("pc")}<span class="t"><span translate="no">${esc(s.device)}</span></span><span class="rg-v">Ce PC</span></div></li>${s.peers.map((p) => `<li><div class="rg-r">${shIcon("pc")}<span class="t"><span translate="no">${esc(p.name)}</span><small>Vu le ${new Date(p.at * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</small></span></div></li>`).join("")}</ul>
           <p class="muted small">Dossier : <code>${esc(s.folder)}</code><br>${s.at ? `Dernier passage : ${new Date(s.at * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}. ` : ""}Finanza synchronise toutes les 2 minutes.</p>
           <div class="actions"><button class="btn secondary small" type="button" id="ou_sn">${shIcon("sync")}Synchroniser maintenant</button><button class="btn secondary small" type="button" id="ou_so">Arrêter</button></div>`
-        : `<p>Garde les mêmes données sur plusieurs PC, sans compte ni serveur.</p>
-          ${rgMore("Synchroniser un autre PC", `<p class="muted small">Choisis un dossier déjà partagé entre tes PC (Syncthing, Google Drive, Dropbox, réseau…) et la même phrase secrète partout. Le fichier déposé est chiffré : le service de partage ne peut pas le lire.</p>
+        : s.compte ? `<ul class="rg-l"><li><a class="rg-r" href="#/reglages/moncompte">${shIcon("user")}<span class="t">Par ton compte Finanza</span>${shIcon("next")}</a></li></ul>`
+        : `${state.comptes ? `<p>Connecte-toi au même compte Finanza sur chaque PC : tes données et tes réglages y reviennent, sans rien reconnecter.</p>
+          <div class="actions"><a class="btn secondary small" href="#/reglages/moncompte">Mon compte</a></div>` : `<p>Garde les mêmes données sur plusieurs PC, sans compte ni serveur.</p>`}
+          ${rgMore(state.comptes ? "Sans compte, par un dossier partagé" : "Synchroniser un autre PC", `<p class="muted small">Choisis un dossier déjà partagé entre tes PC (Syncthing, Google Drive, Dropbox, réseau…) et la même phrase secrète partout. Le fichier déposé est chiffré : le service de partage ne peut pas le lire.</p>
           <form class="rg-f" id="ou_sf" autocomplete="off"><label class="wide">Dossier partagé<input name="f" placeholder="C:\\Users\\…\\Partage" spellcheck="false" required></label>
             <label class="wide">Phrase secrète (12 caractères au moins)<input name="p" type="password" minlength="12" autocomplete="new-password" required></label><button class="btn" type="submit">Activer</button></form><div id="ou_sm"></div>
           <p class="muted small">Garde cette phrase : sans elle, le fichier est illisible. Le code, les clés de banque et de plateformes ne sont jamais copiés.</p>`)}`}</section>`;
@@ -426,6 +428,7 @@ async function setDevices(pane) {
     bkConfirm($("#ou_so"), "Arrêter la synchronisation ?", async () => { await api("/synchro", { method: "DELETE" }); toast("Synchronisation arrêtée. Tes données restent sur ce PC."); setDevices(pane); });
     return;
   }
+  if (s.compte) return;
   const f = $("#ou_sf"), go = async (mode) => {
     try { await send("/synchro", "POST", { folder: ouV(f, "f"), phrase: ouV(f, "p"), mode }); toast("Synchronisation activée."); location.hash = "#/reglages/appareils"; location.reload(); } catch (e) { toast(e.message); }
   };

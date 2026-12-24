@@ -44,6 +44,7 @@ def _layout_key(page: str) -> str:
 
 
 LANGS = ("fr", "en", "es", "de", "it", "pt", "nl")
+THEMES = ("dark", "oled", "light", "glass")
 
 
 def _install_lang() -> str:
@@ -190,7 +191,7 @@ class Workspace:
     def profile(self) -> dict:
         pr = self.db.kv_get("profile", None) or {}
         return {"name": str(pr.get("name") or ""), "currency": pr.get("currency") or "EUR", "country": pr.get("country") or "FR",
-                "lang": pr.get("lang") or _install_lang()}
+                "lang": pr.get("lang") or _install_lang(), "theme": pr.get("theme") or ""}
 
     @atomic
     def profile_save(self, body: dict) -> dict:
@@ -214,6 +215,10 @@ class Workspace:
             if body["lang"] not in LANGS:
                 raise ValueError("Langue non prise en charge.")
             pr["lang"] = body["lang"]
+        if "theme" in body:                                    # celui d'un nouvel appareil ; chacun peut ensuite en choisir un autre
+            if body["theme"] not in THEMES:
+                raise ValueError("Thème inconnu.")
+            pr["theme"] = body["theme"]
         self.db.kv_set("profile", pr)
         return self.profile()
 
