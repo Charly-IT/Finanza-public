@@ -2,6 +2,18 @@
    Une entrée par version qui apporte quelque chose, la plus récente d'abord. Une version de corrections n'en a pas : rien ne s'ouvre.
    Une entrée : v, deux dessins (NV_ART) avec leur légende, un bouton facultatif, et des parties de trois points, tous vrais et courts. */
 const NV = [
+  { v: "1.16.0", art: [["rel", "Relevés de banque"], ["col", "Colonnes au choix"]], go: ["#/budget/importer", "Importer un relevé"], parts: [
+    { cat: "Budget", t: "Le relevé de ta banque en CSV, Excel, OFX ou QIF",
+      p: "Télécharge tes opérations depuis l'espace client de ta banque : Finanza reconnaît les colonnes, dans sept langues.",
+      l: [["list", "Colonnes au choix", "Format inconnu ? Montre la date, le libellé et le montant : Finanza s'en souvient."],
+        ["sync", "Import annulable", "Un mauvais fichier ? « Derniers imports » retire ses opérations."],
+        ["shield", "Toujours sans doublon", "Même si tu changes de format de fichier d'un mois à l'autre."]] },
+    { up: true, cat: "Placements", t: "Le fichier de ton courtier, en CSV ou en Excel",
+      p: "Les colonnes sont reconnues dans les sept langues de Finanza.",
+      l: [["trend", "Relevé Interactive Brokers", "Le relevé d'activité complet est lu tel quel."],
+        ["bars", "Classeurs Excel", "Les fichiers .xlsx et .xls s'importent directement."],
+        ["coins", "Prix de revient", "Repris du fichier, ou calculé depuis le montant investi."]] },
+  ] },
   { v: "1.15.0", art: [["maj", "Mise à jour en arrière-plan"], ["code", "Code oublié"]], go: ["#/reglages/maj", "Régler les mises à jour"], parts: [
     { cat: "Mises à jour", t: "Finanza se met à jour sans te déranger",
       p: "Les nouvelles versions s'installent en arrière-plan, quand tu n'utilises pas Finanza. Cette fenêtre te montre ensuite ce qui a changé.",
@@ -28,6 +40,8 @@ const NV = [
 
 /* Les dessins, aux couleurs du thème (220 × 128) */
 const NV_ART = {
+  rel: `<rect class="nv-c0" x="30" y="8" width="138" height="88" rx="11"/><rect class="nv-c1" x="44" y="20" width="138" height="92" rx="11"/><rect class="nv-f" x="56" y="31" width="13" height="13" rx="4"/><rect class="nv-t1" x="56" y="52" width="54" height="5" rx="2.5"/><rect class="nv-t2" x="137" y="52" width="33" height="5" rx="2.5"/><rect class="nv-t1" x="56" y="65" width="54" height="5" rx="2.5"/><rect class="nv-t2" x="137" y="65" width="33" height="5" rx="2.5"/><rect class="nv-t1" x="56" y="78" width="54" height="5" rx="2.5"/><rect class="nv-t2" x="137" y="78" width="33" height="5" rx="2.5"/><rect class="nv-t1" x="56" y="91" width="54" height="5" rx="2.5"/><rect class="nv-t2" x="137" y="91" width="33" height="5" rx="2.5"/><circle class="nv-bd" cx="182" cy="106" r="19"/><path class="nv-ok" d="M182 98v13m-5-5 5 5 5-5"/>`,
+  col: `<rect class="nv-c1" x="34" y="12" width="152" height="100" rx="11"/><rect class="nv-t2" x="48" y="25" width="32" height="10" rx="4"/><rect class="nv-f" x="94" y="25" width="32" height="10" rx="4"/><rect class="nv-t2" x="140" y="25" width="32" height="10" rx="4"/><rect class="nv-t1" x="48" y="45" width="32" height="7" rx="3.5"/><rect class="nv-t2" x="94" y="45" width="32" height="7" rx="3.5"/><rect class="nv-t1" x="140" y="45" width="32" height="7" rx="3.5"/><rect class="nv-t1" x="48" y="60" width="32" height="7" rx="3.5"/><rect class="nv-t2" x="94" y="60" width="32" height="7" rx="3.5"/><rect class="nv-t1" x="140" y="60" width="32" height="7" rx="3.5"/><rect class="nv-t1" x="48" y="75" width="32" height="7" rx="3.5"/><rect class="nv-t2" x="94" y="75" width="32" height="7" rx="3.5"/><rect class="nv-t1" x="140" y="75" width="32" height="7" rx="3.5"/><rect class="nv-t1" x="48" y="90" width="32" height="7" rx="3.5"/><rect class="nv-t2" x="94" y="90" width="32" height="7" rx="3.5"/><rect class="nv-t1" x="140" y="90" width="32" height="7" rx="3.5"/><circle class="nv-bd" cx="182" cy="106" r="19"/><path class="nv-ok" d="m177.5 106.3 3.2 3.2 6-6.3"/>`,
   maj: `<rect class="nv-c0" x="30" y="8" width="138" height="88" rx="11"/><rect class="nv-c1" x="44" y="20" width="138" height="92" rx="11"/>
     <rect class="nv-f" x="56" y="31" width="13" height="13" rx="4"/><rect class="nv-t2" x="75" y="35" width="32" height="5" rx="2.5"/><rect class="nv-t1" x="56" y="54" width="46" height="8" rx="4"/>
     <path class="nv-ar" d="M56 100V94C68 92 76 95 88 88S110 86 122 78 148 76 170 62V100Z"/><path class="nv-li" pathLength="1" d="M56 94C68 92 76 95 88 88S110 86 122 78 148 76 170 62"/>

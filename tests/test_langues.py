@@ -73,6 +73,8 @@ def _server_texts() -> list:
             if isinstance(n, ast.JoinedStr):
                 skip.update(map(id, n.values))
         name = f.relative_to(ROOT).as_posix()
+        if name in ("releves.py", "brokers.py"):          # noms de colonnes des banques et des courtiers, dans toutes les langues : jamais affichés
+            skip.update(id(x) for n in tree.body if isinstance(n, ast.Assign) for x in ast.walk(n))
         shown = {id(x) for n in ast.walk(tree) if isinstance(n, ast.Raise) for x in ast.walk(n)}       # messages d'erreur : affichés tels quels
         for n in ast.walk(tree):
             if isinstance(n, ast.JoinedStr):

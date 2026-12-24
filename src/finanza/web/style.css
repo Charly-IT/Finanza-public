@@ -1898,6 +1898,14 @@ body.fzg-edit .cd-x { display: inline-flex; }
 .bu-add { margin-top: 1rem; }
 .bu-add summary { cursor: pointer; font-size: .88rem; color: var(--ink-2); margin-bottom: .6rem; }
 .bu-imp { grid-template-columns: minmax(0, 1fr) auto; }
+.bu-fix .al-sw { margin-top: .7rem; }
+.bu-cols { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+.bu-cols table { border-collapse: collapse; font-size: .78rem; }
+.bu-cols th { padding: .4rem; border-bottom: 1px solid var(--line); }
+.bu-cols th select { field-sizing: content; width: auto; min-width: max(104px, 100%); font-size: .8rem; }
+.bu-cols td { padding: .3rem .6rem; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.bu-cols tr:first-child td { font-weight: 600; color: var(--ink); }
+#bu_prev[aria-busy] { opacity: .6; }
 .bu-pv { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--line); }
 .bu-pv p { margin: 0 0 .4rem; }
 .bu-sugg { display: flex; flex-wrap: wrap; gap: .4rem; }
@@ -2040,8 +2048,9 @@ i.in { background: var(--good); } i.out { background: var(--accent); }
 .bu-wdir { display: flex; gap: .4rem; }
 .bu-wdir input { flex: 1; min-width: 0; }
 .bu-wr li, .bu-wl li { grid-template-columns: minmax(0, 1fr) auto; }
-.bu-wr small, .bu-wl small { word-break: break-all; }
+.bu-wr small, .bu-wl small { overflow-wrap: anywhere; }
 .bu-wl .r { text-align: right; }
+.bu-un li { grid-template-columns: minmax(0, 1fr) auto auto; }
 @media (max-width:900px) { .bu-wf { grid-template-columns: 1fr; } }
 .sr-imp { display: flex; align-items: center; gap: .7rem; flex-wrap: wrap; margin-top: .7rem; }
 .sr-ipv li { grid-template-columns: minmax(0, 1fr) 110px; }
@@ -2489,7 +2498,7 @@ b, strong, th { font-weight: 600; }
 .nv-body section + section { margin-top: 24px; padding-top: 24px; border-top: 1px solid var(--line); }
 .nv-k { display: flex; align-items: center; gap: .55rem; margin: 0 0 .5rem; font-size: .8rem; font-weight: 600; color: var(--muted); }
 .nv-k .pill { background: var(--accent); color: var(--on-accent); }
-.nv-k .pill.up { background: var(--card-hi); color: var(--ink-2); }
+.nv-k .pill.up { background: var(--line); color: var(--ink-2); }
 .nv-body h3 { margin: 0 0 .35rem; font-size: 1.3rem; font-weight: 600; letter-spacing: -.02em; line-height: 1.25; text-wrap: balance; }
 .nv-body h3 + p { margin: 0 0 .95rem; font-size: .92rem; line-height: 1.5; color: var(--ink-2); text-wrap: pretty; }
 .nv-body ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }

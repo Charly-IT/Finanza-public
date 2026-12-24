@@ -2,6 +2,20 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 1.16.0
+
+Relevés de banque en CSV, Excel, OFX ou QIF.
+
+- **Relevés de banque** : Finanza reconnaît les relevés de banques de France, de Belgique, de Suisse, d'Allemagne, d'Autriche, d'Espagne, d'Italie, du Portugal, des Pays-Bas, d'Irlande, du Royaume-Uni, des États-Unis et du Canada. Les fichiers Excel (.xlsx et .xls), OFX et QIF se lisent aussi.
+- **Choisir les colonnes** : si ta banque n'est pas reconnue ou si une colonne est mal lue, indique où sont la date, le libellé et le montant. Finanza s'en souvient pour les relevés suivants. Une case inverse le sens des montants, pour les cartes qui écrivent les achats en positif.
+- **Derniers imports** : un import s'annule d'un clic, avec toutes ses opérations.
+- **Doublons** : une opération importée en CSV puis en OFX n'est comptée qu'une fois. Un paiement annulé ou refusé par la banque n'est plus compté, et les frais de Revolut le sont.
+- **Solde** : il est repris sur davantage de relevés, et jamais quand le fichier ne donne que celui du début du mois.
+- **Dates et montants** : « 12/22/2026 », « 20261222 », « 1'250.33 » ou « 2.460,00 » sont lus selon le pays et le reste du fichier.
+- **Courtiers** : le fichier de positions s'importe aussi en Excel et dans les sept langues, avec le relevé complet d'Interactive Brokers.
+- **Import automatique** : le dossier surveillé prend aussi les OFX, les QIF, et les fichiers Excel d'un format déjà importé une fois.
+- **Installateur** : les propriétés du fichier affichent la version et l'éditeur.
+
 ## 1.15.1
 
 Dossier d'installation rangé.

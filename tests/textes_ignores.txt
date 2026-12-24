@@ -44,16 +44,6 @@ security.py | Verrou réinitialisé
 security.py | Base introuvable
 
 # mots cherchés dans les relevés de banque, les exports de courtier, les fiches de paye et les titres de presse
-brokers.py | nombre de titres
-brokers.py | prix de revient
-brokers.py | cours de revient
-brokers.py | montant investi
-brokers.py | montant achat
-budget.py | date de l'operation
-budget.py | date de comptabilisation
-budget.py | nature de l'operation
-budget.py | montant en euros
-budget.py | montant (eur)
 paie.py | bulletin de (?:
 paie.py | total (?:de )?abonos
 paie.py | preleve a la source

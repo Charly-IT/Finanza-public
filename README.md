@@ -26,7 +26,7 @@ Pour enlever Finanza : **Désinstaller Finanza**, dans son dossier, ou la liste 
   (Binance, Coinbase, Kraken, Bitpanda, OKX, KuCoin, Bitstamp) avec une clé en lecture seule, relevés importés tout seuls depuis ton dossier Téléchargements.
   Jamais d'identifiant de banque, jamais d'ordre ni de virement.
 - **Bourse et crypto** : note tes titres et leur prix de revient, ou une adresse publique (Bitcoin, Ethereum, Solana, Base, Arbitrum, Polygon, BNB Chain, Litecoin, Cardano…) : la valeur et les plus-values se calculent seules.
-- **Budget** : importe le relevé CSV de ta banque, classe tes dépenses par catégorie avec des règles automatiques, fixe un budget par catégorie.
+- **Budget** : importe le relevé de ta banque (CSV, Excel, OFX ou QIF, colonnes reconnues dans sept langues), classe tes dépenses par catégorie avec des règles automatiques, fixe un budget par catégorie.
 - **Objectifs** : un montant, une date, les comptes qui y servent ; Finanza calcule l'effort mensuel.
 - **Projection** : ton patrimoine dans 5 à 40 ans, avec tes versements, tes rendements, l'inflation et les impôts de ton pays.
 - **Analyse d'actions** : un avis net (Investir, Attendre, Ne pas investir) sur n'importe quelle action, avec le passé, le présent et l'avenir de la société, l'avis des analystes et le cours. Liste de suivi tenue à jour.

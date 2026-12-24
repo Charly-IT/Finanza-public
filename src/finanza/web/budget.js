@@ -1,4 +1,4 @@
-/* Finanza : Budget (opérations, import de relevés CSV, catégories, règles) et ses cartes. Préfixe bu. */
+/* Finanza : Budget (opérations, import de relevés, catégories, règles) et ses cartes. Préfixe bu. */
 
 const BU = { cats: [], kinds: {} };
 const buMonthName = (m) => { const d = new Date(`${m}-15T12:00:00`); const s = d.toLocaleDateString("fr-FR", { month: "long", year: "numeric" }); return s[0].toUpperCase() + s.slice(1); };
@@ -45,7 +45,7 @@ async function buOps(pane, f = {}) {
   if (!pane.isConnected) return;
   if (f.month === undefined && d.months.length) return buOps(pane, { ...f, month: d.months[0] });
   if (!d.months.length) {
-    pane.innerHTML = `<section class="card"><div class="cd-empty"><p>Aucune opération. Importe le relevé CSV de ta banque pour commencer.</p>
+    pane.innerHTML = `<section class="card"><div class="cd-empty"><p>Aucune opération. Importe le relevé de ta banque pour commencer.</p>
       <a class="btn" href="#/budget/importer">${shIcon("up")}<span>Importer un relevé</span></a></div></section>`;
     return;
   }
@@ -105,39 +105,69 @@ async function buOps(pane, f = {}) {
 }
 
 /* Import d'un relevé */
+const BU_FILES = ".csv,.txt,.tsv,.xlsx,.xls,.ofx,.qfx,.qif,text/csv";
+const BU_ROLES = { date: "Date", label: "Libellé", amount: "Montant", debit: "Débit", credit: "Crédit", balance: "Solde" };
+/* Un menu au-dessus de chaque colonne du fichier, pour un format inconnu ou mal lu */
+function buColumns(p, open) {
+  if (!p.head || !p.head.length) return "";
+  const cols = Array.from({ length: Math.max(...p.head.map((r) => r.length)) }, (_, j) => j);
+  return `<details class="bu-add bu-fix" ${open ? "open" : ""}><summary>Choisir les colonnes</summary>
+    <div class="bu-cols"><table><thead><tr>${cols.map((j) => `<th><select data-col="${j}" aria-label="Colonne ${j + 1}"><option value="">Ignorer</option>${Object.entries(BU_ROLES).map(([k, l]) => `<option value="${k}" ${p.at[k] === j ? "selected" : ""}>${l}</option>`).join("")}</select></th>`).join("")}</tr></thead>
+      <tbody translate="no">${p.head.map((r) => `<tr>${cols.map((j) => `<td>${esc(r[j] || "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
+    <label class="al-sw"><input type="checkbox" data-flip ${p.flip ? "checked" : ""}> Inverser le sens des montants</label></details>`;
+}
 async function buImport(pane) {
   const accs = (await api("/accounts")).filter((a) => ["courant", "livret", "epargne"].includes(a.type));
   if (!pane.isConnected) return;
   const main = accs.filter((a) => a.type === "courant");
   pane.innerHTML = `<section class="card"><div class="card-h"><h2>Importer un relevé</h2></div>
-      <p class="muted small bu-intro">Dans l'espace client de ta banque, télécharge tes opérations au format <b>CSV</b> (parfois appelé « Excel » ou « tableur »).
+      <p class="muted small bu-intro">Dans l'espace client de ta banque, télécharge tes opérations au format <b>CSV, Excel, OFX ou QIF</b>.
         Les colonnes sont reconnues toutes seules ; une opération déjà importée n'est jamais ajoutée deux fois.</p>
       <form class="cd-form bu-imp" id="bu_if">
         <label>Compte<select id="bu_acc" class="bu-sel"><option value="">Aucun en particulier</option>${accs.map((a) => `<option value="${a.id}" ${main.length === 1 && a === main[0] ? "selected" : ""}>${esc(a.name)}</option>`).join("")}</select></label>
-        <label class="btn secondary bk-file">${shIcon("up")}<span>Choisir le fichier</span><input type="file" id="bu_file" accept=".csv,.txt,text/csv" hidden></label>
+        <label class="btn secondary bk-file">${shIcon("up")}<span>Choisir le fichier</span><input type="file" id="bu_file" accept="${BU_FILES}" hidden></label>
       </form>
       <div id="bu_prev"></div></section>
     <section class="card" id="bu_watch"></section>`;
   buWatch(pane.querySelector("#bu_watch"), accs);
-  let file = null;                                 // le relevé lu : revu aussitôt si l'on change de compte
+  buImports(pane);
+  const box = pane.querySelector("#bu_prev"), acc = pane.querySelector("#bu_acc");
+  let file = null, cols;                           // le relevé lu, et les colonnes désignées ; relu dès que l'on change l'un, les autres ou le compte
   const look = async () => {
-    const f = file, box = pane.querySelector("#bu_prev");
+    const f = file, c = cols;
     if (!f) return;
-    box.innerHTML = `<p class="muted small">Lecture…</p>`;
-    const body = { data: f.data, account: pane.querySelector("#bu_acc").value };
+    box.setAttribute("aria-busy", "true");
+    if (!box.firstChild) box.innerHTML = `<p class="muted small">Lecture…</p>`;
+    const body = { data: f.data, name: f.name, account: acc.value, ...(c ? { cols: c } : {}) };
     let p;
-    try { p = await send("/budget/preview", "POST", body); } catch (err) { file = null; box.innerHTML = `<p class="neg small">${esc(err.message)}</p>`; return; }
-    if (f !== file || body.account !== pane.querySelector("#bu_acc").value) return;
-    const col = Object.entries({ date: "Date", label: "Libellé", amount: "Montant", debit: "Débit", credit: "Crédit" }).filter(([k]) => p.columns[k]).map(([k, l]) => `${l} : <b translate="no">${esc(p.columns[k])}</b>`).join(" · ");
-    box.innerHTML = `<div class="bu-pv">
-        <p><b translate="no">${esc(f.name)}</b> · du ${cdDate(p.from)} au ${cdDate(p.to)}</p>
-        <p class="muted small">Colonnes reconnues : ${col}</p>
+    try { p = await send("/budget/preview", "POST", body); } catch (err) { if (f === file) { file = null; box.innerHTML = `<p class="neg small">${esc(err.message)}</p>`; } return; } finally { box.removeAttribute("aria-busy"); }
+    if (f === file && c === cols && body.account === acc.value) draw(p, body);
+  };
+  const draw = (p, body) => {
+    const x = (box.querySelector(".bu-cols") || {}).scrollLeft || 0, open = !!p.choose || p.doubt || !!(box.querySelector(".bu-fix") || {}).open;
+    const col = Object.entries(BU_ROLES).filter(([k]) => (p.columns || {})[k]).map(([k, l]) => `${l} : <b ${/^colonne \d+$/.test(p.columns[k]) ? "" : `translate="no"`}>${esc(p.columns[k])}</b>`).join(" · ");
+    box.innerHTML = `<div class="bu-pv">${p.choose ? `<p><b translate="no">${esc(file.name)}</b></p><p class="small">${esc(p.choose)}</p>${buColumns(p, true)}` : `
+        <p><b translate="no">${esc(file.name)}</b> · du ${cdDate(p.from)} au ${cdDate(p.to)}</p>
+        ${col ? `<p class="muted small">Colonnes reconnues : ${col}</p>` : ""}
         <p>${p.new} nouvelle${p.new > 1 ? "s" : ""} opération${p.new > 1 ? "s" : ""}${p.dups ? ` · ${p.dups} déjà importée${p.dups > 1 ? "s" : ""}` : ""}${p.skipped ? ` · ${p.skipped} ligne${p.skipped > 1 ? "s" : ""} ignorée${p.skipped > 1 ? "s" : ""}` : ""}${p.new ? ` · ${p.categorized} classée${p.categorized > 1 ? "s" : ""} automatiquement` : ""}</p>
+        ${p.accounts > 1 ? `<p class="small">Ce fichier contient ${p.accounts} comptes : toutes ses opérations iront sur celui que tu as choisi.</p>` : ""}
+        ${p.doubt ? `<p class="small">Presque tous les montants sont positifs. Si ce sont des dépenses, inverse leur sens.</p>` : ""}
         ${p.sample.length ? `<ul class="list bu-ops">${p.sample.map((t) => `<li><span class="t"><span translate="no">${esc(t.label)}</span><small>${cdDate(t.date)}${t.cat && buCat(t.cat) ? ` · ${esc(buCat(t.cat).name)}` : ""}</small></span><span class="r">${buSigned(t.amount)}</span></li>`).join("")}</ul>` : ""}
         ${p.balance ? `<p>Solde du compte au ${cdDate(p.balance.date)} : <b>${cdMoney(p.balance.amount)}</b></p>` : ""}
+        ${buColumns(p, open)}`}
         <div class="actions">${p.new || p.balance ? `<button class="btn" type="button" id="bu_go">${p.new ? `Importer ${p.new} opération${p.new > 1 ? "s" : ""}` : "Mettre à jour le solde"}</button>` : ""}
           <button class="btn secondary" type="button" id="bu_x">Annuler</button></div></div>`;
+    if (box.querySelector(".bu-cols")) box.querySelector(".bu-cols").scrollLeft = x;
     box.querySelector("#bu_x").addEventListener("click", () => { box.innerHTML = ""; file = null; });
+    box.querySelectorAll("[data-col]").forEach((m) => m.addEventListener("change", () => {
+      const at = Object.fromEntries(Object.entries(p.at).filter(([, j]) => j !== +m.dataset.col)), k = m.value;
+      if (k) at[k] = +m.dataset.col;
+      if (k === "amount") { delete at.debit; delete at.credit; } else if (k === "debit" || k === "credit") delete at.amount;
+      if (at.date != null && at.label != null && [at.amount, at.debit, at.credit].some((j) => j != null)) { cols = { ...at, flip: !!p.flip }; look(); }
+      else draw({ choose: "Indique au moins la date, le libellé et le montant.", head: p.head, at, flip: p.flip }, body);
+    }));
+    const flip = box.querySelector("[data-flip]");
+    if (flip) flip.addEventListener("change", () => { p.flip = flip.checked; if (p.choose) return; cols = { ...(cols || (p.own ? p.at : {})), flip: flip.checked }; look(); });
     const go = box.querySelector("#bu_go");
     if (go) go.addEventListener("click", async () => {
       go.disabled = true;
@@ -151,11 +181,30 @@ async function buImport(pane) {
   pane.querySelector("#bu_file").addEventListener("change", async (e) => {
     const f = e.target.files[0];
     if (!f) return;
+    box.innerHTML = "";
     file = { name: f.name, data: buB64(await f.arrayBuffer()) };
+    cols = undefined;
     e.target.value = "";                           // le même fichier peut être choisi à nouveau
     look();
   });
-  pane.querySelector("#bu_acc").addEventListener("change", look);
+  acc.addEventListener("change", look);
+}
+
+/* Les derniers imports, que l'on peut annuler */
+async function buImports(pane) {
+  let d;
+  try { d = await api("/budget/imports"); } catch (e) { return; }
+  if (!pane || !pane.querySelector("#bu_watch")) return;       // un autre onglet est ouvert
+  let box = pane.querySelector("#bu_done");
+  if (!d.items.length) { if (box) box.remove(); return; }
+  if (!box) { pane.insertAdjacentHTML("beforeend", `<section class="card" id="bu_done"></section>`); box = pane.lastElementChild; }
+  box.innerHTML = `<div class="card-h"><h2>Derniers imports</h2></div><ul class="list bu-wl bu-un">${d.items.slice(0, 8).map((i) => `<li data-id="${i.id}"><span class="t"><span translate="no">${esc(i.name)}</span><small>${i.account_name ? `${esc(i.account_name)} · ` : ""}${new Date(i.at * 1000).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small></span>
+      <span class="r small">${i.added} opération${i.added > 1 ? "s" : ""}</span><button class="btn secondary small" type="button">Retirer</button></li>`).join("")}</ul>`;
+  box.querySelectorAll("li").forEach((li) => li.querySelector("button").addEventListener("click", async () => {
+    const i = d.items.find((x) => x.id === li.dataset.id);
+    if (!confirm(tr(i.added > 1 ? `Retirer du budget les ${i.added} opérations de cet import ?` : "Retirer du budget l'opération de cet import ?"))) return;
+    try { await api(`/budget/imports/${i.id}`, { method: "DELETE" }); toast("Import annulé."); buImports(pane); } catch (e) { toast(e.message); }
+  }));
 }
 
 /* Catégories */
@@ -240,7 +289,7 @@ CD_ORDER.push("budget-mois", "budget-categories", "budget-evolution", "operation
 async function buCardData(b) {
   const s = await api("/budget/summary");
   if (!s.has_data) {
-    b.innerHTML = `<div class="cd-empty bu-none"><p>Importe le relevé CSV de ta banque pour suivre ton budget.</p>
+    b.innerHTML = `<div class="cd-empty bu-none"><p>Importe le relevé de ta banque pour suivre ton budget.</p>
       <div class="dm-fill"><a class="btn secondary small" href="#/budget/importer">Importer un relevé</a><a class="btn secondary small" href="#/reglages/comptes">Relier ma banque</a></div></div>`;
     return null;
   }
@@ -290,7 +339,7 @@ async function buWatch(box, accs) {
   try { w = await api("/watch"); } catch (e) { box.remove(); return; }
   const fmt = (n) => `${n} opération${n > 1 ? "s" : ""}`;
   box.innerHTML = `<div class="card-h"><h2>Import automatique</h2></div>
-    <p class="muted small bu-intro">Finanza surveille un dossier, par exemple Téléchargements. Chaque relevé CSV qui y arrive est importé dans les 2 minutes,
+    <p class="muted small bu-intro">Finanza surveille un dossier, par exemple Téléchargements. Chaque relevé qui y arrive est importé dans les 2 minutes,
       et le solde du compte est mis à jour quand le relevé le donne. Les fichiers ne sont ni modifiés ni supprimés.</p>
     ${w.rules.length ? `<ul class="list bu-wr">${w.rules.map((r) => `<li data-id="${r.id}"><span class="t">${esc(r.account_name)}<small>${esc(r.folder)}${r.pattern ? ` · fichiers contenant « ${esc(r.pattern)} »` : ""}</small></span>
         <button class="icon-btn" type="button" data-del aria-label="Arrêter la surveillance">${shIcon("trash")}</button></li>`).join("")}</ul>
@@ -301,9 +350,7 @@ async function buWatch(box, accs) {
       <label>Compte<select id="bu_wa" class="bu-sel" required>${accs.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
       <label>Nom du fichier contient<input id="bu_wp" maxlength="40" placeholder="Facultatif, ex. E0001234"></label>
       <button class="btn" type="submit">Surveiller</button></form>
-    <div id="bu_wprev"></div>
-    ${w.log.length ? `<h3 class="cd-h3">Derniers imports</h3><ul class="list bu-wl">${w.log.slice(0, 8).map((l) => `<li><span class="t"><span translate="no">${esc(l.name)}</span><small>${esc(l.account_name)} · ${new Date(l.at * 1000).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</small></span>
-      <span class="r small">${fmt(l.added)}${l.balance != null ? `<br><span class="muted">solde ${cdMoney(l.balance)}</span>` : ""}</span></li>`).join("")}</ul>` : ""}`;
+    <div id="bu_wprev"></div>`;
   if (!accs.length) { box.querySelector("#bu_wf").outerHTML = `<p class="muted small">Ajoute d'abord ton compte courant dans <a href="#/reglages/comptes">Réglages › Comptes</a>.</p>`; return; }
   const again = () => buWatch(box, accs);
   box.querySelector("#bu_wdl").addEventListener("click", () => { box.querySelector("#bu_wd").value = w.downloads; });
@@ -313,7 +360,7 @@ async function buWatch(box, accs) {
   const sc = box.querySelector("#bu_wscan");
   if (sc) sc.addEventListener("click", async () => {
     sc.disabled = true;
-    try { const r = await send("/watch/scan", "POST"); toast(r.added ? `${fmt(r.added)} importée${r.added > 1 ? "s" : ""}.` : "Aucun nouveau relevé."); again(); } catch (e) { toast(e.message); sc.disabled = false; }
+    try { const r = await send("/watch/scan", "POST"); buImports($("#bu_pane")); toast(r.added ? `${fmt(r.added)} importée${r.added > 1 ? "s" : ""}.` : "Aucun nouveau relevé."); again(); } catch (e) { toast(e.message); sc.disabled = false; }
   });
   box.querySelector("#bu_wf").addEventListener("submit", async (e) => {
     e.preventDefault();

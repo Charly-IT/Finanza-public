@@ -87,8 +87,8 @@ Date;Libellé;Montant(EUROS)
     lcl = "11/12/2026;-42,00;Carte;;CB MONOP 10/12;;\n10/12/2026;-8,50;Carte;;CB CINEMA 09/12;;\n".encode("cp1252")
     assert read_statement(sg)["rows"] == [{"date": "2026-12-15", "label": "CARTE X1234", "amount": -49.99, "cur": "EUR"}]
     assert read_statement(bourso)["rows"] == [{"date": "2026-12-14", "label": "CARTE 13/12/26 PICARD", "amount": -23.1}]
-    assert read_statement(lbp)["rows"] == [{"date": "2026-12-12", "label": "ACHAT CB BOULANGERIE 11.12.26", "amount": -3.5}]
-    assert read_statement(n26)["rows"] == [{"date": "2026-12-10", "label": "Spotify", "amount": -10.99}]
+    assert read_statement(lbp)["rows"] == [{"date": "2026-12-12", "label": "ACHAT CB BOULANGERIE 11.12.26", "amount": -3.5, "cur": "EUR"}]
+    assert read_statement(n26)["rows"] == [{"date": "2026-12-10", "label": "Spotify", "amount": -10.99, "cur": "EUR"}]
     assert read_statement(lcl)["rows"][0] == {"date": "2026-12-11", "label": "CB MONOP 10/12", "amount": -42.0}
 
 

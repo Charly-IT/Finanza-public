@@ -721,7 +721,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     @app.post("/api/budget/preview")
     def budget_preview(body: dict):
         r = guard(bud.preview, body)
-        if not acc.statement_due(str(body.get("account") or ""), r["balance"]):
+        if "choose" not in r and not acc.statement_due(str(body.get("account") or ""), r["balance"]):
             r["balance"] = None                              # le relevé ne donne pas de solde, ou le compte en a un plus récent
         return r
 
@@ -730,6 +730,15 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
         r = guard(bud.import_, body)
         now = guard(acc.from_statement, str(body.get("account") or ""), r.pop("balance"))
         return r if now is None else {**r, "balance": now}
+
+    @app.get("/api/budget/imports")
+    def budget_imports():
+        names = {a["id"]: a["name"] for a in acc.list(archived=True)}
+        return {"items": [{**i, "account_name": names.get(i["account"], "")} for i in bud.imports()]}
+
+    @app.delete("/api/budget/imports/{iid}")
+    def budget_undo(iid: str):
+        return {"removed": guard(bud.undo, iid)}
 
     @app.get("/api/budget/categories")
     def budget_cats():

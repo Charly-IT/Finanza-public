@@ -20,8 +20,9 @@ const HP = [
     </ul>`],
   ["Sources de données", `<p><a href="#/reglages/sources">Réglages › Sources</a> liste des services gratuits, sans compte : cours de bourse et de crypto, taux de change,
     adresses publiques, inflation, taux de la BCE. Elles sont branchées d'office ; tu peux désinstaller celles dont tu ne veux pas. Tes montants ne sont jamais envoyés.</p>`],
-  ["Budget", `<p>Dans l'espace client de ta banque, télécharge tes opérations au format <b>CSV</b> (parfois « Excel » ou « tableur »), puis
+  ["Budget", `<p>Dans l'espace client de ta banque, télécharge tes opérations au format <b>CSV, Excel, OFX ou QIF</b>, puis
     <a href="#/budget/importer">Budget › Importer</a>. Les colonnes sont reconnues toutes seules et une opération n'est jamais importée deux fois.
+    Si une colonne est mal lue, « Choisir les colonnes » la corrige, et Finanza s'en souvient. Un import s'annule dans « Derniers imports ».
     Avec l'<b>import automatique</b>, Finanza surveille ton dossier Téléchargements et importe chaque nouveau relevé tout seul.</p>
     <p>Classe une opération à la main : Finanza propose d'en faire une règle pour les suivantes. Un virement vers ton épargne se range dans une catégorie
     « mouvement interne » : il ne compte ni en dépense ni en revenu.</p>`],

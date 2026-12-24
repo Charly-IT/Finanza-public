@@ -161,8 +161,8 @@ async function srLinkSection(a, box, redraw) {
         <label>Quantité<input id="sl_n" inputmode="decimal" placeholder="0" required></label>
         <label>Prix de revient (facultatif)<input id="sl_p" inputmode="decimal" placeholder="Prix moyen d'achat"></label>
         <button class="btn" type="submit">Ajouter</button></form>
-      ${kind === "bourse" ? `<div class="sr-imp"><label class="btn secondary small bk-file">${shIcon("up")}<span>Importer l'export du courtier</span><input type="file" id="sl_file" accept=".csv,.txt,text/csv" hidden></label>
-        <span class="muted small">Fichier « portefeuille » ou « positions » au format CSV, depuis ton espace client.</span></div><div id="sl_ipv"></div>` : ""}
+      ${kind === "bourse" ? `<div class="sr-imp"><label class="btn secondary small bk-file">${shIcon("up")}<span>Importer l'export du courtier</span><input type="file" id="sl_file" accept=".csv,.txt,.tsv,.xlsx,.xls,text/csv" hidden></label>
+        <span class="muted small">Fichier « portefeuille » ou « positions », en CSV ou en Excel, depuis ton espace client.</span></div><div id="sl_ipv"></div>` : ""}
       ${kind === "crypto" ? `<form class="cd-form sr-addr" id="sl_a" autocomplete="off">
         <label>Réseau<select id="sl_ch">${SR_CHAINS.map(([k, l]) => `<option value="${k}" ${(a.address || {}).chain === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         <label>Adresse publique suivie<input id="sl_ad" value="${esc((a.address || {}).addr || "")}" placeholder="Ton adresse de réception" spellcheck="false"></label>

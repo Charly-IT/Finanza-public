@@ -1,9 +1,12 @@
 """Dossier surveillé : les relevés téléchargés depuis la banque sont importés tout seuls.
 
 Une règle = un dossier (par exemple Téléchargements), un compte, et un bout du nom de fichier (facultatif) pour reconnaître
-les relevés de ce compte. Toutes les 2 minutes, Finanza lit les nouveaux fichiers CSV de ce dossier : les opérations vont
-dans le budget, et le solde du compte est mis à jour quand le relevé le donne. Finanza ne modifie ni ne supprime jamais
-les fichiers."""
+les relevés de ce compte. Toutes les 2 minutes, Finanza lit les nouveaux fichiers de ce dossier (CSV, OFX, QIF, Excel) : les
+opérations vont dans le budget, et le solde du compte est mis à jour quand le relevé le donne. Finanza ne modifie ni ne supprime
+jamais les fichiers.
+
+Un dossier comme Téléchargements contient aussi des tableaux Excel qui ne sont pas des relevés. Sans nom de fichier dans la règle,
+un classeur n'est donc importé que si un relevé du même format l'a déjà été."""
 from __future__ import annotations
 
 import base64
@@ -14,11 +17,12 @@ import time
 from pathlib import Path
 from typing import Optional
 
-from .budget import MAX_FILE, read_statement
 from .db import Database, atomic
+from .releves import MAX_FILE
 from .sources import SourceError
 
-EXTS = (".csv", ".txt")
+TEXTS = (".csv", ".txt")                             # les seuls types lus avant la 1.16
+EXTS = TEXTS + (".tsv", ".ofx", ".qfx", ".qif", ".xlsx", ".xls")
 MAX_RULES = 10
 MAX_FILES = 400          # fichiers regardés par dossier (les plus récents)
 MAX_AGE = 120 * 86400    # un fichier plus vieux que 4 mois n'est pas un relevé à importer
@@ -65,15 +69,22 @@ class Watch:
         rules = [{**r, "account_name": names.get(r["account"], "Compte supprimé")} for r in st["rules"]]
         return {"rules": rules, "log": st["log"][:LOG_MAX], "downloads": downloads()}
 
-    def _files(self, folder: Path, pattern: str) -> list[Path]:
+    def _files(self, folder: Path, pattern: str, since: float = 0) -> list[Path]:
         try:
             fs = [f for f in folder.iterdir() if f.is_file() and f.suffix.lower() in EXTS and pattern in f.name.lower()]
         except OSError:
             return []
         now = time.time()
-        fs = [f for f in fs if now - f.stat().st_mtime < MAX_AGE and f.stat().st_size <= MAX_FILE]
+        fs = [f for f in fs if now - f.stat().st_mtime < MAX_AGE and f.stat().st_size <= MAX_FILE and (f.suffix.lower() in TEXTS or f.stat().st_mtime >= since)]
         fs.sort(key=lambda f: f.stat().st_mtime, reverse=True)
         return fs[:MAX_FILES]
+
+    def _statement(self, raw: bytes, pattern: str) -> dict:
+        """Le relevé, s'il est sûr que c'en est un : ici, personne ne regarde l'aperçu avant l'import."""
+        st = self.bud.read(raw)
+        if st["format"] == "Excel" and st["sig"] not in self.bud.formats() and not (pattern and st["named"]):
+            raise ValueError
+        return st
 
     @staticmethod
     def _read(f: Path) -> tuple[str, bytes]:
@@ -86,7 +97,7 @@ class Watch:
         out = []
         for f in self._files(folder, pattern)[:30]:
             try:
-                st = read_statement(f.read_bytes())
+                st = self._statement(f.read_bytes(), pattern)
             except (ValueError, OSError):
                 continue
             out.append({"name": f.name, "rows": len(st["rows"]), "from": min(r["date"] for r in st["rows"]),
@@ -115,10 +126,19 @@ class Watch:
             if any(x["folder"] == r["folder"] and x["pattern"] == pattern for x in st["rules"]):
                 raise ValueError("Ce dossier est déjà surveillé avec ce nom de fichier.")
             st["seen"].update(seen)
+            if not st["rules"]:
+                st["since"] = 0                          # première règle : les fichiers déjà là viennent d'être notés
             st["rules"].append(r)
             self._save(st)
         self.scan()
         return self.state()
+
+    @atomic
+    def _since(self) -> float:
+        st = self._st()
+        st["since"] = time.time()
+        self._save(st)
+        return st["since"]
 
     @atomic
     def _done(self, h: str, entry: dict, name: Optional[str] = None) -> None:
@@ -150,13 +170,15 @@ class Watch:
         st = self._st()
         if not st["rules"]:
             return 0
+        if "since" not in st:                            # règle créée avant la 1.16 : les OFX, QIF et Excel déjà dans le dossier restent où ils sont
+            st["since"] = self._since()
         total = 0
         accounts = {a["id"]: a for a in self.acc.list()}
         # les règles avec un nom de fichier passent d'abord : elles sont plus précises que « tout le dossier »
         for r in sorted(st["rules"], key=lambda r: not r["pattern"]):
             if r["account"] not in accounts:
                 continue
-            for f in self._files(Path(r["folder"]), r["pattern"]):
+            for f in self._files(Path(r["folder"]), r["pattern"], st["since"]):
                 try:
                     h, raw = self._read(f)
                 except OSError:
@@ -165,14 +187,14 @@ class Watch:
                     continue
                 entry = {"name": f.name, "at": int(time.time())}
                 try:
-                    read_statement(raw)
+                    self._statement(raw, r["pattern"])
                 except ValueError:
                     entry["skip"] = True                 # pas un relevé : on ne le relira pas
                     st["seen"][h] = entry
                     self._done(h, entry)
                     continue
                 try:
-                    res = self.bud.import_({"data": base64.b64encode(raw).decode(), "account": r["account"]})
+                    res = self.bud.import_({"data": base64.b64encode(raw).decode(), "account": r["account"], "name": f.name, "auto": True})
                 except (ValueError, SourceError):
                     continue                             # taux de change indisponible, budget plein : le prochain passage réessaie
                 entry.update({"added": res["added"], "account": r["account"]})
