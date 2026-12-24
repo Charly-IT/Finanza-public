@@ -33,6 +33,9 @@ CATALOG = (
      "desc": "Cours de plus de 10 000 cryptomonnaies.",
      "gives": ["Valeur de tes portefeuilles crypto d'après tes positions", "Carte Cryptos"],
      "sends": "Les noms des cryptos suivies (ex. bitcoin)."},
+    {"id": "hyperliquid", "name": "Hyperliquid", "category": "Crypto", "site": "hyperliquid.xyz",
+     "desc": "Cours publics de 30 cryptos, minute par minute. Lecture seule, sans compte.",
+     "gives": ["Simulateur crypto, avec de l'argent fictif"], "sends": "Rien de personnel (les cryptos demandées)."},
     {"id": "frankfurter", "name": "Frankfurter", "category": "Devises", "site": "frankfurter.dev",
      "desc": "Taux de change de référence publiés chaque jour par la Banque centrale européenne.",
      "gives": ["Conversion des titres cotés dans une autre devise", "Carte Devises"],
@@ -257,6 +260,18 @@ class Sources:
         self.db.cache_set(key, data)
         return data
 
+    def live(self, sid: str, url: str, body: dict):
+        """Demande sans mémoire : pour les cours qui changent à chaque appel."""
+        if not self.installed(sid):
+            raise SourceError(f"La source {self._meta(sid)['name']} est désactivée.")
+        try:
+            data = self.ask(url, lambda: self.get(url, body))
+        except SourceError as e:
+            self._called(sid, str(e))
+            raise
+        self._called(sid)
+        return data
+
     @atomic
     def _called(self, sid: str, error: Optional[str] = None) -> None:
         """Note un appel : dernier succès ou dernière erreur."""
@@ -320,6 +335,8 @@ class Sources:
             self.coins(["bitcoin"], "EUR")
         elif sid == "frankfurter":
             self.rates("EUR")
+        elif sid == "hyperliquid":
+            self.live("hyperliquid", "https://api.hyperliquid.xyz/info", {"type": "meta"})
         elif sid == "mempool":
             self._call("mempool", "https://mempool.space/api/blocks/tip/height", 60)
         elif sid == "blockscout":
@@ -460,27 +477,50 @@ class Sources:
         return [{"symbol": x["id"], "name": f'{x.get("name")} ({(x.get("symbol") or "").upper()})', "type": "Crypto", "exchange": ""}
                 for x in d.get("coins", [])[:8]]
 
+    def coin(self, cid: str, cur: str) -> dict:
+        """Cours, variations, capitalisation, record et offre d'une crypto."""
+        c, k = ("eur", self.per_eur(cur)) if cur in EXOTIC else (cur.lower(), 1.0)
+        d = self._call("coingecko", f"https://api.coingecko.com/api/v3/coins/{cid}?localization=false&tickers=false&market_data=true"
+                       "&community_data=false&developer_data=false&sparkline=false", 600)
+        m = d.get("market_data") or {}
+        num = lambda x: x if isinstance(x, (int, float)) else None                                    # noqa: E731
+        val = lambda n: None if num((m.get(n) or {}).get(c)) is None else m[n][c] * k                 # noqa: E731
+        pct = lambda n: num((m.get(f"price_change_percentage_{n}_in_currency") or {}).get(c))         # noqa: E731
+        return {"id": cid, "symbol": str(d.get("symbol") or "").upper(), "name": d.get("name") or cid, "rank": d.get("market_cap_rank"),
+                "price": val("current_price"), "cap": val("market_cap"), "volume": val("total_volume"), "high": val("high_24h"), "low": val("low_24h"),
+                "d1": pct("24h"), "d7": pct("7d"), "d30": pct("30d"), "y1": pct("1y"), "ath": val("ath"), "from_ath": num((m.get("ath_change_percentage") or {}).get(c)),
+                "ath_date": str((m.get("ath_date") or {}).get(c) or "")[:10], "supply": num(m.get("circulating_supply")), "max_supply": num(m.get("max_supply"))}
+
+    def coin_history(self, cid: str, cur: str, days: int) -> list[tuple[str, float]]:
+        """Cours d'une crypto sur un an au plus (limite de l'offre gratuite de CoinGecko)."""
+        c, k = ("eur", self.per_eur(cur)) if cur in EXOTIC else (cur.lower(), 1.0)
+        d = self._call("coingecko", f"https://api.coingecko.com/api/v3/coins/{cid}/market_chart?vs_currency={c}&days={int(days)}", 900 if days <= 1 else 3 * 3600)
+        return [(time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t / 1000)), p * k) for t, p in d.get("prices") or [] if p]
+
     def crypto_board(self, cur: str) -> list[dict]:
         p = self.coins(list(COINS), cur)
         names = {"bitcoin": "Bitcoin", "ethereum": "Ethereum", "solana": "Solana", "binancecoin": "BNB", "ripple": "XRP", "cardano": "Cardano"}
         return [{"symbol": k, "name": names[k], **p[k]} for k in COINS if k in p]
 
     # --- Frankfurter (taux BCE) ------------------------------------------------------------------------
-    def crypto_market(self, cur: str) -> dict:
-        """Les 50 plus grosses cryptos, et l'état du marché entier."""
+    def crypto_market(self, cur: str, extra: tuple = ()) -> dict:
+        """Les 50 plus grosses cryptos, celles de `extra`, et l'état du marché entier."""
         if cur in EXOTIC:
-            k, m = self.per_eur(cur), self.crypto_market("EUR")
+            k, m = self.per_eur(cur), self.crypto_market("EUR", extra)
             return {**m, "cap": m["cap"] * k if m["cap"] else None, "coins": [{**x, "price": x["price"] * k, "cap": (x["cap"] or 0) * k} for x in m["coins"]]}
         c = cur.lower()
-        rows = self._call("coingecko", "https://api.coingecko.com/api/v3/coins/markets?" + urllib.parse.urlencode(
-            {"vs_currency": c, "order": "market_cap_desc", "per_page": 50, "page": 1, "price_change_percentage": "24h,7d,30d", "sparkline": "true"}), 600)
+        ask = lambda **q: self._call("coingecko", "https://api.coingecko.com/api/v3/coins/markets?" + urllib.parse.urlencode(  # noqa: E731
+            {"vs_currency": c, "order": "market_cap_desc", "per_page": 50, "page": 1, "price_change_percentage": "24h,7d,30d", "sparkline": "true", **q}), 600)
+        rows = ask()
+        more = [x for x in extra if x not in {r.get("id") for r in rows}][:40]
+        rows += ask(ids=",".join(sorted(more))) if more else []                   # cryptos suivies hors des 50 premières
         self.db.cache_set("coin_images", {r["id"]: str(r["image"]).replace("/large/", "/small/") for r in rows if r.get("id") and r.get("image")})
         g = (self._call("coingecko", "https://api.coingecko.com/api/v3/global", 1800) or {}).get("data") or {}
         pct = lambda x: round(x, 2) if isinstance(x, (int, float)) else None  # noqa: E731
         out = [{"id": r.get("id"), "symbol": str(r.get("symbol") or "").upper(), "name": r.get("name"), "price": r.get("current_price"), "rank": r.get("market_cap_rank"),
                 "cap": r.get("market_cap"), "d1": pct(r.get("price_change_percentage_24h_in_currency")), "d7": pct(r.get("price_change_percentage_7d_in_currency")),
                 "d30": pct(r.get("price_change_percentage_30d_in_currency")), "ath": pct(r.get("ath_change_percentage")),
-                "spark": [round(x, 6) for x in ((r.get("sparkline_in_7d") or {}).get("price") or [])[::6]]} for r in rows if r.get("current_price") is not None]
+                "spark": [float(f"{x:.5g}") for x in ((r.get("sparkline_in_7d") or {}).get("price") or [])[::6]]} for r in rows if r.get("current_price") is not None]
         return {"coins": out, "cap": (g.get("total_market_cap") or {}).get(c), "change": pct(g.get("market_cap_change_percentage_24h_usd")),
                 "btc_share": pct((g.get("market_cap_percentage") or {}).get("btc")), "eth_share": pct((g.get("market_cap_percentage") or {}).get("eth"))}
 
@@ -683,8 +723,10 @@ class Sources:
                 else:
                     lines.append({"kind": "inconnu", "symbol": sym, "qty": q, "name": f"{sym} · {label} (cours inconnu)", "value": None})
         if cryptos:
-            prices = self.coins(list(dict.fromkeys(p["symbol"] for p in cryptos)), cur)
+            prices, avg = self.coins(list(dict.fromkeys(p["symbol"] for p in cryptos)), cur), a.get("avg") or {}
             for p in cryptos:
+                if p["symbol"] in avg:                       # prix moyen tenu par le portefeuille crypto, d'après chaque entrée
+                    p["pru"] = avg[p["symbol"]]
                 soft = p.pop("soft", False)
                 if p["symbol"] not in prices:
                     if soft:

@@ -23,7 +23,7 @@ WORLD_EUR = "IWDA.AS"     # le même indice, en euros : la comparaison de tes pl
 AVIS_TTL = 6 * 3600
 MAX_WATCH = 60
 MAX_FLOWS = 600
-RANGES = {"1m": ("1mo", "1d"), "6m": ("6mo", "1d"), "1a": ("1y", "1d"), "5a": ("5y", "1wk"), "max": ("max", "1mo")}
+RANGES = {"1j": ("1d", "5m"), "7j": ("7d", "1h"), "1m": ("1mo", "1d"), "3m": ("3mo", "1d"), "6m": ("6mo", "1d"), "1a": ("1y", "1d"), "5a": ("5y", "1wk"), "max": ("max", "1mo")}
 
 
 def clean(ticker: str) -> str:
@@ -126,7 +126,7 @@ class Analyse:
         r, iv = RANGES.get(rng, RANGES["1a"])
         import urllib.parse
         d = self.y._call(f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(t)}?range={r}&interval={iv}",
-                         900 if rng == "1m" else 6 * 3600)
+                         {"1j": 300, "7j": 900, "1m": 900}.get(rng, 6 * 3600))
         res = (((d or {}).get("chart") or {}).get("result") or [None])[0] or {}
         q = ((res.get("indicators") or {}).get("quote") or [{}])[0]
         meta = res.get("meta") or {}

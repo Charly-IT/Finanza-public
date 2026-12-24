@@ -236,7 +236,7 @@ window.addEventListener("hashchange", () => { window.scrollTo({ top: 0, behavior
    Le serveur numérote ses données (en-tête X-Fz-Rev). Si elles changent sans que cette page ait écrit (autre appareil, banque, relevé, cours du jour),
    la page se met à jour sur place. Jamais pendant une saisie, un déplacement de carte ou avec une fenêtre ouverte : elle attend la fin. */
 const LIVE = { rev: 0, due: false, busy: false, typed: false, touch: Date.now(), day: "" };
-const LIVE_TOOLS = ["budget", "objectifs", "plan", "projection", "paie", "dca", "impots"];
+const LIVE_TOOLS = ["budget", "objectifs", "plan", "projection", "paie", "dca", "impots", "crypto"];
 function liveSeen(rev, own) {
   if (!(rev > LIVE.rev)) return;
   if (LIVE.rev && !own) { LIVE.due = true; setTimeout(liveDraw, 700); }

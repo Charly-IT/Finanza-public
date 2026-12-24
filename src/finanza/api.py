@@ -96,6 +96,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     from .analyse.service import Analyse
     ana = Analyse(db, src)
     from .compte import Compte, serveur as serveur_comptes
+    from .crypto import Crypto
     from .dca import Dca
     from .donnees import Donnees
     from .finary import Finary
@@ -105,10 +106,14 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     from .mobile import Mobile
     from .paie import Payroll
     from .plan import Plan
+    from .simulateur import Simulateur
     from .synchro import Sync
     from .veille import News
     finary, ibkr = Finary(db, acc, src), Ibkr(db, acc, src)
     finary.taken = ibkr.linked                              # lu directement chez le courtier : la copie de Finary ne sert plus
+    crypto, simu = Crypto(db, acc, src, ana), Simulateur(db, src)
+    crypto.tell = alerts.tell
+    acc.after.append(crypto.record)                         # chaque lecture des soldes met à jour les entrées et le prix moyen
     paie, taxes, dca, mobile, ai = Payroll(db), Taxes(db, ws, acc, src), Dca(db, acc, ana), Mobile(db), LocalAI(db)
     plan = Plan(db, acc, bud, goals, proj, paie)
     news = News(db, src, ws, acc, ana, ai)
@@ -122,7 +127,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     tasks: list = []                                      # tâches de fond : (fonction, toutes les n secondes), lancées aussi au démarrage
     app = FastAPI(title="Finanza", version=__version__)
     app.state.compte, app.state.donnees, app.state.updater = compte, donnees, upd
-    app.state.finary, app.state.ibkr = finary, ibkr
+    app.state.finary, app.state.ibkr, app.state.simulateur = finary, ibkr, simu
     app.state.sources, app.state.backups, app.state.tasks, app.state.alerts = src, bk, tasks, alerts
     tasks.append((bk.auto, 900))
     tasks.append((alerts.check, 900))
@@ -148,6 +153,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     tasks.append((sync.run, 120))
     tasks.append((compte.tick, 3600))                      # ne fait rien sans compte
     tasks.append((donnees.run, 30))                         # donne elle-même le rythme : 90 secondes après un changement, 5 minutes sinon
+    tasks.append((simu.tick, 20))                          # ne fait rien sans simulation
     tasks.append((fiches_paye, 300))
     tasks.append((soldes_auto, 300))                       # se limite elle-même à une lecture par demi-heure
     tasks.append((dca.record, 3600))
@@ -613,6 +619,56 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     def suivi_del(ticker: str):
         return src_guard(ana.watch_remove, ticker)
 
+    # --- crypto : portefeuille, marché, simulateur (argent fictif) -----------------------------------------
+    @app.get("/api/crypto")
+    def crypto_wallet():
+        _auto_soon()
+        return crypto.wallet()
+
+    @app.get("/api/crypto/marche")
+    def crypto_market():
+        return src_guard(crypto.market)
+
+    @app.get("/api/crypto/fiche/{cid}")
+    def crypto_coin(cid: str):
+        return src_guard(crypto.coin, cid)
+
+    @app.get("/api/crypto/cours/{cid}")
+    def crypto_chart(cid: str, range: str = "1a"):
+        return src_guard(crypto.chart, cid, range)
+
+    @app.put("/api/crypto/suivi/{cid}")
+    def crypto_watch(cid: str, body: dict):
+        return guard(crypto.watch, cid, bool(body.get("on")))
+
+    @app.get("/api/crypto/entrees/{key}")
+    def crypto_lots(key: str):
+        return guard(crypto.lots, key)
+
+    @app.put("/api/crypto/entrees/{key}")
+    def crypto_lot_save(key: str, body: dict):
+        return guard(crypto.lot_save, key, body)
+
+    @app.post("/api/crypto/entrees/{key}/simuler")
+    def crypto_lot_simulate(key: str, body: dict):
+        return src_guard(crypto.lot_simulate, key, body.get("amount"), body.get("fee"), body.get("target"))
+
+    @app.get("/api/simulateur")
+    def simu_get():
+        return simu.state()
+
+    @app.post("/api/simulateur")
+    def simu_start(body: dict):
+        return src_guard(simu.start, body)
+
+    @app.put("/api/simulateur")
+    def simu_pause(body: dict):
+        return guard(simu.pause, bool(body.get("marche")))
+
+    @app.delete("/api/simulateur")
+    def simu_drop():
+        return simu.drop()
+
     @app.get("/api/comparaison")
     def comparaison():
         _auto_soon()
@@ -986,7 +1042,10 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     # --- outils affichés dans le menu --------------------------------------------------------------------
     @app.get("/api/outils")
     def tools_get():
-        return db.kv_get("outils", None) or {}
+        t = db.kv_get("outils", None) or {}
+        if "crypto" not in t and any(a["type"] == "crypto" for a in acc.list()):
+            t = {**t, "crypto": True}                       # un compte crypto existe : l'outil se montre tout seul
+        return t
 
     @app.put("/api/outils")
     def tools_save(body: dict):
@@ -994,7 +1053,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
             cur = db.kv_get("outils", None) or {}
             cur.update({str(k)[:20]: bool(v) for k, v in list((body or {}).items())[:30]})
             db.kv_set("outils", cur)
-        return cur
+        return tools_get()
 
     # --- téléphone et synchronisation ----------------------------------------------------------------------
     @app.get("/api/mobile")

@@ -2642,3 +2642,49 @@ input.sw[type="checkbox"]:disabled { opacity: .5; cursor: default; }
   .rg-copy { flex-wrap: wrap; }
   .al-f { grid-template-columns: repeat(2, minmax(0, 1fr)); } .al-f > :first-child, .al-f > .btn { grid-column: 1 / -1; }
 }
+/* crypto : portefeuille, fiche, simulateur */
+.cy-l li { display: block; padding: 0; }
+.cy-a { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: .75rem; align-items: center; padding: .65rem 0; color: var(--ink); }
+.cy-a:hover { text-decoration: none; } .cy-a:hover .t { color: var(--accent); }
+a.ou-coin { color: var(--ink); } a.ou-coin:hover { text-decoration: none; color: var(--accent); }
+.pill.cy-good { background: var(--good-bg); color: var(--good); } .pill.cy-bad { background: var(--bad-bg); color: var(--bad); } .pill.cy-mid { background: var(--mid-bg); color: var(--mid); }
+.an-f b small { font-weight: 500; color: var(--muted); } .an-f b small.pos { color: var(--good); } .an-f b small.neg { color: var(--bad); }
+.cy-lots li { grid-template-columns: minmax(0, 1fr) auto; }
+.cy-lots .r { display: flex; align-items: center; gap: .35rem; }
+.cy-paid { display: flex; align-items: center; gap: .4rem; margin: 0; font-size: .8rem; font-weight: 500; color: var(--muted); }
+.cy-paid input { width: 104px; min-height: 38px; padding: .35rem .55rem; font-size: .88rem; text-align: right; font-variant-numeric: tabular-nums; }
+.cy-paid em { font-style: normal; }
+.cy-f { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cd-form.cy-f > :first-child { grid-column: auto; } .cy-f .cy-w, .cy-f .btn { grid-column: 1 / -1; }
+.cy-lots ~ details .cy-f { grid-template-columns: repeat(3, minmax(0, 1fr)) auto; margin: .3rem 0 .6rem; } .cy-lots ~ details .cy-f .btn { grid-column: auto; }
+#cy_br { margin-top: .9rem; }
+#cy_pane { margin-top: 1rem; } #cy_pane .cd-big + .dm-facts { margin-top: .8rem; }
+.cy-sf { grid-template-columns: repeat(3, minmax(0, 1fr)) auto auto; margin-bottom: .8rem; }
+.cy-bar { align-items: center; margin-bottom: .7rem; }
+.cy-ic { width: 14px; height: 14px; flex: 0 0 auto; fill: currentColor; color: var(--unk); }
+.cy-ic.cy-good { color: var(--good); } .cy-ic.cy-bad { color: var(--bad); } .cy-ic.cy-mid { color: var(--mid); }
+.card-h h2 .cy-ic { margin-right: .4rem; vertical-align: -2px; }
+.cy-chips { display: flex; gap: .4rem; overflow-x: auto; padding: 2px 0 .6rem; margin-bottom: .4rem; scrollbar-width: none; } .cy-chips::-webkit-scrollbar { display: none; }
+.cy-chips button { display: inline-flex; align-items: center; gap: .35rem; flex: 0 0 auto; min-height: 36px; padding: .3rem .7rem; border-radius: 10px; border: 1px solid var(--line); background: var(--card); color: var(--ink); font: inherit; font-size: .82rem; cursor: pointer; }
+.cy-chips button:hover { border-color: var(--line-2); } .cy-chips button[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.cy-chips small { color: var(--muted); font-variant-numeric: tabular-nums; }
+.cy-cv { min-height: 120px; margin: .5rem 0; }
+.cy-bars { list-style: none; margin: 0; padding: 0; display: grid; gap: .8rem; }
+.cy-bars li { display: grid; grid-template-columns: 86px minmax(0, 1fr) 52px; gap: .6rem; align-items: center; font-size: .88rem; }
+.cy-bars li > span:first-child { display: flex; align-items: center; gap: .4rem; } .cy-bars b { text-align: right; font-variant-numeric: tabular-nums; }
+.cy-tr { position: relative; height: 8px; border-radius: 99px; background: var(--card-2); }
+.cy-tr i { position: absolute; inset: 0 auto 0 0; border-radius: 99px; background: var(--unk); } .cy-tr i.cy-good { background: var(--good); } .cy-tr i.cy-bad { background: var(--bad); } .cy-tr i.cy-mid { background: var(--mid); }
+.cy-tr u { position: absolute; top: -3px; bottom: -3px; width: 2px; margin-left: -1px; border-radius: 1px; background: var(--ink); opacity: .55; }
+.cy-say { display: flex; align-items: center; gap: .5rem; margin: 1rem 0 .3rem; font-weight: 600; }
+.cy-mat td:first-child .cy-ic { margin-right: .4rem; vertical-align: -2px; } .cy-mat td.on { font-weight: 700; } .cy-mat th .cy-ic { vertical-align: -2px; }
+.cy-n { font-size: 1.1rem; font-variant-numeric: tabular-nums; }
+.cy-sp { height: 34px; margin: .5rem 0; } .cy-sp .an-spark { width: 100%; height: 100%; }
+.cy-who { display: flex; flex-wrap: wrap; gap: .3rem .7rem; min-height: 2.6rem; align-content: flex-start; } .cy-who button { padding: 0; border: 0; background: none; color: var(--ink-2); font: inherit; cursor: pointer; } .cy-who button:hover { color: var(--accent); }
+.cy-av { width: auto; min-width: 48px; padding: 0 .4rem; font-size: .72rem; font-weight: 700; }
+.cy-log { max-height: 420px; overflow-y: auto; }
+@media (max-width: 760px) {
+  .cy-bar > .muted { flex: 1 0 100%; } .cy-bar > .spacer { display: none; } .cy-bar > .btn { flex: 1; justify-content: center; }
+  .cy-sf { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cy-sf > label:first-child, .cy-sf .btn { grid-column: 1 / -1; }
+  .cy-lots ~ details .cy-f { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cy-lots ~ details .cy-f label:first-child, .cy-lots ~ details .cy-f .btn { grid-column: 1 / -1; }
+  .cy-paid input { width: 88px; }
+  .card-h > .cy-rng { flex-wrap: nowrap; } .card-h > .cy-rng button { padding: .3rem .25rem; }
+}

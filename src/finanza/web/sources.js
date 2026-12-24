@@ -150,8 +150,9 @@ async function srLinkSection(a, box, redraw) {
       ${kind === "crypto" ? `<form class="cd-form sr-addr" id="sl_a" autocomplete="off">
         <label>Réseau<select id="sl_ch">${SR_CHAINS.map(([k, l]) => `<option value="${k}" ${(a.address || {}).chain === k ? "selected" : ""}>${l}</option>`).join("")}</select></label>
         <label>Adresse publique suivie<input id="sl_ad" value="${esc((a.address || {}).addr || "")}" placeholder="Ton adresse de réception" spellcheck="false"></label>
-        <label>Prix de revient<input id="sl_ap" inputmode="decimal" value="${(a.address || {}).pru != null ? a.address.pru : ""}" placeholder="Facultatif"></label>
+        ${a.avg ? "" : `<label>Prix de revient<input id="sl_ap" inputmode="decimal" value="${(a.address || {}).pru != null ? a.address.pru : ""}" placeholder="Facultatif"></label>`}
         <button class="btn secondary" type="submit">${a.address ? "Modifier" : "Suivre"}</button></form>
+        ${a.avg ? `<p class="small"><a href="#/crypto/${encodeURIComponent(Object.keys(a.avg)[0])}">Entrées et prix moyen</a></p>` : ""}
         <p class="muted small">Lecture seule. N'indique jamais ta phrase de récupération ni ta clé privée : Finanza les refuse.</p>
         <div id="sl_ex"></div>` : ""}`}
       ${a.linked ? `<div class="actions"><button class="btn secondary small" type="button" id="sl_r">${shIcon("sync")}<span>Actualiser maintenant</span></button></div>` : ""}`}`;
@@ -219,7 +220,7 @@ async function srLinkSection(a, box, redraw) {
     const need = Object.fromEntries(SR_CHAINS.map(([k, , s]) => [k, s]))[ch];
     try {
       if (v && !srOn(need) && !(await srInstall(need))) return;
-      await send(`/accounts/${a.id}`, "PUT", { address: v ? { chain: ch, addr: v, pru: box.querySelector("#sl_ap").value } : null });
+      await send(`/accounts/${a.id}`, "PUT", { address: v ? { chain: ch, addr: v, pru: (box.querySelector("#sl_ap") || { value: a.address && a.address.pru != null ? a.address.pru : "" }).value } : null });
       if (v) await send("/accounts/refresh", "POST", { id: a.id });
       toast(v ? "Adresse suivie." : "Adresse retirée."); redraw();
     } catch (err) { toast(err.message); }

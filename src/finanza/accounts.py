@@ -148,6 +148,7 @@ def _address(v) -> Optional[dict]:
 class Accounts:
     def __init__(self, db: Database):
         self.db = db
+        self.after: list = []                                                # à faire une fois les soldes relus (portefeuille crypto)
 
     # --- stockage -------------------------------------------------------------------------
     def _list(self) -> list[dict]:
@@ -314,7 +315,9 @@ class Accounts:
                     a["positions"] = _positions(body["positions"])
                     a.pop("auto", None)
                 if "address" in body:
-                    a["address"] = _address(body["address"])
+                    was, a["address"] = a.get("address") or {}, _address(body["address"])
+                    if any(was.get(k) != (a["address"] or {}).get(k) for k in ("chain", "addr")):
+                        a.pop("avg", None)                                   # autre adresse : le prix moyen suivi ne vaut plus
                     a.pop("auto", None)
                     if not a["address"]:
                         a.pop("address")
@@ -352,7 +355,34 @@ class Accounts:
                 silent = silent or isinstance(e, Unreachable)
                 continue
             got[a["id"]] = (a, value, {"at": now, "lines": lines})
-        return self._refreshed(got, silent)
+        n = self._refreshed(got, silent)
+        for f in self.after if got else ():
+            f()
+        return n
+
+    @atomic
+    def set_avg(self, avg: dict, only: bool = False) -> None:
+        """Prix moyens tenus par le portefeuille crypto : {compte: {crypto: prix, ou None s'il manque}}. only : ces cryptos-là seulement."""
+        from .sources import Sources
+        accs, dirty = self._list(), False
+        for a in accs:
+            old, new = a.get("avg") or {}, avg.get(a["id"]) or {}
+            new = {**old, **new} if only else new
+            if new == old:
+                continue
+            dirty = True
+            a["avg"] = new
+            if not new:
+                a.pop("avg")
+            for x in (a.get("auto") or {}).get("lines") or []:
+                if x.get("symbol") in new:
+                    for k in ("pru", "cost", "gain", "gain_pct"):
+                        x.pop(k, None)
+                    if new[x["symbol"]] is not None and x.get("value") is not None:
+                        x["pru"] = new[x["symbol"]]
+                        Sources._gain(x, x["pru"] * x["qty"])
+        if dirty:
+            self.db.kv_set("accounts", accs)
 
     @atomic
     def _refreshed(self, got: dict, silent: bool) -> int:

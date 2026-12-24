@@ -1,4 +1,4 @@
-/* Finanza : plan du mois, impôts, fiches de paye, veille, marché crypto, achats réguliers. Préfixe ou.
+/* Finanza : plan du mois, impôts, fiches de paye, veille, achats réguliers. Préfixe ou.
    Finanza calcule et conseille ; il ne fait ni virement ni ordre. */
 
 const ouMonth = (m, o = { month: "long", year: "numeric" }) => new Date(`${m}-15T12:00:00`).toLocaleDateString("fr-FR", o).replace(/^./, (c) => c.toUpperCase());
@@ -281,28 +281,6 @@ async function ouWatch(app) {
 CD_CATALOG.veille = { title: "Veille", desc: "Les derniers titres sur tes sociétés et l'économie.", icon: "news", w: 6 };
 CD_DRAW.veille = async (b) => { const v = await api("/veille"); b.innerHTML = `${v.brief ? `<p class="small" translate="no">${esc(v.brief.text)}</p>` : ""}${ouNews([...v.items.filter((x) => x.ticker).slice(0, 3), ...v.items.filter((x) => !x.ticker).slice(0, 3)])}<p class="small"><a href="#/veille">Toute la veille</a></p>`; };
 TOOLS.veille = { title: "Veille", icon: "news", render: ouWatch };
-
-/* ================= Marché crypto (facultatif) ================= */
-async function ouCrypto(app) {
-  ouTitle("Marché crypto");
-  await cdProfile();
-  app.innerHTML = `<div class="topline"><h1>Marché crypto</h1></div><p class="loading">Chargement…</p>`;
-  let m, f = null;
-  try { m = await api("/data/crypto-marche"); } catch (e) { app.innerHTML = `<div class="topline"><h1>Marché crypto</h1></div><section class="card" id="ou_e"></section>`; ouErr($("#ou_e"), e); return; }
-  try { f = await api("/data/sentiment"); } catch { /* source facultative */ }
-  if (!app.isConnected) return;
-  const fv = f && (f.value ?? (f.last || {}).value), fl = f && (f.label || (f.last || {}).label), ch = (v) => `<td class="${v == null || anZero(v, 1) ? "" : v >= 0 ? "pos" : "neg"}">${anPct(v, 1)}</td>`;
-  app.innerHTML = `<div class="topline"><h1>Marché crypto</h1></div><div class="dash" id="ou_grid" data-pub>
-    <section class="card" data-k="ou-cg" data-w="12"><div class="dm-facts">${ouFact("Valeur totale", m.cap ? cdMoney(m.cap / 1e9, { dec: 0 }).replace(/([€$£]|[A-Z]{3})/, "Md$1") : "—")}${ouFact("Sur 24 h", anPct(m.change), m.change >= 0 ? "pos" : "neg")}
-      ${ouFact("Part du bitcoin", m.btc_share != null ? `${anNum(m.btc_share, 0)} %` : "—")}${ouFact("Part d'ethereum", m.eth_share != null ? `${anNum(m.eth_share, 0)} %` : "—")}${fv != null ? ouFact("Sentiment", `${fv} · ${esc(fl || "")}`) : ""}</div></section>
-    </div><section class="card ou-big" data-pub><div class="card-h"><h2>Les 50 premières</h2><span class="spacer"></span><input id="ou_cq" type="search" placeholder="Filtrer" aria-label="Filtrer les cryptos"></div>
-      <div class="ou-tw"><table class="ou-tab ou-coins"><thead><tr><th>Crypto</th><th>Cours</th><th>24 h</th><th>7 j</th><th>30 j</th><th>Sous son record</th><th>7 jours</th></tr></thead><tbody>${m.coins.map((c) => `<tr data-n="${esc(`${c.name} ${c.symbol}`.toLowerCase())}">
-        <td><span class="ou-coin">${lgIcon("crypto", c.id, c.name)}<span><b>${esc(c.name)}</b><small>${esc(c.symbol)}</small></span></span></td><td>${cdMoney(c.price, c.price < 1 ? { dec: cdPxDec(c.price) } : {})}</td>${ch(c.d1)}${ch(c.d7)}${ch(c.d30)}<td>${anPct(c.ath, 0)}</td><td class="ou-sp">${c.spark.length > 2 ? anSpark(c.spark, c.d7 >= 0) : ""}</td></tr>`).join("")}</tbody></table></div>
-      <p class="muted small">Source : CoinGecko.</p></section>`;
-  $("#ou_cq").addEventListener("input", (e) => { const q = e.target.value.trim().toLowerCase(); app.querySelectorAll(".ou-coins tbody tr").forEach((r) => { r.hidden = !!q && !r.dataset.n.includes(q); }); });
-  ouGrid(app);
-}
-TOOLS.crypto = { title: "Marché crypto", icon: "coin", optional: true, desc: "Cours des 50 premières cryptos, sentiment et parts de marché.", render: ouCrypto };
 
 /* ================= Achats réguliers (facultatif) ================= */
 async function ouDca(app, _r, data) {
