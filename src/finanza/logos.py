@@ -10,7 +10,6 @@ from __future__ import annotations
 import base64
 import json
 import re
-import ssl
 import threading
 import urllib.error
 import urllib.parse
@@ -40,7 +39,7 @@ UA = "Finanza (logiciel libre, usage personnel)"
 
 def _fetch(url: str) -> tuple[bytes, str]:
     req = urllib.request.Request(url, headers={"User-Agent": UA})
-    with urllib.request.urlopen(req, timeout=8, context=ssl.create_default_context()) as r:
+    with urllib.request.urlopen(req, timeout=8) as r:
         data = r.read(MAX_BYTES + 1)
         return data, r.headers.get("Content-Type", "")
 

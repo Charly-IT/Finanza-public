@@ -150,3 +150,37 @@ def test_plus_values(tmp_path):
     assert by["BTC"]["gain"] == 10000 and by["Assurance vie"]["gain_pct"] == 10.0
     assert p["gain"] == 200 + 10000 + 1000
     assert c.put(f"/api/accounts/{pea['id']}", json={"positions": [{"kind": "bourse", "symbol": "X", "qty": 1, "pru": -2}]}).status_code == 422
+
+
+def test_serveur_muet_on_passe_au_suivant(monkeypatch):
+    """Un serveur qui accepte la connexion puis se tait ne bloque pas le service : l'adresse suivante est essayée, puis retenue."""
+    import socket
+    import threading
+    from finanza import sources as so
+    mute, good = socket.create_server(("127.0.0.1", 0)), socket.create_server(("127.0.0.1", 0))
+    addr = [s.getsockname() for s in (mute, good)]
+
+    def speak():
+        for _ in range(2):
+            c, _a = good.accept()
+            c.sendall(b"x")
+    threading.Thread(target=speak, daemon=True).start()
+    monkeypatch.setattr(so.socket, "getaddrinfo", lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", x) for x in addr])
+    monkeypatch.setattr(so, "TRY_S", 0.2)
+    monkeypatch.setattr(so, "_GOOD", {})
+    tried = []
+
+    class Ctx:
+        verify_mode, check_hostname, post_handshake_auth = 0, False, None
+
+        def wrap_socket(self, s, server_hostname=None):
+            tried.append(s.getpeername())
+            assert s.recv(1) == b"x"
+            return s
+    for _ in range(2):
+        c = so._Https("service.test", 443, timeout=3, context=Ctx())
+        c.connect()
+        c.close()
+    assert tried == [addr[0], addr[1], addr[1]] and so._GOOD == {"service.test": addr[1]}
+    mute.close()
+    good.close()

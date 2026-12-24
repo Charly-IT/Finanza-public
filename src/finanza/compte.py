@@ -20,6 +20,7 @@ from typing import Optional
 
 from . import __version__
 from .db import Database
+from .sources import Https
 from .vault import Vault
 
 SERVEUR = "https://finanza-comptes.finanza-app-fr.workers.dev"      # vide : rien ne s'affiche, rien ne part
@@ -60,7 +61,7 @@ def _envoi(method: str, path: str, data: Optional[bytes], token: str, entetes: d
         h["Authorization"] = f"Bearer {token}"
     req = urllib.request.Request(serveur() + path, method=method, headers=h, data=data)
     try:
-        with urllib.request.build_opener(_SansRedirection).open(req, timeout=delai) as r:
+        with urllib.request.build_opener(_SansRedirection, Https()).open(req, timeout=delai) as r:
             raw = r.read(limite + 1)
             if len(raw) > limite:
                 raise OSError

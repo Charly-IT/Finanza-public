@@ -8,6 +8,7 @@ Les comptes peuvent être reliés à une source : positions (titre ou crypto + q
 lecture seule. Leur solde se calcule alors tout seul et s'inscrit dans l'historique."""
 from __future__ import annotations
 
+import http.client
 import json
 import re
 import socket
@@ -130,6 +131,56 @@ def _ssl_context() -> ssl.SSLContext:
 
 
 _CTX = _ssl_context()
+TRY_S = 4                           # temps laissé à un serveur avant d'essayer le suivant du même service
+_GOOD: dict[str, tuple] = {}        # dernier serveur qui a répondu, par service
+
+
+def _servers(host: str, port: int) -> list[tuple]:
+    """Les serveurs d'un service, le dernier qui a répondu d'abord, puis une adresse de chaque sorte (IPv6, IPv4) tour à tour."""
+    seen = list(dict.fromkeys(socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)))
+    a = [x for x in seen if x[0] == seen[0][0]]
+    b = [x for x in seen if x[0] != seen[0][0]]
+    mixed = [x for pair in zip(a, b) for x in pair] + a[len(b):] + b[len(a):]
+    return sorted(mixed, key=lambda x: x[4] != _GOOD.get(host))[:4]
+
+
+class _Https(http.client.HTTPSConnection):
+    """Un service a souvent plusieurs serveurs. Si l'un accepte la connexion puis se tait, on passe au suivant au lieu d'attendre."""
+
+    def connect(self) -> None:
+        if getattr(self, "_tunnel_host", None):
+            return super().connect()
+        full = self.timeout if isinstance(self.timeout, (int, float)) else TIMEOUT
+        todo = _servers(self.host, self.port)
+        for i, (fam, kind, proto, _name, addr) in enumerate(todo):
+            last = i == len(todo) - 1
+            s = socket.socket(fam, kind, proto)
+            try:
+                s.settimeout(full if last else min(full, TRY_S))
+                s.connect(addr)
+                s.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+                self.sock = self._context.wrap_socket(s, server_hostname=self.host)
+                self.sock.settimeout(full)
+                _GOOD[self.host] = addr
+                return
+            except ssl.SSLCertVerificationError:            # certificat refusé : ce n'est pas une panne, on s'arrête là
+                s.close()
+                raise
+            except OSError:
+                s.close()
+                if last:
+                    raise
+
+
+class Https(urllib.request.HTTPSHandler):
+    def __init__(self):
+        super().__init__(context=_CTX)
+
+    def https_open(self, req):
+        return self.do_open(_Https, req, context=self._context)
+
+
+urllib.request.install_opener(urllib.request.build_opener(Https()))      # toutes les connexions de Finanza passent par là
 
 
 def _http_json(url: str, body: Optional[dict] = None, text: bool = False):
@@ -137,7 +188,7 @@ def _http_json(url: str, body: Optional[dict] = None, text: bool = False):
     req = urllib.request.Request(url, data=data, headers={"User-Agent": UA, "Accept": "application/json",
                                                           **({"Content-Type": "application/json"} if data else {})})
     try:
-        with urllib.request.urlopen(req, timeout=TIMEOUT, context=_CTX) as r:
+        with urllib.request.urlopen(req, timeout=TIMEOUT) as r:
             raw = r.read(20_000_000).decode("utf-8")
             return raw if text else json.loads(raw)
     except urllib.error.HTTPError as e:

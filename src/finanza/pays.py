@@ -9,7 +9,6 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
-import ssl
 import urllib.request
 from pathlib import Path
 from typing import Optional
@@ -96,7 +95,7 @@ def refresh(db, fetch=None) -> str:
                 raw = fetch(REMOTE)
             else:
                 req = urllib.request.Request(REMOTE, headers={"User-Agent": "Finanza"})
-                with urllib.request.urlopen(req, timeout=8, context=ssl.create_default_context()) as r:
+                with urllib.request.urlopen(req, timeout=8) as r:
                     raw = r.read(300_000).decode("utf-8")
             hit = validate(json.loads(raw))
         except Exception:                                       # noqa: BLE001  hors ligne ou fichier douteux : on garde ce qu'on a
