@@ -32,7 +32,9 @@ RULES = (
     ("Salaire", ("salaire", "paie ")),
 )
 
-ALERTS = ({"kind": "soldes", "days": 31}, {"kind": "budget", "pct": 100}, {"kind": "objectif"}, {"kind": "fiscal", "days": 7}, {"kind": "dca"}, {"kind": "avis"})
+ALERTS = ({"kind": "soldes", "days": 31}, {"kind": "budget", "pct": 100}, {"kind": "objectif"}, {"kind": "fiscal", "days": 7}, {"kind": "dca"}, {"kind": "avis"},
+          {"kind": "paye", "days": 7}, {"kind": "semaine"})
+ALERTS_V = {2: ("fiscal", "dca", "avis"), 3: ("paye", "semaine")}                    # rappels ajoutés à chaque étape : posés une fois chez ceux qui ont déjà Finanza
 
 
 def is_fresh(db: Database) -> bool:
@@ -43,14 +45,16 @@ NEW_SOURCES = ("evm", "litecoinspace", "koios", "logos", "news", "tresor", "nasd
 
 
 def upgrade_alerts(db: Database, alerts) -> None:
-    """Installation existante : ajoute une fois les rappels arrivés avec la 1.11 (impôts, achats réguliers, changement d'avis)."""
-    if db.kv_get("alerts_v", 0) >= 2:
+    """Installation existante : ajoute une fois les rappels arrivés depuis. Un rappel retiré ensuite ne revient pas."""
+    v = db.kv_get("alerts_v", 0)
+    new = {k for n, kinds in ALERTS_V.items() if n > v for k in kinds}
+    if not new:
         return
     have = {r["kind"] for r in alerts.state()["rules"]}
-    for a in ALERTS[3:]:
-        if a["kind"] not in have:
+    for a in ALERTS:
+        if a["kind"] in new - have:
             alerts.add(dict(a))
-    db.kv_set("alerts_v", 2)
+    db.kv_set("alerts_v", max(ALERTS_V))
 
 
 def upgrade(db: Database) -> None:
@@ -77,4 +81,4 @@ def seed(db: Database, alerts=None) -> None:
     if alerts is not None:
         for a in ALERTS:
             alerts.add(dict(a))
-        db.kv_set("alerts_v", 2)
+        db.kv_set("alerts_v", max(ALERTS_V))

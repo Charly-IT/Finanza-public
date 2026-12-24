@@ -6,7 +6,10 @@ Règles possibles :
   banque dont l'accord arrive à sa fin (une fois dix jours avant, une fois terminé) ;
 - cours : un titre ou une crypto passe au-dessus ou en dessous d'un prix (une fois, puis la règle se réarme quand
   le cours repasse de l'autre côté) ;
-- budget : une catégorie atteint un pourcentage de son budget du mois (une fois par mois et par catégorie) ;
+- budget : une catégorie atteint un pourcentage de son budget du mois (une fois par mois et par catégorie), ou un
+  abonnement augmente ;
+- paye : la paye est arrivée et des virements restent à faire (une fois), ou une dépense planifiée approche ;
+- semaine : le bilan du dimanche soir (semaine.py) ;
 - objectif : un objectif d'épargne est atteint (une fois) ;
 - fiscal : une échéance du calendrier fiscal approche (une fois par échéance) ;
 - dca : un achat régulier est prévu aujourd'hui ou demain ;
@@ -24,13 +27,14 @@ import threading
 import time
 from typing import Callable, Optional
 
+from . import semaine
 from .accounts import _amount
 from .db import Database, atomic
 from .langue import tr
 
-KINDS = {"soldes": "Soldes à mettre à jour", "cours": "Cours", "budget": "Budget", "objectif": "Objectif atteint",
-         "fiscal": "Impôts", "dca": "Achat régulier", "avis": "Changement d'avis"}
-SINGLE = ("soldes", "budget", "objectif", "fiscal", "dca", "avis")          # une seule règle de ce genre
+KINDS = {"paye": "Paye du mois", "semaine": "Bilan de la semaine", "soldes": "Soldes à mettre à jour", "cours": "Cours", "budget": "Budget",
+         "objectif": "Objectif atteint", "fiscal": "Impôts", "dca": "Achat régulier", "avis": "Changement d'avis"}
+SINGLE = ("paye", "semaine", "soldes", "budget", "objectif", "fiscal", "dca", "avis")          # une seule règle de ce genre
 LOG_MAX = 60
 TOAST_PS = r"""
 $ErrorActionPreference = 'Stop'
@@ -62,7 +66,7 @@ class Alerts:
     def __init__(self, db: Database, accounts, sources, budget, goals, ws, notify: Optional[Callable[[str, str], bool]] = None):
         self.db, self.acc, self.src, self.bud, self.goals, self.ws = db, accounts, sources, budget, goals, ws
         self.notify = notify or windows_toast
-        self.taxes = self.dca = self.ana = self.mobile = self.bank = None          # branchés par api.py
+        self.taxes = self.dca = self.ana = self.mobile = self.bank = self.plan = None          # branchés par api.py
         self._busy = threading.Lock()
 
     # --- réglages et journal ------------------------------------------------------------------------
@@ -95,7 +99,7 @@ class Alerts:
             if not 1 <= days <= 365:
                 raise ValueError("Entre 1 et 365 jours.")
             return {"days": days}
-        if kind == "fiscal":
+        if kind in ("fiscal", "paye"):
             days = int(_amount(body.get("days") or 7))
             if not 1 <= days <= 60:
                 raise ValueError("Entre 1 et 60 jours.")
@@ -129,6 +133,8 @@ class Alerts:
             r.update({"source": src_kind, "symbol": sym, "dir": body["dir"], "price": price, "armed": True})
         elif kind == "objectif":
             r["done"] = [g["id"] for g in self.goals.list() if g["reached"]]        # déjà atteints : pas d'alerte
+        elif kind == "semaine":
+            r["last"] = semaine.week_of(dt.datetime.now()) or ""                       # le premier bilan arrive au prochain dimanche
         st = self._st()
         if len(st["rules"]) >= 50:
             raise ValueError("50 alertes au plus.")
@@ -208,7 +214,9 @@ class Alerts:
     def _check(self) -> int:
         fired, now = 0, int(time.time())
         cur = self.ws.profile().get("currency", "EUR")
-        money = lambda v: f"{v:,.2f}".replace(",", " ").replace(".", ",") + (" €" if cur == "EUR" else f" {cur}")
+        unit_ = " €" if cur == "EUR" else f" {cur}"
+        money = lambda v: f"{v:,.2f}".replace(",", " ").replace(".", ",") + unit_  # noqa: E731
+        round_ = lambda v: f"{v:,.0f}".replace(",", " ") + unit_                    # noqa: E731
 
         def fire(title: str, body: str, link: str = "") -> None:
             nonlocal fired
@@ -262,6 +270,30 @@ class Alerts:
                         if c.get("budget") and c["spent"] >= c["budget"] * r["pct"] / 100 and done.get(c["id"]) != month:
                             fire(f"Budget {'' if c['spent'] >= c['budget'] else 'bientôt '}atteint : {c['name']}", f"{money(c['spent'])} dépensés ce mois-ci, pour un budget de {money(c['budget'])}.", "#/budget/operations")
                             done[c["id"]] = month
+                    for x in self.plan.subs.rows() if self.plan is not None else []:
+                        if x["up"] and done.get(f"abo:{x['key']}") != x["last"]:
+                            fire("Abonnement plus cher", f"{x['name']} : {money(x['amount'])} au lieu de {money(x['before'])}.", "#/budget/abonnements")
+                            done[f"abo:{x['key']}"] = x["last"]
+                elif r["kind"] == "paye" and self.plan is not None:
+                    done, p, today = r.setdefault("done", []), self.plan.compute(), dt.date.today()
+                    todo = [x for x in p["steps"] if not x["done"]]
+                    if p["pay"]["known"] and p["pay"]["arrived"] and todo and p["month"] not in done:
+                        where = {a["id"]: a["name"] for a in self.acc.list()}
+                        fire("Paye du mois", "À virer : " + ", ".join(f"{where.get(x['account']) or x['title']} {round_(x['amount'])}" for x in todo[:4]) + ".", "#/plan")
+                        done.append(p["month"])
+                    for o in self.plan.planned.rows():
+                        k = f"{o['id']}:{o['date']}"
+                        if (dt.date.fromisoformat(o["date"]) - today).days <= r.get("days", 7) and k not in done:
+                            fire("Dépense planifiée", semaine.due(o, today, round_), "#/plan/planifiees")
+                            done.append(k)
+                    r["done"] = done[-120:]
+                elif r["kind"] == "semaine" and self.plan is not None:
+                    wk = semaine.week_of(dt.datetime.now())
+                    if wk and wk != r.get("last"):
+                        body = semaine.text(self.acc, self.plan, round_, self.ana.watch_list(False) if self.ana is not None else ())
+                        if body:
+                            fire("Bilan de la semaine", body, "#/")
+                        r["last"] = wk
                 elif r["kind"] == "objectif":
                     done = r.setdefault("done", [])
                     for g in self.goals.list():

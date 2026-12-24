@@ -18,6 +18,7 @@ from collections import Counter
 from typing import Callable, Optional
 
 from .db import Database, atomic
+from .recurrents import nice
 from .releves import Unread, norm, parse_amount, parse_date, read_statement
 
 KINDS = {"depense": "Dépense", "revenu": "Revenu", "interne": "Mouvement interne"}
@@ -458,8 +459,8 @@ class Budget:
             txs = [t for t in txs if t.get("cat") == cat]
         if q:
             nq = norm(q)
-            txs = [t for t in txs if nq in norm(t["label"])]
-        return {"items": txs[:limit], "count": len(txs), "total": round(sum(t["amount"] for t in txs), 2)}
+            txs = [t for t in txs if nq in norm(t["label"]) or nq in norm(nice(t["label"]))]
+        return {"items": [{**t, "name": nice(t["label"])} for t in txs[:limit]], "count": len(txs), "total": round(sum(t["amount"] for t in txs), 2)}
 
     def months(self) -> list[str]:
         return sorted({t["date"][:7] for t in self._tx()}, reverse=True)
@@ -515,4 +516,4 @@ class Budget:
         return {"month": month, "income": inc, "spent": out, "left": round(inc - out, 2), "expected": usual if waiting else None, "budget": budget_total or None, "budget_spent": round(budget_spent, 2),
                 "by_cat": rows, "history": hist, "uncategorized": sum(1 for t in txs if t["date"].startswith(month) and not t.get("cat")),
                 "count": sum(1 for t in txs if t["date"].startswith(month)), "has_data": bool(txs),
-                "last": txs[:6]}
+                "last": [{**t, "name": nice(t["label"])} for t in txs[:6]]}

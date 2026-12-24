@@ -15231,6 +15231,8 @@ if (I18N_D) {
   };
   if (document.body) run(); else document.addEventListener("DOMContentLoaded", run);
 } else {
+  const day = Date.prototype.toLocaleDateString;               // « 1er janvier », et non « 1 janvier »
+  Date.prototype.toLocaleDateString = function (loc, o) { return day.call(this, loc, o).replace(/(^|\s)1 (?=[a-zéû]{3})/, (_m, a) => `${a}1er `); };
   /* Français : espaces insécables, pour qu'un « : » ou un « € » ne se retrouve jamais seul en début de ligne */
   const NB = / [:;?!»%€]|« /, SKIP = /^(SCRIPT|STYLE|TEXTAREA|PRE|CODE|OPTION)$/;
   const fix = (n) => {

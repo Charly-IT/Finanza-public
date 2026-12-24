@@ -21,7 +21,7 @@ function buKeyword(label) {
 }
 
 /* ---------- écran Budget ---------- */
-const BU_TABS = [["operations", "Opérations"], ["importer", "Importer"], ["categories", "Catégories"], ["regles", "Règles"]];
+const BU_TABS = [["operations", "Opérations"], ["abonnements", "Abonnements"], ["importer", "Importer"], ["categories", "Catégories"], ["regles", "Règles"]];
 async function buRender(app, r) {
   const tab = BU_TABS.some(([k]) => k === r.tab) ? r.tab : "operations";
   $("#sh-title").textContent = "Budget";
@@ -32,6 +32,7 @@ async function buRender(app, r) {
   const pane = $("#bu_pane");
   await buLoadCats();
   if (!pane.isConnected) return;
+  if (tab === "abonnements") return buSubs(pane);
   if (tab === "importer") return buImport(pane);
   if (tab === "categories") return buCategories(pane);
   if (tab === "regles") return buRules(pane);
@@ -59,10 +60,10 @@ async function buOps(pane, f = {}) {
       </div>
       <p class="muted small bu-count">${d.count} opération${d.count > 1 ? "s" : ""} · solde ${buSigned(d.total)}${d.count > d.items.length ? ` · ${d.items.length} affichées` : ""}</p>
       <ul class="list bu-ops">${d.items.map((t) => `<li data-id="${t.id}">
-          <span class="t"><span translate="no">${esc(t.label)}</span><small>${cdDate(t.date)}${t.ia && t.cat ? " · classée par l'IA" : ""}</small></span>
+          <span class="t"><span translate="no" title="${esc(t.label)}">${esc(t.name)}</span><small>${cdDate(t.date)}${t.ia && t.cat ? " · classée par l'IA" : ""}</small></span>
           <span class="bu-c">${buCatSelect(`bu_s_${t.id}`, t.cat)}</span>
           <span class="r">${buSigned(t.amount)}</span>
-          <button class="icon-btn" type="button" data-del aria-label="Supprimer l'opération ${esc(t.label)}">${shIcon("trash")}</button>
+          <button class="icon-btn" type="button" data-del aria-label="Supprimer l'opération ${esc(t.name)}">${shIcon("trash")}</button>
           <div class="bu-sug" hidden></div></li>`).join("") || `<li class="empty">Aucune opération pour ce filtre.</li>`}</ul>
       <details class="bu-add"><summary>Ajouter une opération à la main</summary>
         <form class="cd-form" id="bu_af"><label>Libellé<input id="bu_al" maxlength="140" required></label>
@@ -102,6 +103,23 @@ async function buOps(pane, f = {}) {
     try { await send("/budget/tx", "POST", { label: pane.querySelector("#bu_al").value, amount: pane.querySelector("#bu_aa").value, date: pane.querySelector("#bu_ad").value }); toast("Opération ajoutée."); again(); }
     catch (err) { toast(err.message); }
   });
+}
+
+/* Abonnements et charges qui reviennent chaque mois, repérés tout seuls */
+const buSubRow = (x, own) => `<span class="dm-av">${shIcon((buCat(x.cat) || {}).icon || "receipt")}</span><span class="t"><span translate="no">${esc(x.name)}</span><small>${esc(plDay(x.next))}${own && x.months > 2 ? ` · depuis ${esc(ouMonth(x.since).toLowerCase())}` : ""}</small></span>
+    <span class="r"><b>${cdMoney(x.amount)}</b>${x.up ? `<small class="neg">${cdMoney(x.up, { sign: true })}</small>` : ""}</span>`;
+async function buSubs(pane, data) {
+  const d = data || await api("/budget/abonnements");
+  if (!pane.isConnected) return;
+  const back = d.hidden ? `<div class="actions"><button class="btn secondary small" type="button" id="bu_sr">Réafficher ceux que j'ai écartés</button></div>` : "";
+  pane.innerHTML = `<div class="dash" id="ou_grid"><section class="card" data-k="bu-abos" data-w="12"><div class="card-h"><h2>Abonnements et charges fixes</h2>${d.items.length ? `<span class="more">${d.items.length}</span>` : ""}</div>
+    ${d.items.length ? `<div class="dm-facts">${ouFact("Par mois", cdMoney(d.month))}${ouFact("Par an", cdMoney(d.year, { dec: 0 }))}${ouFact("Prochain prélèvement", esc(plDay(d.items[0].next)))}</div>
+      <ul class="list bu-abo" style="--n:${Math.ceil(d.items.length / 2)}">${d.items.map((x, i) => `<li${i === Math.ceil(d.items.length / 2) ? ' class="c2"' : ""}>${buSubRow(x, true)}<button class="icon-btn" type="button" data-h="${esc(x.key)}" title="Ce n'est pas un abonnement" aria-label="Écarter ${esc(x.name)}">${shIcon("close")}</button></li>`).join("")}</ul>`
+      : `<div class="cd-empty"><p>Un prélèvement qui revient chaque mois apparaît ici tout seul, avec la date du prochain et une alerte s'il augmente.</p></div>`}${back}</section></div>`;
+  const put = async (body) => { try { await buSubs(pane, await send("/budget/abonnements", "PUT", body)); } catch (e) { toast(e.message); } };
+  pane.querySelectorAll("[data-h]").forEach((b) => b.addEventListener("click", () => put({ hide: b.dataset.h })));
+  if (back) $("#bu_sr").addEventListener("click", () => put({}));
+  ouGrid(pane);
 }
 
 /* Import d'un relevé */
@@ -285,7 +303,8 @@ Object.assign(CD_CATALOG, {
   "budget-evolution": { title: "Revenus et dépenses", desc: "Les six derniers mois, côte à côte.", icon: "bars", w: 4 },
   operations: { title: "Dernières opérations", desc: "Les opérations les plus récentes de tes relevés.", icon: "list", w: 4 },
 });
-CD_ORDER.push("budget-mois", "budget-categories", "budget-evolution", "operations");
+CD_CATALOG.abonnements = { title: "Abonnements", desc: "Les prélèvements qui reviennent chaque mois, le prochain d'abord.", icon: "receipt", w: 4 };
+CD_ORDER.push("budget-mois", "budget-categories", "budget-evolution", "operations", "abonnements");
 async function buCardData(b) {
   const s = await api("/budget/summary");
   if (!s.has_data) {
@@ -322,10 +341,17 @@ Object.assign(CD_DRAW, {
         <small>${new Date(`${h.month}-15T12:00:00`).toLocaleDateString("fr-FR", { month: "short" })}</small></div>`).join("")}</div>
       <div class="bu-leg"><span><i class="in"></i>Revenus</span><span><i class="out"></i>Dépenses</span></div>`;
   },
+  async abonnements(b) {
+    const s = await buCardData(b); if (!s) return;
+    const d = await api("/budget/abonnements");
+    if (!Object.keys(BU.kinds).length) await buLoadCats();
+    b.innerHTML = d.items.length ? `<div class="ou-row"><b class="cd-big">${cdMoney(d.month)}</b><span class="muted small">par mois</span></div>
+      <ul class="list cy-l">${d.items.slice(0, 5).map((x) => `<li><a class="cy-a" href="#/budget/abonnements">${buSubRow(x)}</a></li>`).join("")}</ul>` : `<p class="empty">Aucun prélèvement régulier repéré pour l'instant.</p>`;
+  },
   async operations(b) {
     const s = await buCardData(b); if (!s) return;
     if (!Object.keys(BU.kinds).length) await buLoadCats();
-    b.innerHTML = `<ul class="list bu-ops">${s.last.map((t) => `<li><span class="t"><span translate="no">${esc(t.label)}</span><small>${cdDate(t.date)}${t.cat && buCat(t.cat) ? ` · ${esc(buCat(t.cat).name)}` : ""}</small></span><span class="r">${buSigned(t.amount)}</span></li>`).join("")}</ul>
+    b.innerHTML = `<ul class="list bu-ops">${s.last.map((t) => `<li><span class="t"><span translate="no" title="${esc(t.label)}">${esc(t.name)}</span><small>${cdDate(t.date)}${t.cat && buCat(t.cat) ? ` · ${esc(buCat(t.cat).name)}` : ""}</small></span><span class="r">${buSigned(t.amount)}</span></li>`).join("")}</ul>
       <p class="small"><a href="#/budget/operations">Toutes les opérations</a></p>`;
   },
 });

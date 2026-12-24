@@ -2,8 +2,10 @@
 
 /* Une ligne par alerte : son genre, son réglage s'il y en a un (nom, valeur d'origine), puis ce qu'elle surveille */
 const AL_KINDS = [
+  ["paye", "days", 7, "jours avant une dépense planifiée, et les virements à faire dès que la paye arrive"],
+  ["semaine", "", 0, "Le dimanche soir : patrimoine, budget, paye et dépenses à venir"],
   ["soldes", "days", 31, "jours sans nouveau solde, ou accord bancaire qui se termine"],
-  ["budget", "pct", 100, "% du budget d'une catégorie"],
+  ["budget", "pct", 100, "% du budget d'une catégorie, ou un abonnement qui augmente"],
   ["fiscal", "days", 7, "jours avant une date"],
   ["objectif", "", 0, "Quand un objectif d'épargne est atteint"],
   ["dca", "", 0, "La veille et le jour d'un achat"],

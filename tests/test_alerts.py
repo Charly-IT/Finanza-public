@@ -36,4 +36,4 @@ def test_alertes(tmp_path):
     assert c.post("/api/alerts/check").json()["fired"] == 1
     assert c.put("/api/alerts", json={"seen": True}).json()["unread"] == 0
     rid = c.get("/api/alerts").json()["rules"][0]["id"]
-    assert len(c.delete(f"/api/alerts/{rid}").json()["rules"]) == 6
+    assert len(c.delete(f"/api/alerts/{rid}").json()["rules"]) == 8

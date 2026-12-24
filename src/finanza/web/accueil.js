@@ -22,7 +22,7 @@ async function dmPerf() { return DM.perf || (DM.perf = api("/performance").catch
 
 Object.assign(CD_CATALOG, {
   vue: { title: "Patrimoine total", desc: "Le total, ses variations, la part de chaque domaine et la courbe.", icon: "wallet", w: 9, own: true },
-  "a-venir": { title: "À venir", desc: "Les échéances de tes objectifs et les soldes à mettre à jour.", icon: "cal", w: 3 },
+  "a-venir": { title: "À venir", desc: "Tes dépenses planifiées, tes objectifs, tes impôts et les soldes à mettre à jour.", icon: "cal", w: 3 },
   "d-placements": { title: "Placements", desc: "PEA, compte-titres, assurance vie, épargne retraite : comptes et plus-values.", icon: "trend", w: 6, own: true },
   "d-epargne": { title: "Épargne", desc: "Livrets et épargne bloquée, avec l'avancée de tes objectifs.", icon: "target", w: 3, own: true },
   "d-crypto": { title: "Crypto", desc: "Tes comptes crypto et leur plus-value.", icon: "coins", w: 3, own: true },
@@ -149,7 +149,7 @@ Object.assign(CD_DRAW, {
   },
 
   async "a-venir"(b, ctx) {
-    const [accs, goals, pays, suivi, bank] = await Promise.all([dmAccounts(ctx), api("/goals").catch(() => []),
+    const [accs, goals, plans, pays, suivi, bank] = await Promise.all([dmAccounts(ctx), api("/goals").catch(() => []), api("/prevues").catch(() => ({ items: [] })),
       api("/impots").catch(() => ({ items: [] })), api("/suivi?cours=0").catch(() => []), api("/bank").catch(() => ({ same: [], sessions: [] }))]);
     const today = cdToday(), days = (d) => Math.round((new Date(`${d}T12:00:00`) - new Date(`${today}T12:00:00`)) / 864e5);
     const short = (d) => new Date(`${d}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", ...(d.slice(0, 4) === today.slice(0, 4) || days(d) < 300 ? {} : { year: "numeric" }) });
@@ -163,6 +163,8 @@ Object.assign(CD_DRAW, {
         icon: g.icon || "target", t: g.name, s: `Reste ${cdMoney(g.left, { dec: 0 })}${g.monthly_needed ? ` · ${cdMoney(g.monthly_needed, { dec: 0 })} / mois` : ""}`,
         href: "#/objectifs", r: short(g.date), rs: days(g.date) < 0 ? "date dépassée" : ouIn(days(g.date)), d: g.date,
       })),
+      ...plans.items.filter((o) => soon(o.date)).map((o) => ({ icon: o.icon, t: o.name, s: o.left ? `${cdMoney(o.saved, { dec: 0 })} de côté sur ${cdMoney(o.amount, { dec: 0 })}` : `${cdMoney(o.amount, { dec: 0 })} de côté`,
+        href: "#/plan/planifiees", r: short(o.date), rs: ouIn(o.days), d: o.date })),
       ...pays.items.filter((u) => !u.done && u.days >= 0 && u.days <= 60).slice(0, 4).map((u) => ({ icon: "receipt", t: u.text.replace(/\.$/, ""), s: u.estimated ? "Date estimée" : "Impôts", href: "#/impots", r: short(u.date), rs: ouIn(days(u.date)), d: u.date })),
       ...suivi.filter((x) => soon(x.next_results)).map((x) => ({ icon: "bars", t: `Résultats de ${x.name}`, s: x.ticker, href: `#/analyse/${encodeURIComponent(x.ticker)}`, r: short(x.next_results), rs: ouIn(days(x.next_results)), d: x.next_results })),
     ].sort((x, y) => (x.d || "").localeCompare(y.d || ""));

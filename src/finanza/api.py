@@ -120,14 +120,17 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     acc.after.append(crypto.record)                         # chaque lecture des soldes met à jour les entrées et le prix moyen
     paie, taxes, dca, mobile, ai = Payroll(db), Taxes(db, ws, acc, src), Dca(db, acc, ana), Mobile(db), LocalAI(db)
     plan = Plan(db, acc, bud, goals, proj, paie)
+    planned = plan.planned
+    acc.after.append(plan.note)                             # ce que l'on détient avant la paye : de quoi repérer ensuite les achats faits
     news = News(db, src, ws, acc, ana, ai)
     markets = Markets(db, src, ana, acc, ws)
     buys = BuyPlan(db, acc, ana, ideas, plan, ws, fear=lambda: markets.fear()["value"], news=news.mood)
+    plan.buys = buys
     sync = Sync(db, Vault(db), bk, ws.bump_rev)
     compte = Compte(db, ws)
     donnees = Donnees(db, Vault(db), bk, compte, sync, ws.bump_rev, neuf=lambda: (defaults.seed(db, alerts), ws.pages()), vu=lambda: upd.last_use)
     finary.fresh = lambda: donnees.run(True)
-    alerts.taxes, alerts.dca, alerts.ana, alerts.mobile, alerts.bank = taxes, dca, ana, mobile, bank
+    alerts.taxes, alerts.dca, alerts.ana, alerts.mobile, alerts.bank, alerts.plan = taxes, dca, ana, mobile, bank, plan
     if defaults_on:
         defaults.upgrade_alerts(db, alerts)
     tasks: list = []                                      # tâches de fond : (fonction, toutes les n secondes), lancées aussi au démarrage
@@ -830,6 +833,14 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
         return guard(upd.install)
 
     # --- budget ----------------------------------------------------------------------------------
+    @app.get("/api/budget/abonnements")
+    def subs_list():
+        return plan.subs.list()
+
+    @app.put("/api/budget/abonnements")
+    def subs_edit(body: dict):
+        return guard(plan.subs.hide, str(body["hide"])) if body.get("hide") else plan.subs.restore()
+
     @app.get("/api/budget/summary")
     def budget_summary(month: str = ""):
         return guard(bud.summary, month)
@@ -948,9 +959,34 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     def plan_save(body: dict):
         return guard(plan.save, body)
 
+    @app.get("/api/plan/achats")
+    def plan_orders():
+        return src_guard(plan.orders)
+
     @app.put("/api/plan/{sid}")
     def plan_tick(sid: str, body: dict):
         return guard(plan.tick, sid, bool(body.get("done")))
+
+    # --- dépenses planifiées ---------------------------------------------------------------------------
+    @app.get("/api/prevues")
+    def planned_list():
+        return planned.list()
+
+    @app.post("/api/prevues")
+    def planned_add(body: dict):
+        return guard(planned.add, body)
+
+    @app.put("/api/prevues/{pid}")
+    def planned_update(pid: str, body: dict):
+        return guard(planned.update, pid, body)
+
+    @app.post("/api/prevues/{pid}/payee")
+    def planned_paid(pid: str, body: dict):
+        return guard(planned.paid, pid, body)
+
+    @app.delete("/api/prevues/{pid}")
+    def planned_delete(pid: str):
+        return guard(planned.delete, pid)
 
     @app.get("/api/achat/{ticker}")
     def achat(ticker: str, montant: str, compte: str = ""):

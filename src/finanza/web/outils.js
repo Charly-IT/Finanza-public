@@ -1,4 +1,4 @@
-/* Finanza : plan du mois, impôts, fiches de paye, veille, achats réguliers. Préfixe ou.
+/* Finanza : impôts, fiches de paye, veille, achats réguliers. Préfixe ou.
    Finanza calcule et conseille ; il ne fait ni virement ni ordre. */
 
 const ouMonth = (m, o = { month: "long", year: "numeric" }) => new Date(`${m}-15T12:00:00`).toLocaleDateString("fr-FR", o).replace(/^./, (c) => c.toUpperCase());
@@ -47,58 +47,6 @@ function ouPick(input, kind = () => "") {
   input.addEventListener("blur", () => setTimeout(() => { box.hidden = true; }, 200));
 }
 const ouSym = (i) => (i.dataset.sym || i.value.trim()).toUpperCase();
-
-/* ================= Plan du mois ================= */
-function ouSteps(p) {
-  if (p.need.length) {
-    return `<div class="cd-empty"><p>Finanza calcule ton plan dès qu'il connaît tes revenus et tes dépenses d'un mois complet. Relie ta banque ou importe un relevé ; une fiche de paye suffit pour les revenus.</p>
-      <a class="btn secondary small" href="#/budget/importer">Importer un relevé</a> <a class="btn secondary small" href="#/paie">Ajouter une fiche de paye</a></div>`;
-  }
-  if (!p.steps.length) return `<div class="cd-empty"><p>Rien à mettre de côté ce mois-ci : tes dépenses atteignent tes revenus.</p><a class="btn secondary small" href="#/budget">Voir le budget</a></div>`;
-  return `<ul class="list ou-steps">${p.steps.map((s) => `<li class="${s.done ? "ok" : ""}"><button type="button" class="ou-ck" data-st="${esc(s.id)}" data-on="${s.done ? "" : "1"}" aria-pressed="${s.done}"
-      aria-label="${s.done ? "Marquer à faire" : "Marquer fait"} : ${esc(s.title)}">${shIcon("check")}</button>
-    <span class="t">${s.link ? `<a href="${s.link}">${esc(s.title)}</a>` : esc(s.title)}<small>${s.auto ? "Repéré dans tes comptes" : ouTxt(s.why)}</small></span><b class="r">${cdMoney(s.amount, { dec: 0 })}</b></li>`).join("")}</ul>`;
-}
-function ouWireSteps(el, redraw) {
-  el.querySelectorAll("[data-st]").forEach((b) => b.addEventListener("click", async () => {
-    try { redraw(await send(`/plan/${encodeURIComponent(b.dataset.st)}`, "PUT", { done: !!b.dataset.on })); } catch (e) { toast(e.message); }
-  }));
-}
-async function ouPlan(app, _r, data) {
-  ouTitle("Plan du mois");
-  await cdProfile();
-  const p = data || await api("/plan");
-  if (!app.isConnected) return;
-  const pct = p.capacity ? Math.min(100, Math.round((p.done / p.capacity) * 100)) : 0, cp = p.cushion_target ? Math.min(100, Math.round((p.cushion / p.cushion_target) * 100)) : 0;
-  app.innerHTML = `<div class="topline"><h1>Plan du mois</h1></div><div class="dash" id="ou_grid">
-    <section class="card" data-k="ou-plan" data-w="8"><div class="card-h"><h2>${esc(ouMonth(p.month))}</h2>${p.capacity ? `<span class="more">${pct} % fait</span>` : ""}</div>
-      ${p.capacity ? `<div class="ou-hero"><b class="cd-big">${cdMoney(p.capacity, { dec: 0 })}</b><span class="muted small">à mettre de côté ce mois-ci${p.amount != null ? " (montant choisi)" : ""}</span></div>
-      <div class="bu-bar"><i class="${pct >= 100 ? "done" : ""}" style="width:${pct}%"></i></div>` : ""}
-      ${ouSteps(p)}${p.warnings.map((w) => `<p class="muted small">${ouTxt(w)}</p>`).join("")}
-      ${p.steps.length ? `<p class="muted small">Une ligne se coche seule quand le virement apparaît dans tes comptes. Finanza ne fait aucun virement.</p>` : ""}</section>
-    <section class="card" data-k="ou-base" data-w="4"><div class="card-h"><h2>Calcul</h2></div>
-      <div class="dm-facts">${ouFact("Revenus", cdMoney(p.income, { dec: 0 }))}${ouFact("Dépenses", cdMoney(p.spent, { dec: 0 }))}${ouFact("Capacité", cdMoney(p.auto, { dec: 0 }))}</div>
-      ${p.income_source ? `<p class="muted small">Revenus : ${esc(p.income_source)}.</p>` : ""}
-      <h3 class="cd-h3">Coussin de sécurité</h3>
-      <div class="ou-row"><b>${cdMoney(p.cushion, { dec: 0 })}</b><span class="muted small">${p.cushion_target ? `sur ${cdMoney(p.cushion_target, { dec: 0 })}` : "sur tes livrets"}</span></div>
-      <div class="bu-bar"><i class="${cp >= 100 ? "done" : ""}" style="width:${cp}%"></i></div>
-      <form class="cd-form" id="ou_ps" autocomplete="off"><label>Coussin visé (mois de dépenses)<input name="m" inputmode="numeric" value="${p.cushion_months}" required></label>
-        <label>Montant à placer<input name="a" data-money inputmode="decimal" value="${p.amount ?? ""}" placeholder="Automatique"></label><button class="btn secondary" type="submit">Enregistrer</button></form></section>
-  </div>`;
-  ouWireSteps(app, (d) => ouPlan(app, _r, d));
-  $("#ou_ps").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    try { ouPlan(app, _r, await send("/plan", "PUT", { cushion_months: ouV(e.target, "m"), amount: ouV(e.target, "a") })); toast("Enregistré."); } catch (err) { toast(err.message); }
-  });
-  ouGrid(app);
-}
-CD_CATALOG.plan = { title: "Plan du mois", desc: "Combien mettre de côté ce mois-ci et où, coché tout seul au fil de tes virements.", icon: "check", w: 6 };
-CD_DRAW.plan = async (b, _c, data) => {
-  const p = data || await api("/plan");
-  b.innerHTML = `${p.capacity ? `<div class="ou-row"><b class="cd-big">${cdMoney(p.capacity, { dec: 0 })}</b><span class="muted small">${cdMoney(p.done, { dec: 0 })} fait</span></div>` : ""}${ouSteps(p)}`;
-  ouWireSteps(b, (d) => CD_DRAW.plan(b, _c, d));
-};
-TOOLS.plan = { title: "Plan du mois", icon: "check", render: ouPlan };
 
 /* ================= Et si j'achète ? (fiche d'une action) ================= */
 function ouBuy(el, a) {
@@ -337,7 +285,7 @@ CD_DRAW.dca = async (b) => {
     : `<div class="cd-empty"><p>Programme un achat régulier pour suivre son prix moyen.</p><a class="btn secondary small" href="#/dca">Créer un plan</a></div>`;
 };
 TOOLS.dca = { title: "Achats réguliers", icon: "sync", optional: true, desc: "Suivi d'un montant investi chaque mois ou chaque semaine, et simulateur.", render: ouDca };
-CD_ORDER.push("plan", "impots", "paie", "veille", "dca");
+CD_ORDER.push("impots", "paie", "veille", "dca");
 
 /* ================= Réglages › IA locale ================= */
 const OU_JOB = { download: "Téléchargement d'Ollama", verify: "Vérification de la signature", setup: "Installation", model: "Téléchargement du modèle" };
