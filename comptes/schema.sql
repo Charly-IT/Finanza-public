@@ -1,4 +1,4 @@
--- Comptes de Finanza. Aucune donnée financière n'a de colonne ici, et le serveur refuse tout champ inconnu.
+-- Comptes de Finanza. Aucune donnée financière n'arrive ici en clair : les données d'un compte sont chiffrées sur l'appareil.
 CREATE TABLE IF NOT EXISTS comptes (
   id        TEXT PRIMARY KEY,
   pseudo    TEXT NOT NULL,
@@ -23,6 +23,21 @@ CREATE TABLE IF NOT EXISTS sessions (
   fin    INTEGER NOT NULL
 );
 CREATE INDEX IF NOT EXISTS sessions_compte ON sessions (compte);
+
+-- Données d'un compte : un paquet fermé sur l'appareil, que ce serveur ne peut pas ouvrir.
+CREATE TABLE IF NOT EXISTS coffres (
+  compte   TEXT PRIMARY KEY,
+  mdp      TEXT NOT NULL,                    -- la clé du paquet, elle-même chiffrée par le mot de passe
+  secours  TEXT NOT NULL,                    -- la même clé, chiffrée par le code de secours
+  version  INTEGER NOT NULL,                 -- part de l'heure de création puis grandit : un appareil en retard ne peut rien écraser
+  taille   INTEGER NOT NULL DEFAULT 0,
+  marque   TEXT,                             -- dernier enregistrement réussi
+  le       INTEGER
+);
+CREATE TABLE IF NOT EXISTS morceaux (        -- une ligne D1 ne dépasse pas 2 Mo : le paquet est coupé
+  compte TEXT NOT NULL, version INTEGER NOT NULL, n INTEGER NOT NULL, texte TEXT NOT NULL,
+  PRIMARY KEY (compte, version, n)
+);
 
 CREATE TABLE IF NOT EXISTS essais (          -- limite les tentatives ; l'adresse IP n'est gardée que brouillée, et effacée chaque nuit
   k   TEXT PRIMARY KEY,

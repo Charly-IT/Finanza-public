@@ -8,6 +8,7 @@
 Journal : finanza.log dans le dossier des données."""
 from __future__ import annotations
 
+import contextlib
 import json
 import os
 import shutil
@@ -20,7 +21,7 @@ import urllib.request
 import webbrowser
 from pathlib import Path
 
-from . import fenetres, updater
+from . import donnees, fenetres, updater
 
 APP_ID = "Finanza.Finanza"
 SANS = "sans-fenetre"                             # déposé dans le dossier des fenêtres : pas de WebView2, le serveur reste en marche
@@ -112,6 +113,9 @@ def _fond(port: int, data: Path, args: list[str]) -> None:
     if quoi == "relais":
         _verifie(port, data, args, suivant)
     elif quoi == "fermé" and updater.COURANT:
+        if donnees.COURANT and not fenetres.session_finit():
+            with contextlib.suppress(Exception):                      # une panne ici ne retient pas la fermeture
+                donnees.COURANT.en_partant()
         updater.COURANT.at_close()
     os._exit(0)
 

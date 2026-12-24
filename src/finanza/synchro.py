@@ -23,7 +23,8 @@ from typing import Optional
 from .db import LOCAL, atomic
 
 CONF, META = "sync_conf", "sync_meta"
-VOLATILE = {"accounts": ("auto",)}                 # recalculé par chaque PC : ne compte pas comme une modification
+VOLATILE = {"accounts": ("auto",),                 # recalculé par chaque PC : ne compte pas comme une modification
+            "~alertes": ("last", "armed", "last_price", "done", "error")}
 MAGIC = b"FINANZA1"
 MAX_FILE = 80_000_000
 TOMB_S = 400 * 86400
@@ -64,12 +65,13 @@ def split(data: dict) -> dict:
 
 
 def join(units: dict) -> dict:
-    out, order = {}, {}
+    out, order, listes = {}, {}, set()
     for u, v in units.items():
         p = json.loads(u)
         k = p[0]
         if len(p) == 1:
-            out.setdefault(k, v)
+            if k not in listes:
+                out.setdefault(k, v)
         elif p[1] == "b":
             out.setdefault(k, {}).setdefault(p[2], []).append([p[3], v])
         elif p[1] == "d":
@@ -79,7 +81,8 @@ def join(units: dict) -> dict:
         elif p[1] == "o":
             order[k] = (p[2], v)
         else:
-            if not isinstance(out.get(k), list) or not all(isinstance(x, dict) for x in out[k]):
+            if k not in listes:                              # un ancien contenu entier (liste vide, par exemple) laisse la place aux éléments
+                listes.add(k)
                 out[k] = []
             out[k].append(v)
     for pts in (out.get("balances") or {}).values():
@@ -98,6 +101,38 @@ def _hash(u: str, v) -> str:
     if skip and isinstance(v, dict):
         v = {a: b for a, b in v.items() if a not in skip}
     return hashlib.sha256(_dump(v).encode()).hexdigest()[:16]
+
+
+def fusion(units: dict, meta: dict, remote: dict, now: int) -> tuple[bool, int]:
+    """Réunit les éléments d'ici avec ceux venus d'ailleurs ({chemin: (date, [valeur], ou None si supprimé)}) : la dernière
+    modification l'emporte. `units` et `meta` ({chemin: [empreinte, date]}) sont modifiés sur place.
+    Renvoie (quelque chose a changé ici depuis le dernier passage, nombre d'éléments repris)."""
+    changed, taken = False, 0
+    for u, v in units.items():
+        h = _hash(u, v)
+        if u not in meta or meta[u][0] != h:
+            meta[u], changed = [h, max(now, meta[u][1] + 1 if u in meta else 0)], True
+    for u in [u for u in meta if u not in units and meta[u][0] is not None]:
+        meta[u], changed = [None, max(now, meta[u][1] + 1)], True          # supprimé ici
+    for u, (stamp, val) in remote.items():
+        h = None if val is None else _hash(u, val[0])
+        mine = meta.get(u)
+        if mine is None and h is None:
+            continue
+        if mine and mine[0] == h:
+            mine[1] = max(mine[1], stamp)
+            continue
+        if mine and (mine[1], mine[0] or "") >= (stamp, h or ""):          # même seconde des deux côtés : tous retiennent le même
+            continue
+        if h is None:
+            units.pop(u, None)
+        else:
+            units[u] = val[0]
+        meta[u] = [h, stamp]
+        taken += 1
+    for u in [u for u, m in meta.items() if m[0] is None and now - m[1] >= TOMB_S]:
+        del meta[u]
+    return changed, taken
 
 
 class Sync:
@@ -159,6 +194,8 @@ class Sync:
 
     def enable(self, body: dict) -> dict:
         phrase = str(body.get("phrase") or "")
+        if (self.db.kv_get("sync_compte", None) or {}).get("etat") in ("on", "choix"):
+            raise ValueError("Tes données suivent déjà ton compte : ce dossier ne servirait à rien.")
         if len(phrase) < 12:
             raise ValueError("Choisis une phrase secrète d'au moins 12 caractères.")
         folder = Path(self.look(str(body.get("folder") or ""))["folder"])
@@ -235,26 +272,7 @@ class Sync:
                     return 0
                 units = split(self._data())
                 meta = self.db.kv_get(META, None) or {}
-                changed = False
-                for u, v in units.items():
-                    h = _hash(u, v)
-                    if u not in meta or meta[u][0] != h:
-                        meta[u], changed = [h, now], True
-                for u in [u for u in meta if u not in units and meta[u][0] is not None]:
-                    meta[u], changed = [None, now], True               # supprimé ici
-                taken = 0
-                for u, (stamp, val) in remote.items():
-                    h = None if val is None else _hash(u, val[0])
-                    mine = meta.get(u)
-                    if (mine and (mine[0] == h or mine[1] >= stamp)) or (mine is None and h is None):
-                        continue
-                    if h is None:
-                        units.pop(u, None)
-                    else:
-                        units[u] = val[0]
-                    meta[u] = [h, stamp]
-                    taken += 1
-                meta = {u: m for u, m in meta.items() if m[0] is not None or now - m[1] < TOMB_S}
+                changed, taken = fusion(units, meta, remote, now)
                 if taken:
                     before, after = self._data(), join(units)
                     with self.db._tx() as cx:

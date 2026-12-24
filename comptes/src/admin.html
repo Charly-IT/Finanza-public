@@ -24,7 +24,7 @@ dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);co
 <div class="outils"><input id="q" type="search" placeholder="Pseudo ou e-mail" aria-label="Chercher un utilisateur"><select id="tri" aria-label="Trier"><option value="recent">Derniers inscrits</option><option value="vu">Dernière activité</option><option value="pseudo">Pseudo</option></select></div>
 <section class="card"><table><thead><tr><th>Utilisateur</th><th>Pays</th><th>Langue</th><th>Version</th><th>Inscription</th><th>Activité</th><th></th></tr></thead><tbody id="liste"></tbody></table><p class="mut" id="vide" hidden></p></section>
 <div class="pages"><button id="av">Précédent</button><span class="mut sm" id="np"></span><button id="ap">Suivant</button></div>
-<p class="mut sm">Seuls ceux qui ont créé un compte apparaissent ici. Leurs données financières restent sur leur ordinateur : ce serveur ne les reçoit pas.</p></main>
+<p class="mut sm" id="don"></p></main>
 <dialog id="dl"><h2 id="dt"></h2><p id="dm"></p><p><code id="dc"></code></p><div class="act"><button id="dn">Annuler</button><button id="do" class="p"></button></div></dialog>
 <dialog id="dp"><h2>Changer mon mot de passe</h2><form id="fp"><label>Mot de passe actuel<input name="a" type="password" autocomplete="current-password" required></label>
 <label>Nouveau mot de passe<input name="n" type="password" autocomplete="new-password" minlength="12" required></label><label>Encore une fois<input name="n2" type="password" autocomplete="new-password" required></label>
@@ -33,8 +33,14 @@ dialog{border:1px solid var(--line);border-radius:14px;background:var(--card);co
 const $=(i)=>document.getElementById(i),el=(t,x,c)=>{const e=document.createElement(t);if(x!=null)e.textContent=x;if(c)e.className=c;return e};
 let premier=false,page=0,att,moi="";
 async function api(ch,m="GET",o){const r=await fetch("/admin/api/"+ch,{method:m,credentials:"same-origin",headers:o?{"Content-Type":"application/json"}:{},body:o?JSON.stringify(o):undefined});const d=await r.json().catch(()=>({}));if(!r.ok){const e=new Error(d.detail||"Le serveur ne répond pas.");e.s=r.status;throw e}return d}
-async function cle(p,m){const e=new TextEncoder(),k=await crypto.subtle.importKey("raw",e.encode(m.normalize("NFKC")),"PBKDF2",false,["deriveBits"]);
-const b=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",iterations:600000,salt:e.encode("finanza-comptes:v1:"+p.trim().toLowerCase())},k,256);return[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+const oct=(s)=>new TextEncoder().encode(s);
+async function tirer(p,m,sel){const k=await crypto.subtle.importKey("raw",oct(m.normalize("NFKC")),"PBKDF2",false,["deriveBits"]);
+return new Uint8Array(await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",iterations:600000,salt:oct(sel+p.trim().toLowerCase())},k,256))}
+const cle=async(p,m)=>[...await tirer(p,m,"finanza-comptes:v1:")].map(x=>x.toString(16).padStart(2,"0")).join("");
+/* La clé de tes propres données est enfermée par ton mot de passe : elle est rouverte et refermée ici, dans la page. Rien n'est envoyé en clair. */
+async function refermer(p,avant,apres){const{mdp}=await api("enveloppe");if(!mdp)return null;const b=Uint8Array.from(atob(mdp),c=>c.charCodeAt(0)),a=(iv)=>({name:"AES-GCM",iv,additionalData:oct("finanza-cle:mdp:"+p.trim().toLowerCase())});
+const k=async(m,u)=>crypto.subtle.importKey("raw",await tirer(p,m,"finanza-donnees:v1:"),"AES-GCM",false,[u]);let d;try{d=await crypto.subtle.decrypt(a(b.slice(0,12)),await k(avant,"decrypt"),b.slice(12))}catch{return null}
+const iv=crypto.getRandomValues(new Uint8Array(12)),x=new Uint8Array(await crypto.subtle.encrypt(a(iv),await k(apres,"encrypt"),d));return btoa(String.fromCharCode(...iv,...x))}
 const jour=(d)=>d?new Date(d+"T12:00").toLocaleDateString("fr-FR",{day:"numeric",month:"short",year:"numeric"}):"—";
 const pays=(c)=>{try{return c&&c!=="?"?new Intl.DisplayNames("fr",{type:"region"}).of(c):"Inconnu"}catch{return c}};
 const langue=(c)=>{try{return c?new Intl.DisplayNames("fr",{type:"language"}).of(c):"—"}catch{return c}};
@@ -50,12 +56,13 @@ $("porte").hidden=true;$("tab").hidden=false;moi=d.moi;const c=d.chiffres;
 $("kpi").replaceChildren(...[["Comptes",c.total],["Actifs sur 7 jours",c.actifs7],["Actifs sur 30 jours",c.actifs30],["Inscrits sur 30 jours",c.nouveaux30]].map(([t,n])=>{const s=el("section",null,"card");s.append(el("span",t,"mut sm"),el("b",n.toLocaleString("fr-FR")));return s}));
 lignes($("pays"),d.pays,pays);lignes($("vers"),d.versions,(v)=>v==="?"?"Inconnue":v);
 $("liste").replaceChildren(...d.comptes.map(ligne));$("vide").hidden=d.comptes.length>0;$("vide").textContent=$("q").value?"Aucun utilisateur trouvé.":"Aucun compte pour l'instant.";
+const o=d.donnees||{n:0,octets:0};$("don").textContent=`Seuls ceux qui ont créé un compte apparaissent ici. Leurs données sont chiffrées sur leur appareil : personne ne peut les lire ici. ${o.n?`${o.n.toLocaleString("fr-FR")} paquet${o.n>1?"s":""} chiffré${o.n>1?"s":""}, ${(o.octets/1e6).toLocaleString("fr-FR",{maximumFractionDigits:1})} Mo sur 500.`:""}`;
 const nb=Math.max(1,Math.ceil(d.trouves/50));$("np").textContent=`Page ${page+1} sur ${nb}`;$("av").disabled=page===0;$("ap").disabled=page+1>=nb}
 function ligne(u){const tr=el("tr"),a=el("td");a.append(el("span",u.pseudo,"n"));if(u.statut==="suspendu")a.append(el("small","Suspendu","susp"));if(u.email)a.append(el("small",u.email));
 const td=(l,x)=>{const t=el("td",x);t.dataset.l=l;return t},b=el("td"),z=el("div",null,"act"),bt=(t,f,c)=>{const x=el("button",t,c);x.addEventListener("click",f);z.append(x)};
 if(u.email)bt("Mot de passe oublié",()=>demande("Mot de passe oublié",`Créer un code pour ${u.pseudo} ? Envoie-le uniquement à ${u.email}, jamais sur GitHub. Il est valable 24 heures.`,"Créer le code",async()=>{const r=await api("compte","POST",{id:u.id,action:"code"});return r.code}));
 u.statut==="suspendu"?bt("Réactiver",()=>agir(u,"reactiver")):bt("Suspendre",()=>demande("Suspendre",`${u.pseudo} ne pourra plus se connecter à son compte. Son application continue de marcher sur son ordinateur.`,"Suspendre",()=>agir(u,"suspendre")));
-bt("Supprimer",()=>demande("Supprimer",`Le compte ${u.pseudo} sera effacé définitivement.`,"Supprimer",()=>agir(u,"supprimer")),"d");b.append(z);
+bt("Supprimer",()=>demande("Supprimer",`Le compte ${u.pseudo} et ses données en ligne seront effacés définitivement. Ce qui est sur son ordinateur ne change pas.`,"Supprimer",()=>agir(u,"supprimer")),"d");b.append(z);
 tr.append(a,td("Pays",pays(u.pays)),td("Langue",langue(u.langue)),td("Version",u.version||"—"),td("Inscription",jour(u.cree_le)),td("Activité",jour(u.vu_le)),b);return tr}
 async function agir(u,action){await api("compte","POST",{id:u.id,action});await voir()}
 function demande(t,m,ok,f){$("dt").textContent=t;$("dm").textContent=m;$("dc").textContent="";$("do").textContent=ok;$("do").hidden=false;$("dn").textContent="Annuler";
@@ -63,7 +70,7 @@ $("do").onclick=async()=>{$("do").disabled=true;try{const c=await f();if(typeof 
 $("dn").onclick=()=>$("dl").close();$("dl").addEventListener("close",()=>{$("dc").textContent=""});
 $("chg").onclick=()=>{$("fp").reset();$("ep").textContent="";$("dp").showModal()};$("xp").onclick=()=>$("dp").close();$("dp").addEventListener("close",()=>$("fp").reset());
 $("fp").addEventListener("submit",async(e)=>{e.preventDefault();const f=e.target,er=(t)=>{$("ep").textContent=t};if(f.n.value!==f.n2.value)return er("Les deux mots de passe sont différents.");if(f.n.value===f.a.value)return er("Choisis un mot de passe différent de l'actuel.");
-er("");$("op").disabled=true;try{await api("mot-de-passe","POST",{ancienne:await cle(moi,f.a.value),cle:await cle(moi,f.n.value)});$("dp").close();demande("Mot de passe changé","Les autres appareils ont été déconnectés.","",()=>{});$("do").hidden=true;$("dn").textContent="Fermer"}catch(x){er(x.message)}finally{$("op").disabled=false}});
+er("");$("op").disabled=true;try{const mdp=await refermer(moi,f.a.value,f.n.value);await api("mot-de-passe","POST",{ancienne:await cle(moi,f.a.value),cle:await cle(moi,f.n.value),...(mdp?{mdp}:{})});$("dp").close();demande("Mot de passe changé","Les autres appareils ont été déconnectés.","",()=>{});$("do").hidden=true;$("dn").textContent="Fermer"}catch(x){er(x.message)}finally{$("op").disabled=false}});
 $("sortir").onclick=async()=>{await api("deconnexion","POST",{});porte()};
 $("q").addEventListener("input",()=>{clearTimeout(att);att=setTimeout(()=>{page=0;voir()},300)});$("tri").onchange=()=>{page=0;voir()};$("av").onclick=()=>{page--;voir()};$("ap").onclick=()=>{page++;voir()};
 voir().catch(x=>{$("porte").hidden=false;$("pe").textContent=x.message});

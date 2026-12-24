@@ -1,7 +1,7 @@
 {
   "name": "finanza-comptes",
   "private": true,
-  "description": "Comptes facultatifs de Finanza : aucune donnée financière.",
+  "description": "Comptes facultatifs de Finanza : aucune donnée lisible par le serveur.",
   "type": "module",
   "scripts": {
     "dev": "wrangler dev --local --port 8797",

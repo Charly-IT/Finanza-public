@@ -16,6 +16,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from . import __version__
+from . import donnees
 from . import security as sec
 from . import support
 from .accounts import Accounts, Cards
@@ -95,6 +96,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     ana = Analyse(db, src)
     from .compte import Compte, serveur as serveur_comptes
     from .dca import Dca
+    from .donnees import Donnees
     from .ia import LocalAI
     from .impots import Taxes
     from .mobile import Mobile
@@ -107,12 +109,13 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     news = News(db, src, ws, acc, ana, ai)
     sync = Sync(db, Vault(db), bk, ws.bump_rev)
     compte = Compte(db, ws)
+    donnees = Donnees(db, Vault(db), bk, compte, sync, ws.bump_rev, neuf=lambda: (defaults.seed(db, alerts), ws.pages()), vu=lambda: upd.last_use)
     alerts.taxes, alerts.dca, alerts.ana, alerts.mobile, alerts.bank = taxes, dca, ana, mobile, bank
     if defaults_on:
         defaults.upgrade_alerts(db, alerts)
     tasks: list = []                                      # tâches de fond : (fonction, toutes les n secondes), lancées aussi au démarrage
     app = FastAPI(title="Finanza", version=__version__)
-    app.state.compte, app.state.updater = compte, upd
+    app.state.compte, app.state.donnees, app.state.updater = compte, donnees, upd
     app.state.sources, app.state.backups, app.state.tasks, app.state.alerts = src, bk, tasks, alerts
     tasks.append((bk.auto, 900))
     tasks.append((alerts.check, 900))
@@ -135,6 +138,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     tasks.append((sync.run, 120))
     tasks.append((compte.tick, 3600))                      # ne fait rien sans compte
+    tasks.append((donnees.run, 30))                         # donne elle-même le rythme : 90 secondes après un changement, 5 minutes sinon
     tasks.append((fiches_paye, 300))
     tasks.append((soldes_auto, 300))                       # se limite elle-même à une lecture par demi-heure
     tasks.append((dca.record, 3600))
@@ -939,10 +943,24 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     @app.post("/api/compte/{action}")
     def compte_do(action: str, body: dict):
-        f = {"inscription": compte.signup, "connexion": compte.login, "code": compte.reset, "email": compte.email}.get(action)
+        f = {"inscription": compte.signup, "connexion": compte.login, "code": compte.reset, "email": compte.email, "mot-de-passe": compte.password,
+             "relier": donnees.relier, "choix": donnees.choisir, "secours": donnees.secours, "code-secours": donnees.code, "code-note": donnees.note}.get(action)
         if f is None:
             raise HTTPException(404, "Introuvable.")
         return guard(f, body)
+
+    @app.post("/api/compte/donnees/maintenant")
+    def donnees_now():
+        n = donnees.run(force=True)
+        return {**compte.state(), "repris": n}
+
+    @app.delete("/api/compte/donnees")
+    def donnees_off():
+        return guard(donnees.retirer)
+
+    @app.get("/api/compte/utilisateurs")
+    def compte_users(q: str = "", page: int = 0):
+        return guard(compte.utilisateurs, q, max(0, page))
 
     @app.delete("/api/compte/session")
     def compte_logout():
@@ -1173,4 +1191,5 @@ def app_factory() -> FastAPI:  # uvicorn --factory
     d.mkdir(parents=True, exist_ok=True)
     app = create_app(str(d / "finanza.db"), lock=os.environ.get("FINANZA_LOCK", "on") != "off", background=True)
     updater.COURANT = app.state.updater
+    donnees.COURANT = app.state.donnees
     return app

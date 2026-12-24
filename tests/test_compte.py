@@ -17,6 +17,8 @@ def app(tmp_path, monkeypatch):
     a.sent = []
 
     def http(method, path, body, token=""):
+        if path.startswith("/v1/donnees"):                                  # données chiffrées : voir test_donnees.py
+            raise cp.Absent("Introuvable.")
         a.sent.append((method, path, body, token))
         return OK
     a.state.compte.http = http
@@ -75,9 +77,24 @@ def test_jeton_jamais_exporte_et_deconnexion(app):
     assert c.delete("/api/compte/session").json()["account"] is None
 
 
-def test_meme_cle_que_la_page_admin():
-    """La page admin (navigateur) et l'app doivent dériver la même clé."""
+def test_meme_cle_que_la_page_admin(tmp_path):
+    """La page admin (navigateur) et l'app dérivent la même clé, et la page referme la boîte des données comme l'app l'attend."""
+    import shutil
+    import subprocess
     from pathlib import Path
+
+    from finanza import donnees as dn
     page = (Path(cp.__file__).parents[2] / "comptes" / "src" / "admin.html").read_text("utf-8")
-    assert "iterations:600000" in page and '"finanza-comptes:v1:"+p.trim().toLowerCase()' in page
-    assert cp.derive("Lea", "abc") == cp.derive(" lea ", "abc") != cp.derive("leo", "abc")
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js absent")
+    fonctions = page[page.index("const oct="):page.index("const jour=")]
+    cle, vieux, neuf = b"k" * 32, "ancien mot de passe é", "nouveau mot de passe"
+    boite = dn.enfermer(dn.cle_mdp("Patron", vieux), "mdp", "Patron", cle)
+    f = tmp_path / "page.mjs"
+    f.write_text(f"const api=async()=>({{mdp:{json.dumps(boite)}}});{fonctions}\n"
+                 f"console.log(JSON.stringify([await cle(' Patron',{json.dumps(vieux)}),await refermer('Patron',{json.dumps(vieux)},{json.dumps(neuf)}),await refermer('Patron','faux',{json.dumps(neuf)})]))", encoding="utf-8")
+    r = subprocess.run([node, str(f)], capture_output=True, timeout=60)
+    assert r.returncode == 0, r.stderr.decode("utf-8", "replace")[-800:]
+    k, b, rate = json.loads(r.stdout)
+    assert k == cp.derive("patron", vieux) and dn.rouvrir(dn.cle_mdp("patron", neuf), "mdp", "patron", b) == cle and rate is None
