@@ -25,14 +25,15 @@ const HP = [
     Si une colonne est mal lue, « Choisir les colonnes » la corrige, et Finanza s'en souvient. Un import s'annule dans « Derniers imports ».
     Avec <a href="#/reglages/imports">Réglages › Imports automatiques</a>, Finanza surveille ton dossier Téléchargements et importe chaque nouveau relevé tout seul.</p>
     <p>Classe une opération à la main : Finanza propose d'en faire une règle pour les suivantes. Un virement vers ton épargne se range dans une catégorie
-    « mouvement interne » : il ne compte ni en dépense ni en revenu.</p>`],
+    « mouvement interne » : il ne compte ni en dépense ni en revenu.</p>
+    <p><a href="#/budget/abonnements">Abonnements</a> repère tout seul ce qui revient chaque mois.</p>`],
   ["Objectifs et projection", `<p>Un <a href="#/objectifs">objectif</a> est un montant, avec une date si tu veux, relié aux comptes qui y servent. Finanza calcule l'effort
     mensuel et te dit si tu es dans les temps.</p>
     <p>La <a href="#/projection">projection</a> applique tes règles de calcul (rendement par type de compte, versements mensuels, inflation) pour estimer
     ton patrimoine dans 5 à 40 ans. C'est une estimation, pas une promesse.</p>`],
-  ["Plan du mois", `<p>Le <a href="#/plan">plan du mois</a> part de tes revenus et dépenses moyens, puis répartit ce que tu peux mettre de côté : coussin de sécurité,
-    emprunts chers, objectifs datés, placements. Une ligne se coche seule quand le virement apparaît dans tes comptes.
-    Pour choisir la répartition des placements, règle tes versements dans <a href="#/projection">Projection</a>.</p>`],
+  ["Plan du mois", `<p>Le <a href="#/plan">plan du mois</a> part de ta paye : les charges, de quoi vivre, les dépenses planifiées, le coussin de sécurité, puis les placements.
+    Une ligne se coche seule quand le virement apparaît dans tes comptes. Sans réglage, il utilise tes revenus et dépenses moyens ; précise-les dans <a href="#/plan/revenus">Revenus et charges</a>.</p>
+    <p>Note ce qui est prévu (vacances, assurance, cadeaux) dans <a href="#/plan/planifiees">Dépenses planifiées</a> : la somme se répartit sur tes payes d'ici là.</p>`],
   ["Bourse", `<p>Dans <a href="#/analyse">Analyse</a>, chaque action reçoit un avis (investir, attendre, ne pas investir) calculé sur ses comptes, son prix et sa tendance.
     <a href="#/analyse/idees">Idées</a> passe en revue plus de 1 600 sociétés d'Amérique et d'Europe, une fois par jour.</p>
     <p>Le <a href="#/analyse/plan">plan d'achat</a> partage ton versement du mois entre un ETF monde et une action au plus, frais compris. Il dit quoi acheter, sur quel compte et combien virer.
@@ -40,6 +41,7 @@ const HP = [
   ["Crypto", `<p><a href="#/crypto">Crypto</a> tient le prix moyen de chaque crypto tout seul. Une arrivée lue sur ton adresse compte au cours du moment et reste « à confirmer » : indique le prix vraiment payé.</p>
     <p>Le <a href="#/crypto/simulateur">simulateur</a> joue avec de l'argent fictif sur les vrais cours. Aucun ordre réel ne part jamais.</p>`],
   ["Impôts et fiches de paye", `<p><a href="#/impots">Impôts</a> donne les dates de ton pays et compare les enveloppes (PEA, compte-titres, assurance vie, ISA…). Une date « estimée » n'est pas encore officielle.</p>
+    <p>La <a href="#/impots/declaration">déclaration</a> réunit tes ventes et tes dividendes, avec le prix de revient calculé selon ton pays. En France, elle donne les cases et les formulaires à remplir.</p>
     <p><a href="#/paie">Paie</a> lit tes fiches de paye en PDF, de France et de la plupart des pays proposés. Vérifie toujours les montants lus : la mise en page change d'un logiciel de paie à l'autre.</p>`],
   ["IA locale", `<p><a href="#/reglages/ia">Réglages › IA locale</a> installe Ollama et le modèle adapté à ton PC. Elle classe les opérations inconnues et résume la veille. Elle peut se tromper :
     corrige une catégorie d'un clic dans Budget.</p>`],
@@ -48,7 +50,7 @@ const HP = [
     <p>Sans compte, plusieurs PC se synchronisent par un dossier partagé et chiffré.</p>`],
   ["Ce que Finanza fait seul", `<ul><li>Soldes des comptes reliés, opérations de la banque, relevés et fiches de paye qui arrivent dans tes dossiers.</li><li>Classement des opérations, plan du mois, avis sur les actions suivies, achats réguliers.</li>
     <li>Rappels, règles fiscales de ton pays, sauvegarde chaque jour, synchronisation et mises à jour.</li></ul><p>Il ne fait jamais de virement ni d'ordre de bourse : ça, c'est toi. Il travaille tant qu'il est ouvert ou lancé au démarrage de Windows.</p>`],
-  ["Alertes", `<p><a href="#/reglages/alertes">Réglages › Alertes</a> : soldes à mettre à jour, cours qui franchit un prix, budget atteint, objectif atteint, impôts, achats réguliers, changement d'avis.
+  ["Alertes", `<p><a href="#/reglages/alertes">Réglages › Alertes</a> : soldes à mettre à jour, cours qui franchit un prix, budget atteint, objectif atteint, paye à répartir, bilan de la semaine, impôts, achats réguliers, changement d'avis.
     Les alertes ne sont vérifiées que lorsque Finanza tourne. Pour recevoir les alertes même fenêtre fermée, coche « Lancer Finanza au démarrage de Windows »
     en réinstallant Finanza.</p>`],
   ["Sauvegarde et changement de PC", `<p>Une copie est faite chaque jour ; les 30 dernières sont gardées. Pour changer de PC : <a href="#/reglages/sauvegarde">Réglages › Sauvegarde</a>,

@@ -77,6 +77,13 @@ def validate(doc: dict) -> dict:
                 _txt(v, n)
             if not e.get("info") and not 0 <= float(e["rate"]) <= 60:
                 raise ValueError(code)
+        for a in (c.get("aids") or {}).values():
+            if not _DATE.fullmatch(a["since"]) or any(not 0 <= float(v) <= 5000 for k, v in a.items() if k != "since") or not a["bonus_from"] < a["smic"] < a["bonus_top"]:
+                raise ValueError(code)
+        g = c.get("gains") or {}
+        if g and (g.get("method") not in ("moyen", "fifo", "lifo", "none") or not re.fullmatch(r"\d{2}-\d{2}", g.get("start", "01-01")) or not 0 <= int(g.get("carry", 0)) <= 99):
+            raise ValueError(code)
+        _txt(g.get("note", ""), 260)
         _txt(c.get("source", ""), 300)
     return doc
 
@@ -122,7 +129,7 @@ def country(code: Optional[str]) -> dict:
     return {"code": code, "name": name, "currency": cur, "euro": code in EURO, "eurostat": code in EUROSTAT,
             "regulated": reg, "review_due": any(r.get("next") and r["next"] <= today for r in reg),
             "taxes": c.get("taxes") or None, "drag": c.get("drag") or {}, "envelopes": c.get("envelopes", []),
-            "calendar": c.get("calendar", []), "compare": c.get("compare", []),
+            "calendar": c.get("calendar", []), "compare": c.get("compare", []), "gains": c.get("gains") or {"method": "moyen"}, "aids": c.get("aids") or {},
             "upcoming": [u for u in c.get("upcoming", []) if u["date"] >= today],
             "tax_source": c.get("source"), "rules_version": doc["version"], "detailed": bool(c.get("taxes"))}
 

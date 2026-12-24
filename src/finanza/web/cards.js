@@ -292,7 +292,7 @@ async function setAccounts(pane) {
 
 /* Fiche d'un compte : nouveau solde, historique, modification, archivage, suppression */
 async function cdAccount(id, done) {
-  const T = await cdTypes();
+  const T = await cdTypes(), fr = ((await cdProfile()) || {}).country === "FR";
   const back = document.createElement("div");
   back.className = "gd-back";
   document.body.appendChild(back);
@@ -321,6 +321,7 @@ async function cdAccount(id, done) {
           <label>Type${cdTypeSelect("ca_t", a.type, T)}</label>
           <label>Banque<input id="ca_i" maxlength="40" value="${esc(a.institution || "")}" placeholder="Facultatif"></label>
           ${a.group !== "dettes" && a.group !== "liquidites" && !a.linked ? `<label>Montant versé<input id="ca_iv" inputmode="decimal" value="${a.invested ?? ""}" placeholder="Pour la plus-value"></label>` : ""}
+          ${fr && (a.type === "assurance_vie" || a.type === "bourse" && /\bPEA\b/i.test(a.name)) ? `<label>Ouvert le<input id="ca_op" type="date" value="${esc(a.opened || "")}" max="${cdToday()}"></label>` : ""}
           <button class="btn secondary" type="submit">Enregistrer</button></form>
         <div class="actions"><button class="btn secondary" type="button" id="ca_arch">${a.archived ? "Désarchiver" : "Archiver"}</button>
           <button class="btn danger" type="button" id="ca_rm">Supprimer le compte</button></div>
@@ -337,7 +338,7 @@ async function cdAccount(id, done) {
     back.querySelector("#ca_ed").addEventListener("submit", async (e) => {
       e.preventDefault();
       try { await send(`/accounts/${encodeURIComponent(id)}`, "PUT", { name: back.querySelector("#ca_n").value, type: back.querySelector("#ca_t").value, institution: back.querySelector("#ca_i").value,
-        ...(back.querySelector("#ca_iv") ? { invested: back.querySelector("#ca_iv").value } : {}) }); toast("Compte enregistré."); draw(); }
+        ...(back.querySelector("#ca_iv") ? { invested: back.querySelector("#ca_iv").value } : {}), ...(back.querySelector("#ca_op") ? { opened: back.querySelector("#ca_op").value } : {}) }); toast("Compte enregistré."); draw(); }
       catch (err) { toast(err.message); }
     });
     back.querySelector("#ca_arch").addEventListener("click", async () => {

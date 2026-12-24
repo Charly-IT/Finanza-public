@@ -12,6 +12,7 @@ from typing import Optional
 from . import pays
 from .accounts import _amount
 from .db import atomic
+from .declaration import PEA, Declaration, gain_tax
 
 KEY = "impots"
 # Campagne française 2026 (ouverture ; limites en ligne des zones 1, 2 et 3). Les années suivantes sont estimées : même jour de la semaine.
@@ -22,6 +23,13 @@ def _shift(ref: dt.date, year: int) -> dt.date:
     d = ref.replace(year=year)
     k = (ref.weekday() - d.weekday()) % 7
     return d + dt.timedelta(days=k - 7 if k > 3 else k)
+
+
+def _later(d: dt.date, years: int) -> dt.date:
+    try:
+        return d.replace(year=d.year + years)
+    except ValueError:                                     # 29 février
+        return d.replace(year=d.year + years, day=28)
 
 
 def zone_fr(dep: str) -> Optional[int]:
@@ -42,8 +50,9 @@ def _roll(d: dt.date) -> dt.date:
     return d
 
 
-def after_tax(e: dict, start: float, monthly: float, years: int, rate: float) -> dict:
-    """Valeur nette d'impôt après une vente totale au bout de `years` ans. Ce qui dépasse un plafond n'est pas versé."""
+def after_tax(e: dict, start: float, monthly: float, years: int, rate: float, age: float = 0) -> dict:
+    """Valeur nette d'impôt après une vente totale au bout de `years` ans. Ce qui dépasse un plafond n'est pas versé.
+    age : années déjà passées depuis l'ouverture de l'enveloppe."""
     k = (1 + (rate - e.get("fees", 0.0)) / 100) ** (1 / 12)
     v = paid = year_paid = 0.0
     drag, free = e.get("drag", 0.0) / 100 / 12, e.get("drag_free", 0.0)
@@ -59,33 +68,30 @@ def after_tax(e: dict, start: float, monthly: float, years: int, rate: float) ->
         v = (v + want) * k
         v -= max(0.0, v - free) * drag
     gain = max(0.0, v - paid)
-    early = e.get("early")
-    if early and years < early[0]:
-        tax = gain * early[1] / 100
-    elif e.get("brackets"):
-        tax, lo = 0.0, 0.0
-        for top, r in e["brackets"]:
-            hi = gain if top is None else min(gain, top)
-            if hi > lo:
-                tax, lo = tax + (hi - lo) * r / 100, hi
-    else:
-        part = gain
-        for y, share in e.get("hold", []):
-            if years >= y:
-                part = gain * share
-        base = max(0.0, part * e.get("share", 1.0) - e.get("allow", 0.0))
-        tax = base * e["rate"] / 100 + gain * e.get("social", 0.0) / 100
+    tax = gain_tax(e, gain, years + (age if e.get("early") else 0))
     return {"paid": round(paid, 2), "gross": round(v, 2), "tax": round(tax, 2), "net": round(v - tax, 2),
             "capped": paid + 1 < start + monthly * 12 * years}
 
 
 class Taxes:
-    def __init__(self, db, ws, accounts, src=None):
+    def __init__(self, db, ws, accounts, src=None, ibkr=None):
         self.db, self.ws, self.acc, self.src = db, ws, accounts, src
+        self.decl = Declaration(db, ws, accounts, ibkr, src) if ibkr is not None else None
 
     def _st(self) -> dict:
         s = self.db.kv_get(KEY, None) or {}
-        return {"done": s.get("done") or {}, "custom": s.get("custom") or [], "dep": s.get("dep") or ""}
+        return {"done": s.get("done") or {}, "custom": s.get("custom") or [], "dep": s.get("dep") or "", "losses": s.get("losses") or 0, "costs": s.get("costs") or {}}
+
+    def _ages(self, today: dt.date) -> list[dict]:
+        """France : les enveloppes dont l'ancienneté compte, d'après la date d'ouverture notée sur le compte."""
+        out = []
+        for a in self.acc.list():
+            kind = "pea" if a["type"] == "bourse" and PEA.search(a["name"]) else "av" if a["type"] == "assurance_vie" else None
+            if not kind or not a.get("opened"):
+                continue
+            d, n = dt.date.fromisoformat(a["opened"]), 5 if kind == "pea" else 8
+            out.append({"id": a["id"], "kind": kind, "name": a["name"], "years": n, "age": round((today - d).days / 365.25, 2), "date": _later(d, n)})
+        return out
 
     # --- calendrier ----------------------------------------------------------------------------
     def calendar(self, today: Optional[dt.date] = None) -> dict:
@@ -94,12 +100,13 @@ class Taxes:
         c = pays.country(code)
         rows = []
 
-        def put(rid, d, text, est=False, note="", custom=False):
-            if today - dt.timedelta(days=20) <= d <= today + dt.timedelta(days=400):
+        def put(rid, d, text, est=False, note="", custom=False, far=False):
+            if today - dt.timedelta(days=20) <= d and (far or d <= today + dt.timedelta(days=400)):
                 key = rid if custom else f"{d.year}:{rid}"
                 rows.append({"key": key, "date": d.isoformat(), "days": (d - today).days, "text": text, "note": note, "estimated": est,
                              "done": bool(s["done"].get(key)), "custom": custom})
 
+        stock, coins = self.decl.abroad() if self.decl and code == "FR" else ([], [])
         for y in range(today.year - 1, today.year + 3):
             if code == "FR":
                 est, z = y != 2026, zone_fr(s["dep"])
@@ -107,8 +114,13 @@ class Taxes:
                 lim = _shift(FR_REF[1][(z or 1) - 1], y)
                 put("fr-limit", lim, "Date limite de la déclaration en ligne", est,
                     f"Zone {z}." if z else "Zone 1, la plus précoce : indique ton département pour avoir ta date.")
+                if stock:
+                    put("fr-3916t", lim, "Déclarer les comptes-titres ouverts à l'étranger (formulaire 3916-bis)", est, f"{', '.join(stock)}, même sans opération.")
+                if self.decl and self.decl.sold(y - 1):
+                    put("fr-2074", lim, "Déclarer les ventes de titres de l'année (formulaire 2074)", est, "Une ligne par vente : voir l'onglet Déclaration.")
+                if coins:
+                    put("fr-3916", lim, "Déclarer les comptes crypto ouverts à l'étranger (formulaire 3916-bis)", est, f"{', '.join(coins)}, même vides.")
                 if any(a["type"] == "crypto" for a in self.acc.list()):
-                    put("fr-3916", lim, "Déclarer les comptes crypto ouverts à l'étranger (formulaire 3916-bis)", est, "Un compte par plateforme étrangère, même vide.")
                     put("fr-2086", lim, "Déclarer les ventes de cryptos de l'année (formulaire 2086)", est, "Seulement si tu as vendu contre des euros.")
             for r in c["calendar"]:
                 if r.get("year") and r["year"] > y:
@@ -117,6 +129,9 @@ class Taxes:
                 put(r["id"], _roll(d) if r.get("roll") else d, r["text"], bool(r.get("est")) or bool(r.get("year") and r["year"] != y), r.get("note", ""))
         for u in c["upcoming"]:
             put("loi", dt.date.fromisoformat(u["date"]), u["text"])
+        for a in self._ages(today) if code == "FR" else ():
+            put(f"{a['kind']}-{a['id']}", a["date"], f"{a['name']} : {a['years']} ans",
+                note="Un retrait ne ferme plus le plan, et les gains ne paient que les prélèvements sociaux." if a["kind"] == "pea" else "Abattement annuel sur les gains retirés.", far=True)
         for x in s["custom"]:
             put(x["id"], dt.date.fromisoformat(x["date"]), x["text"], custom=True)
         rows.sort(key=lambda r: (r["date"], r["key"]))
@@ -138,6 +153,21 @@ class Taxes:
                 s["done"][k] = True
             else:
                 s["done"].pop(k, None)
+        if "losses" in body:
+            v = _amount(body["losses"] or 0)
+            if v < 0:
+                raise ValueError("Indique un montant positif.")
+            s["losses"] = round(v, 2)
+        if "cost" in body:                                        # prix de revient d'une vente dont l'achat manque
+            k, v = str((body["cost"] or {}).get("id") or "")[:60], (body["cost"] or {}).get("amount")
+            if not re.fullmatch(r"\d{4}-\d\d-\d\d:.+", k):
+                raise ValueError("Vente inconnue.")
+            if v in (None, ""):
+                s["costs"].pop(k, None)
+            elif _amount(v) < 0:
+                raise ValueError("Indique un montant positif.")
+            else:
+                s["costs"][k] = round(_amount(v), 2)
         if "add" in body:
             a = body["add"] or {}
             try:
@@ -170,15 +200,30 @@ class Taxes:
         rate = _amount(rate)
         if not -20 <= rate <= 30:
             raise ValueError("Rendement entre -20 % et 30 %.")
+        ages = {}
+        for a in self._ages(dt.date.today()) if code == "FR" else ():
+            ages[a["kind"]] = max(a["age"], ages.get(a["kind"], 0))
         rows = []
         for e in c["compare"]:
             r = {k: e.get(k) for k in ("id", "name", "note", "info")}
             if not e.get("info"):
-                r.update(after_tax(e, start, monthly, years, rate))
+                r.update(after_tax(e, start, monthly, years, rate, ages.get(e["id"], 0)))
             rows.append(r)
         ratio = lambda r: r["net"] / r["paid"] if r["paid"] else 0  # noqa: E731  à versement égal, sinon un plafond fausserait la comparaison
         sims = sorted((r for r in rows if "net" in r), key=ratio, reverse=True)
         best = sims[0] if len(sims) > 1 and ratio(sims[0]) - ratio(sims[-1]) > 1e-4 else None
         saved = round((ratio(best) - ratio(sims[-1])) * best["paid"], 2) if best else None
         return {"rows": rows, "best": best["id"] if best else None, "worst": sims[-1]["name"] if best else None, "saved": saved,
-                "rate": rate, "rate_source": src, "start": start, "monthly": monthly, "years": years}
+                "rate": rate, "rate_source": src, "start": start, "monthly": monthly, "years": years, "aged": bool(ages), "movable": self.decl.movable() if self.decl else []}
+
+    # --- déclaration -------------------------------------------------------------------------------
+    def report(self, year: Optional[int] = None) -> dict:
+        return self.decl.report(self._st(), year)
+
+    def line_add(self, body: dict) -> dict:
+        self.decl.add(body)
+        return self.report(int(str(body.get("date"))[:4]))
+
+    def line_delete(self, rid: str, year: Optional[int] = None) -> dict:
+        self.decl.delete(rid)
+        return self.report(year)

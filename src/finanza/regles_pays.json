@@ -1,5 +1,5 @@
 {
- "version": "2026-12-22",
+ "version": "2026-12-24",
  "countries": {
   "FR": {
    "regulated": [
@@ -130,7 +130,26 @@
      "fees": 0.6,
      "note": "Après 8 ans : 7,5 % au-delà de 4 600 € de gains retirés dans l'année, plus 17,2 %. Frais de gestion estimés à 0,6 % par an."
     }
-   ]
+   ],
+   "gains": {
+    "method": "moyen",
+    "carry": 10
+   },
+   "aids": {
+    "prime": {
+     "since": "2026-04-01",
+     "base": 638.28,
+     "housing": 76.59,
+     "share": 0.5985,
+     "bonus_from": 709.18,
+     "smic": 1442.4,
+     "bonus_smic": 185.75,
+     "bonus_max": 240.63,
+     "bonus_top": 1658.76,
+     "student": 1144.21,
+     "min": 15
+    }
+   }
   },
   "BE": {
    "taxes": {
@@ -182,7 +201,12 @@
      "allow": 10000,
      "note": "Taxe de 10 % sur les plus-values, 10 000 € exonérés par an."
     }
-   ]
+   ],
+   "gains": {
+    "method": "fifo",
+    "carry": 0,
+    "note": "Pour des titres achetés avant 2026, le prix de revient est leur cours au 31 décembre 2025. Une moins-value ne se déduit que la même année."
+   }
   },
   "DE": {
    "taxes": {
@@ -246,7 +270,11 @@
      "allow": 1000,
      "note": "26,375 % au-delà de 1 000 € par an."
     }
-   ]
+   ],
+   "gains": {
+    "method": "fifo",
+    "note": "Les pertes sur actions ne se déduisent que de gains sur actions, sans limite de durée."
+   }
   },
   "ES": {
    "taxes": {
@@ -327,7 +355,12 @@
      ],
      "note": "Barème de l'épargne, de 19 % à 30 %. Passer d'un fonds à un autre n'est pas imposé (traspaso), au contraire des ETF."
     }
-   ]
+   ],
+   "gains": {
+    "method": "fifo",
+    "carry": 4,
+    "note": "Une moins-value se reporte quatre ans."
+   }
   },
   "IT": {
    "taxes": {
@@ -394,7 +427,12 @@
      "year_cap": 40000,
      "note": "Exonéré après 5 ans. 40 000 € par an et 200 000 € au total, avec une majorité de titres d'entreprises italiennes."
     }
-   ]
+   ],
+   "gains": {
+    "method": "lifo",
+    "carry": 4,
+    "note": "Règle du régime déclaratif : une moins-value se reporte quatre ans. En régime administré, la banque calcule et prélève l'impôt."
+   }
   },
   "PT": {
    "taxes": {
@@ -472,7 +510,12 @@
      ],
      "note": "8,6 % après 8 ans (8 % si les conditions de retraite sont remplies)."
     }
-   ]
+   ],
+   "gains": {
+    "method": "fifo",
+    "carry": 5,
+    "note": "Une moins-value se reporte cinq ans, si tu choisis l'imposition au barème (englobamento)."
+   }
   },
   "NL": {
    "taxes": {
@@ -527,7 +570,12 @@
      "drag_free": 59357,
      "note": "Pas d'impôt à la vente, mais la box 3 prend environ 2,16 % par an au-delà de 59 357 € de patrimoine (chiffre 2026)."
     }
-   ]
+   ],
+   "gains": {
+    "method": "none",
+    "carry": 0,
+    "note": "Les ventes ne sont pas imposées : la box 3 taxe le patrimoine."
+   }
   },
   "CH": {
    "taxes": {
@@ -579,7 +627,12 @@
      "info": true,
      "note": "Versements déductibles du revenu, impôt réduit au retrait : l'avantage dépend de ton revenu et de ton canton."
     }
-   ]
+   ],
+   "gains": {
+    "method": "none",
+    "carry": 0,
+    "note": "Les plus-values privées sont exonérées ; les dividendes s'ajoutent au revenu."
+   }
   },
   "GB": {
    "taxes": {
@@ -638,7 +691,12 @@
      "allow": 3000,
      "note": "18 % (24 % au taux supérieur) au-delà de 3 000 £ de gains par an."
     }
-   ]
+   ],
+   "gains": {
+    "method": "moyen",
+    "start": "04-06",
+    "note": "Année fiscale du 6 avril au 5 avril. Un rachat le même jour ou dans les 30 jours suit une autre règle, à vérifier à la main."
+   }
   },
   "US": {
    "taxes": {
@@ -699,7 +757,11 @@
      "rate": 15,
      "note": "15 % sur les gains à long terme pour la plupart des contribuables (de 0 % à 20 %)."
     }
-   ]
+   ],
+   "gains": {
+    "method": "fifo",
+    "note": "Jusqu'à 3 000 $ de pertes par an se déduisent du revenu, le reste se reporte. La règle des 30 jours (wash sale) n'est pas prise en compte."
+   }
   },
   "CA": {
    "taxes": {
@@ -757,7 +819,11 @@
      "share": 0.5,
      "note": "La moitié du gain est imposée ; calcul fait avec un taux marginal de 30 %."
     }
-   ]
+   ],
+   "gains": {
+    "method": "moyen",
+    "note": "Une perte se reporte sans limite de durée. La perte apparente (rachat dans les 30 jours) n'est pas prise en compte."
+   }
   }
  }
 }

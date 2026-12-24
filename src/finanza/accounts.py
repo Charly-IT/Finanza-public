@@ -44,6 +44,16 @@ def _name(v) -> str:
     return re.sub(r"\s+", " ", s)[:NAME_MAX]
 
 
+def _opened(v) -> str:
+    try:
+        d = dt.date.fromisoformat(str(v))
+    except ValueError:
+        raise ValueError("Date invalide.")
+    if not dt.date(1970, 1, 1) <= d <= dt.date.today():
+        raise ValueError("La date d'ouverture est dans le futur." if d > dt.date.today() else "Date invalide.")
+    return d.isoformat()
+
+
 def _date(v) -> str:
     s = str(v or "") or _today()
     try:
@@ -300,6 +310,10 @@ class Accounts:
                     a["type"] = body["type"]
                 if "institution" in body:
                     a["institution"] = _name(body["institution"])
+                if "opened" in body:                             # date d'ouverture : l'ancienneté d'un PEA ou d'une assurance vie compte pour l'impôt
+                    a.pop("opened", None)
+                    if body["opened"]:
+                        a["opened"] = _opened(body["opened"])
                 if "archived" in body:
                     a["archived"] = bool(body["archived"])
                 if "invested" in body:

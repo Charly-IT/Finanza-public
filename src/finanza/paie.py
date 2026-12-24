@@ -24,6 +24,7 @@ KEY = "paie"
 MAX_FILE = 8_000_000
 MAX_SLIPS = 1200
 FIELDS = ("gross", "net", "tax", "paid")         # brut, net avant impôt, impôt retenu, net versé
+SOCIAL = "social"                                # France : montant net social, celui que retient la Caf
 
 # Mots des fiches de paye, sans accents ni majuscules. L'ordre compte : du plus précis au plus vague.
 WORDS = {
@@ -31,6 +32,7 @@ WORDS = {
               r"total devengad[oa]s?", r"total devengos", r"totale competenze", r"retribuzione lorda", r"total (?:de )?abonos", r"total iliquido", r"vencimento iliquido",
               r"bruto ?loon", r"bruto ?salaris", r"totaal bruto", r"total gross pay", r"gross pay", r"gross salary", r"gross earnings", r"total earnings", r"\bbrut\b", r"\bbrutto\b"),
     "net": (r"net a payer avant", r"net avant impot", r"net imposable avant", r"montant net social"),
+    "social": (r"montant net social", r"net social"),
     "tax": (r"preleve a la source", r"prelevement a la source", r"precompte professionnel", r"bedrijfsvoorheffing", r"impot a la source", r"quellensteuer", r"lohnsteuer(?!klasse|bescheinigung)",
             r"retencion i\.?r\.?p\.?f", r"tributacion i\.?r\.?p\.?f", r"\bi\.?r\.?p\.?f\b", r"ritenut[ae] irpef", r"irpef nett[ao]", r"retencao irs", r"\birs\b", r"loonheffing", r"loonbelasting",
             r"\bpaye tax\b", r"\bpaye\b", r"income tax", r"federal (?:income )?(?:tax|withholding)", r"fed(?:eral)? withholding", r"impot federal"),
@@ -38,7 +40,7 @@ WORDS = {
              r"liquido (?:total )?a percibir", r"total liquido", r"liquido a receber", r"valor liquido", r"netto (?:in busta|del mese|a pagare)", r"totale netto", r"netto da pagare",
              r"netto te betalen", r"uit te betalen", r"netto ?loon", r"netto ?salaris", r"take home pay", r"net pay", r"net salary", r"net payment", r"salaire net", r"paie nette", r"\bnetto\b"),
 }
-NOT = {"gross": ("net ", "base", "taux", "cumul", "ytd", "year to date"), "net": ("cumul",), "tax": ("avant", "taux", "csg", "crds", "ytd", "base ", "imponibile", "number", "code"),
+NOT = {"social": ("cumul", "annuel"), "gross": ("net ", "base", "taux", "cumul", "ytd", "year to date"), "net": ("cumul",), "tax": ("avant", "taux", "csg", "crds", "ytd", "base ", "imponibile", "number", "code"),
        "paid": ("avant", "social", "imposable", "cumul", "ytd", "year to date")}
 PROOF = re.compile(r"bulletin de (?:paie|paye|salaire)|fiche de (?:paie|paye|salaire)|decompte de salaire|loonbrief|loonstrook|loonspecificatie|salarisstrook|salarisspecificatie|"
                    r"entgeltabrechnung|gehaltsabrechnung|lohnabrechnung|verdienstabrechnung|lohnausweis|nomina|recibo de salarios|recibo de vencimento|busta paga|cedolino|prospetto paga|"
@@ -146,6 +148,8 @@ def _one(text: str) -> dict:
     if out["paid"] and (g := [x for x in every["gross"] if x >= out["paid"]]):
         out["gross"] = min(g)
     out["month"] = _month(text)
+    if (v := _find(lines, SOCIAL)):
+        out[SOCIAL] = v
     if out["paid"] is None and out["net"] is not None:
         out["paid"] = round(out["net"] - (out["tax"] or 0), 2)
     if out["gross"] and out["paid"] and out["paid"] > out["gross"] * 1.5:            # colonnes mal lues : mieux vaut le dire
@@ -164,6 +168,8 @@ def parse(pages: list[str]) -> dict:
     if len(each) > 1 and len({(x["paid"], x["gross"]) for x in each}) > 1 and len({x["month"] for x in each}) == 1:
         out = {k: (round(sum(x[k] or 0 for x in each), 2) if any(x[k] is not None for x in each) else None) for k in FIELDS}
         out["month"] = each[0]["month"]
+        if all(x.get(SOCIAL) for x in each):
+            out[SOCIAL] = round(sum(x[SOCIAL] for x in each), 2)
     else:
         out = _one(text)
     if out["paid"] is None:
@@ -230,6 +236,8 @@ class Payroll:
                 raise ValueError("Les montants doivent être positifs.")
         if not r["paid"]:
             raise ValueError("Indique le net versé.")
+        if body.get(SOCIAL) not in (None, ""):
+            r[SOCIAL] = abs(_amount(body[SOCIAL]))
         s = self._st()
         if any(x["month"] == m and x.get("paid") == r["paid"] and x.get("gross") == r["gross"] for x in s["slips"]):
             raise ValueError("Cette fiche est déjà enregistrée.")
@@ -247,6 +255,10 @@ class Payroll:
                 for k in FIELDS:
                     if k in body:
                         x[k] = None if body[k] in (None, "") else _amount(body[k])
+                if SOCIAL in body:
+                    x.pop(SOCIAL, None)
+                    if body[SOCIAL] not in (None, ""):
+                        x[SOCIAL] = abs(_amount(body[SOCIAL]))
                 if "employer" in body:
                     x["employer"] = _name(body["employer"])
                 self._save(s)

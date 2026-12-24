@@ -8,6 +8,7 @@ Les comptes peuvent être reliés à une source : positions (titre ou crypto + q
 lecture seule. Leur solde se calcule alors tout seul et s'inscrit dans l'historique."""
 from __future__ import annotations
 
+import datetime as dt
 import http.client
 import json
 import re
@@ -553,6 +554,17 @@ class Sources:
         if "rates" not in d:
             raise SourceError("Devise non prise en charge.")
         return {"base": d.get("base", base), "date": d.get("date"), "rates": d["rates"]}
+
+    def rate_on(self, day: str, frm: str, to: str) -> float:
+        """Cours de change d'un jour passé (BCE ; un week-end, celui du vendredi)."""
+        if frm == to:
+            return 1.0
+        old = (dt.date.today() - dt.date.fromisoformat(day)).days > 5
+        d = self._call("frankfurter", f"https://api.frankfurter.dev/v1/{day}?base={urllib.parse.quote(frm)}&symbols={urllib.parse.quote(to)}", 400 * 86400 if old else 86400)
+        try:
+            return float(d["rates"][to])
+        except (KeyError, TypeError, ValueError):
+            raise SourceError(f"Devise {frm} non prise en charge.")
 
     def home(self) -> str:
         """La monnaie du profil."""

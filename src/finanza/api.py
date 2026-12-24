@@ -105,6 +105,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     from .finary import Finary
     from .ia import LocalAI
     from .ibkr import Ibkr
+    from .aides import Aids
     from .impots import Taxes
     from .marches import Markets
     from .mobile import Mobile
@@ -118,7 +119,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     crypto, simu = Crypto(db, acc, src, ana), Simulateur(db, src)
     crypto.tell = alerts.tell
     acc.after.append(crypto.record)                         # chaque lecture des soldes met à jour les entrées et le prix moyen
-    paie, taxes, dca, mobile, ai = Payroll(db), Taxes(db, ws, acc, src), Dca(db, acc, ana), Mobile(db), LocalAI(db)
+    paie, taxes, dca, mobile, ai = Payroll(db), Taxes(db, ws, acc, src, ibkr), Dca(db, acc, ana), Mobile(db), LocalAI(db)
     plan = Plan(db, acc, bud, goals, proj, paie)
     planned = plan.planned
     acc.after.append(plan.note)                             # ce que l'on détient avant la paye : de quoi repérer ensuite les achats faits
@@ -130,6 +131,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     compte = Compte(db, ws)
     donnees = Donnees(db, Vault(db), bk, compte, sync, ws.bump_rev, neuf=lambda: (defaults.seed(db, alerts), ws.pages()), vu=lambda: upd.last_use)
     finary.fresh = lambda: donnees.run(True)
+    aids = Aids(db, ws, paie)
     alerts.taxes, alerts.dca, alerts.ana, alerts.mobile, alerts.bank, alerts.plan = taxes, dca, ana, mobile, bank, plan
     if defaults_on:
         defaults.upgrade_alerts(db, alerts)
@@ -1010,10 +1012,30 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     def impots_compare(depart: str = "5000", mois: str = "200", ans: int = 10, taux: str = ""):
         return guard(taxes.compare, depart, mois, ans, taux)
 
+    @app.get("/api/impots/declaration")
+    def impots_report(annee: Optional[int] = None):
+        return guard(taxes.report, annee)
+
+    @app.post("/api/impots/lignes")
+    def impots_line_add(body: dict):
+        return guard(taxes.line_add, body)
+
+    @app.delete("/api/impots/lignes/{rid}")
+    def impots_line_delete(rid: str, annee: Optional[int] = None):
+        return guard(taxes.line_delete, rid, annee)
+
     # --- fiches de paye --------------------------------------------------------------------------------
     @app.get("/api/paie")
     def paie_get():
         return paie.state()
+
+    @app.get("/api/paie/aide")
+    def paie_aid():
+        return aids.state()
+
+    @app.put("/api/paie/aide")
+    def paie_aid_save(body: dict):
+        return aids.save(body)
 
     @app.post("/api/paie/lire")
     def paie_read(body: dict):

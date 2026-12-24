@@ -74,62 +74,6 @@ function ouBuy(el, a) {
   });
 }
 
-/* ================= Impôts ================= */
-function ouCalRow(x) {
-  return `<li class="${x.done ? "ok" : ""}"><button type="button" class="ou-ck" data-k2="${esc(x.key)}" data-on="${x.done ? "" : "1"}" aria-pressed="${x.done}" aria-label="${x.done ? "Marquer à faire" : "Marquer fait"} : ${esc(x.text)}">${shIcon("check")}</button>
-    <span class="t">${esc(x.text)}<small>${ouDay(x.date)}${x.estimated ? " (date estimée)" : ""}${x.note ? ` · ${esc(x.note)}` : ""}</small></span>
-    <span class="r"><span class="${x.days < 0 ? "neg" : x.days <= 14 ? "mid" : "muted"} small">${ouIn(x.days)}</span>${x.custom ? `<button class="icon-btn" type="button" data-rm="${esc(x.key)}" aria-label="Supprimer">${shIcon("trash")}</button>` : ""}</span></li>`;
-}
-async function ouTax(app, _r, data) {
-  ouTitle("Impôts");
-  await cdProfile();
-  const c = data || await api("/impots");
-  if (!app.isConnected) return;
-  app.innerHTML = `<div class="topline"><h1>Impôts</h1></div><div class="dash" id="ou_grid">
-    <section class="card" data-k="ou-cal" data-w="7"><div class="card-h"><h2>Calendrier fiscal</h2><span class="more">${esc(c.country.name)}</span></div>
-      ${c.items.length ? `<ul class="list ou-steps">${c.items.map(ouCalRow).join("")}</ul>` : `<p class="empty">Pas encore de calendrier pour ce pays : ajoute tes propres échéances.</p>`}
-      <form class="cd-form ou-add" id="ou_ca" autocomplete="off"><label>Ajouter une échéance<input name="t" maxlength="120" placeholder="Ex. Payer la taxe d'habitation" required></label>
-        <label>Date<input name="d" type="date" min="${cdToday()}" required></label><button class="btn secondary" type="submit">Ajouter</button></form>
-      ${c.country.code === "FR" ? `<form class="cd-form ou-add" id="ou_dep" autocomplete="off"><label>Ton département (pour ta date limite)<input name="dep" maxlength="3" value="${esc(c.dep)}" placeholder="13"></label><button class="btn secondary" type="submit">Enregistrer</button></form>` : ""}
-      <p class="muted small">Un rappel part 7 jours avant (Réglages › Alertes). Les dates suivent les règles publiées, relues chaque jour ; vérifie toujours sur le site officiel des impôts.</p></section>
-    <section class="card" data-k="ou-env" data-w="5"><div class="card-h"><h2>Quelle enveloppe choisir ?</h2></div>
-      <form class="cd-form ou-envf" id="ou_ev" autocomplete="off"><label>Montant de départ<span class="pj-in"><input name="a" inputmode="decimal" value="5000"><em>${esc(cdSym())}</em></span></label><label>Par mois<span class="pj-in"><input name="m" inputmode="decimal" value="200"><em>${esc(cdSym())}</em></span></label>
-        <label>Durée<span class="pj-in"><input name="y" inputmode="numeric" value="10"><em>ans</em></span></label><button class="btn secondary" type="submit">Comparer</button></form><div id="ou_evr"></div></section>
-    ${c.taxes ? `<section class="card" data-k="ou-tax" data-w="12"><div class="card-h"><h2>Fiscalité par placement</h2></div>
-      <ul class="list pj-tax">${Object.entries(c.taxes).map(([k, t]) => `<li><span class="t">${esc(({ livret: "Livrets", epargne: "Épargne", bourse: "Bourse", assurance_vie: "Assurance vie", retraite: "Retraite", crypto: "Crypto", immobilier: "Immobilier" })[k] || k)}<small>${esc(t.note || "")}</small></span>
-        <b class="r">${t.rate != null ? `${t.from ? "dès " : ""}${anNum(t.rate, t.rate % 1 ? 1 : 0)} %` : ""}</b></li>`).join("")}</ul><p class="muted small">${esc(c.source || "")}</p></section>` : ""}
-  </div>`;
-  const put = async (body) => { try { ouTax(app, _r, await send("/impots", "PUT", body)); } catch (e) { toast(e.message); } };
-  app.querySelectorAll("[data-k2]").forEach((b) => b.addEventListener("click", () => put({ key: b.dataset.k2, done: !!b.dataset.on })));
-  app.querySelectorAll("[data-rm]").forEach((b) => b.addEventListener("click", () => put({ remove: b.dataset.rm })));
-  $("#ou_ca").addEventListener("submit", (e) => { e.preventDefault(); put({ add: { text: ouV(e.target, "t"), date: ouV(e.target, "d") } }); });
-  if ($("#ou_dep")) $("#ou_dep").addEventListener("submit", (e) => { e.preventDefault(); put({ dep: ouV(e.target, "dep") }); });
-  const cmp = async () => {
-    const f = $("#ou_ev"), out = $("#ou_evr");
-    try {
-      const r = await api(`/impots/enveloppes?depart=${encodeURIComponent(ouV(f, "a") || 0)}&mois=${encodeURIComponent(ouV(f, "m") || 0)}&ans=${encodeURIComponent(parseInt(ouV(f, "y"), 10) || 0)}`);
-      if (!r.rows.length) { out.innerHTML = `<p class="muted small">Pas encore de comparaison pour ce pays.</p>`; return; }
-      const max = Math.max(...r.rows.map((x) => x.net || 0));
-      out.innerHTML = `<ul class="ou-env">${r.rows.map((x) => `<li class="${x.id === r.best ? "best" : ""}"><div class="ou-row"><b>${esc(x.name)}</b>${x.id === r.best ? `<span class="pill gd-ok">Le plus avantageux</span>` : ""}<span class="spacer"></span>${x.info ? "" : `<b>${cdMoney(x.net, { dec: 0 })}</b>`}</div>
-          ${x.info ? "" : `<div class="bu-bar"><i style="width:${(x.net / max) * 100}%"></i></div><small class="muted">net d'impôt, dont ${cdMoney(x.tax, { dec: 0 })} d'impôt${x.capped ? ` · plafond atteint : ${cdMoney(x.paid, { dec: 0 })} versés` : ""}</small>`}
-          <small class="muted">${esc(x.note || "")}</small></li>`).join("")}</ul>
-        <p class="muted small">${r.best ? `Écart avec ${esc(r.worst)} : ${cdMoney(r.saved, { dec: 0 })} à versements égaux. ` : ""}Rendement supposé : ${anNum(r.rate, 1)} % par an (${esc(r.rate_source)}), tout vendu à la fin.</p>`;
-    } catch (e) { out.innerHTML = `<p class="muted small">${esc(e.message)}</p>`; }
-    ouGrid(app);
-  };
-  $("#ou_ev").addEventListener("submit", (e) => { e.preventDefault(); cmp(); });
-  cmp();
-  ouGrid(app);
-}
-CD_CATALOG.impots = { title: "Calendrier fiscal", desc: "Les prochaines dates d'impôts de ton pays, à cocher.", icon: "cal", w: 6 };
-CD_DRAW.impots = async (b, _c, data) => {
-  const c = data || await api("/impots"), l = c.items.filter((x) => !x.done && x.days >= 0).slice(0, 5);
-  b.innerHTML = l.length ? `<ul class="list ou-steps">${l.map(ouCalRow).join("")}</ul>` : `<p class="empty">Aucune échéance à venir.</p>`;
-  b.querySelectorAll("[data-k2]").forEach((x) => x.addEventListener("click", async () => { try { CD_DRAW.impots(b, _c, await send("/impots", "PUT", { key: x.dataset.k2, done: true })); } catch (e) { toast(e.message); } }));
-  b.querySelectorAll("[data-rm]").forEach((x) => x.remove());
-};
-TOOLS.impots = { title: "Impôts", icon: "receipt", render: ouTax };
-
 /* ================= Fiches de paye ================= */
 const ouFile = (f) => new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(String(r.result).split(",")[1] || ""); r.onerror = () => ko(new Error("Fichier illisible.")); r.readAsDataURL(f); });
 async function ouPay(app, _r, data) {
@@ -143,6 +87,7 @@ async function ouPay(app, _r, data) {
       ${l ? `<div class="ou-hero"><b class="cd-big">${cdMoney(l.paid)}</b>${s.change_1y != null ? `<span class="${s.change_1y >= 0 ? "pos" : "neg"} small">${anPct(s.change_1y)} sur un an</span>` : ""}</div>
         ${s.series.length > 1 ? `<div id="ou_pc"></div>` : ""}<div class="dm-facts">${ouFact("Brut", cdMoney(l.gross || null))}${ouFact("Impôt retenu", cdMoney(l.tax || null))}${ouFact("Net sur brut", l.gross && l.paid <= l.gross ? `${anNum((l.paid / l.gross) * 100, 0)} %` : "—")}</div>`
         : `<div class="cd-empty"><p>Ajoute une fiche de paye en PDF : Finanza y lit le brut, l'impôt retenu et le net versé. Le fichier est lu sur ce PC et n'est pas gardé.</p><button class="btn secondary small" type="button" id="ou_man">Saisir à la main</button></div>`}</section>
+    <section class="card" data-k="ou-aid" data-w="12" id="ou_aid" hidden></section>
     <section class="card" data-k="ou-auto" data-w="12"><ul class="rg-l">${rgLink("imports", "inbox", [s.watch.on ? "Activés" : "Désactivés"])}</ul></section>
     ${s.years.length ? `<section class="card" data-k="ou-years" data-w="12"><div class="card-h"><h2>Par année</h2></div><div class="ou-tw"><table class="ou-tab"><thead><tr><th>Année</th><th>Mois</th><th>Brut</th><th>Impôt retenu</th><th>Net versé</th></tr></thead>
       <tbody>${s.years.map((y) => `<tr><td>${y.year}</td><td>${y.months}</td><td>${cdMoney(y.gross || null, { dec: 0 })}</td><td>${cdMoney(y.tax || null, { dec: 0 })}</td><td><b>${cdMoney(y.paid, { dec: 0 })}</b></td></tr>`).join("")}</tbody></table></div></section>
@@ -155,7 +100,7 @@ async function ouPay(app, _r, data) {
     box.innerHTML = `<section class="card ou-pf"><div class="card-h"><h2>${id ? "Modifier la fiche" : v.paid ? "Vérifie les montants" : "Nouvelle fiche de paye"}</h2></div>
       ${v.doubt ? `<p class="mid small">Les montants lus semblent incohérents : corrige-les avant d'enregistrer.</p>` : ""}
       <form class="cd-form ou-pff" autocomplete="off"><label>Mois<input name="month" type="month" value="${esc(v.month || "")}" max="${cdToday().slice(0, 7)}" required ${id ? "disabled" : ""}></label>
-        ${[["gross", "Brut"], ["net", "Net avant impôt"], ["tax", "Impôt retenu"], ["paid", "Net versé"]].map(([k, t]) => `<label>${t}<input name="${k}" inputmode="decimal" value="${v[k] ?? ""}" ${k === "paid" ? "required" : `placeholder="Facultatif"`}></label>`).join("")}
+        ${[["gross", "Brut"], ["net", "Net avant impôt"], ["tax", "Impôt retenu"], ["paid", "Net versé"], ...(state.profile.country === "FR" ? [["social", "Montant net social"]] : [])].map(([k, t]) => `<label>${t}<input name="${k}" inputmode="decimal" value="${v[k] ?? ""}" ${k === "paid" ? "required" : `placeholder="Facultatif"`}></label>`).join("")}
         <label>Employeur<input name="employer" maxlength="40" value="${esc(v.employer || "")}" placeholder="Facultatif"></label><button class="btn" type="submit">Enregistrer</button></form>
         <div class="actions"><button class="btn secondary small" type="button" data-x>Annuler</button></div></section>`;
     box.scrollIntoView({ block: "nearest" });
@@ -164,7 +109,7 @@ async function ouPay(app, _r, data) {
     box.querySelector("form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const b = {};
-      for (const k of ["month", "gross", "net", "tax", "paid", "employer"]) b[k] = ouV(e.target, k);
+      for (const k of ["month", "gross", "net", "tax", "paid", "social", "employer"]) if (e.target.querySelector(`[name=${k}]`)) b[k] = ouV(e.target, k);
       try { end(await send(id ? `/paie/${id}` : "/paie", id ? "PUT" : "POST", b)); toast("Fiche enregistrée."); } catch (err) { toast(err.message); }
     });
   });
@@ -180,7 +125,23 @@ async function ouPay(app, _r, data) {
   app.querySelectorAll("#ou_man").forEach((b) => b.addEventListener("click", async () => { const d = await form({}); if (d) ouPay(app, _r, d); }));
   app.querySelectorAll("[data-e]").forEach((b) => b.addEventListener("click", async () => { const d = await form(s.slips.find((x) => x.id === b.dataset.e), b.dataset.e); if (d) ouPay(app, _r, d); }));
   app.querySelectorAll("[data-d]").forEach((b) => bkConfirm(b, "Supprimer ?", async () => ouPay(app, _r, await api(`/paie/${b.dataset.d}`, { method: "DELETE" }))));
+  if (l && state.profile.country === "FR") ouAid($("#ou_aid"));
   ouGrid(app);
+}
+/* France : prime d'activité, estimée d'après les trois dernières fiches */
+async function ouAid(box, data) {
+  const a = data || await api("/paie/aide").catch(() => null);
+  if (!a || !box || !box.isConnected) return;
+  const eur = (v) => cdMoney(v, { dec: 0 }), list = a.low.map((m) => ouMonth(m).toLowerCase()).join(", ");
+  box.hidden = false;
+  box.innerHTML = `<div class="card-h"><h2>Prime d'activité</h2>${a.status === "oui" ? `<b class="pos">environ ${eur(a.amount)} par mois</b>` : ""}</div>
+    <p class="muted small">${{ oui: "Tu y as probablement droit. La demande se fait sur caf.fr, et ne remonte pas dans le temps.", non: "D'après tes dernières fiches, pas de droit pour l'instant.",
+      seuil: `Un apprenti ou un étudiant doit gagner plus de ${cdMoney(a.floor)} chaque mois. En dessous : ${esc(list)}.${a.amount ? ` Au-dessus, la prime serait d'environ ${eur(a.amount)} par mois.` : ""}`,
+      inconnu: "Ce calcul vaut pour une personne seule, sans enfant. Pour une autre situation, utilise le simulateur de la Caf." }[a.status]}${a.approx && a.status !== "inconnu" ? " Calcul approché : il manque une fiche, ou son montant net social." : ""}</p>
+    <ul class="rg-l">${[["seul", "Personne seule, sans enfant"], ["apprenti", "Apprenti ou étudiant"], ["loge", "Logé gratuitement, propriétaire ou avec une aide au logement"]].map(([k, t]) => `<li>${rgSwitch(`data-aid="${k}"`, t, a.situation[k])}</li>`).join("")}</ul>
+    <div class="actions"><a class="btn secondary small" href="https://wwwd.caf.fr/wps/portal/caffr/aidesetdemarches/mesdemarches/faireunesimulation/primedactivite" target="_blank" rel="noopener noreferrer">Simulateur de la Caf</a></div>`;
+  box.querySelectorAll("[data-aid]").forEach((x) => rgSave(x, async (on) => ouAid(box, await send("/paie/aide", "PUT", { [x.dataset.aid]: on }))));
+  ouGrid($("#app"));
 }
 CD_CATALOG.paie = { title: "Salaire net", desc: "Ton dernier salaire et son évolution, d'après tes fiches de paye.", icon: "brief", w: 4 };
 CD_DRAW.paie = async (b) => {
@@ -402,8 +363,11 @@ async function ouPhone(box) {
 
 /* ================= Réglages › Pages et menu : les outils ================= */
 const ouShown = (k) => (state.tools || {})[k] ?? !TOOLS[k].optional;
+/* L'ordre du menu : l'argent du mois, les projets, puis les placements */
+const OU_ORDER = ["plan", "budget", "paie", "objectifs", "projection", "impots", "analyse", "crypto", "veille"];
+const ouList = () => { const at = (k) => (OU_ORDER.indexOf(k) + 1 || 99); return Object.entries(TOOLS).sort(([a], [b]) => at(a) - at(b)); };
 function ouTools(pane) {
-  pane.insertAdjacentHTML("beforeend", `<section class="card"><div class="card-h"><h2>Outils du menu</h2></div><ul class="rg-l">${Object.entries(TOOLS).map(([k, t]) =>
+  pane.insertAdjacentHTML("beforeend", `<section class="card"><div class="card-h"><h2>Outils du menu</h2></div><ul class="rg-l">${ouList().map(([k, t]) =>
     `<li>${rgSwitch(`data-tool="${k}"`, esc(t.title), ouShown(k), esc(t.desc || "")).replace(`<span class="t">`, `${shIcon(t.icon)}<span class="t">`)}</li>`).join("")}</ul></section>`);
   pane.querySelectorAll("[data-tool]").forEach((c) => rgSave(c, async (on) => { state.tools = await send("/outils", "PUT", { [c.dataset.tool]: on }); shBuild(); shHighlight("settings"); }));
 }

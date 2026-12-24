@@ -31,10 +31,6 @@ def week_of(now: dt.datetime) -> Optional[str]:
     return None
 
 
-def current_week(today: Optional[dt.date] = None) -> str:
-    return "%d-S%02d" % (today or dt.date.today()).isocalendar()[:2]
-
-
 def text(accounts, plan, money, watched: tuple = (), today: Optional[dt.date] = None) -> str:
     today, out = today or dt.date.today(), []
     w = accounts.wealth()

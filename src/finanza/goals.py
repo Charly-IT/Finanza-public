@@ -6,7 +6,6 @@ la date probable d'arrivée."""
 from __future__ import annotations
 
 import datetime as dt
-import re
 import secrets
 from typing import Optional
 

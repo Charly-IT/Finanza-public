@@ -2759,3 +2759,12 @@ a.ou-coin { color: var(--ink); } a.ou-coin:hover { text-decoration: none; color:
   .pl-ex .pl-row > :first-child { grid-area: 2 / 1 / 3 / 2; } .pl-ex .pl-row > :nth-child(3) { grid-area: 2 / 2 / 3 / 4; width: 8.5rem; }
   .pl-tab { font-size: .8rem; } .pl-tab th, .pl-tab td { padding-left: .25rem; padding-right: .25rem; }
 }
+
+/* Impôts : la déclaration case par case */
+.im-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: .9rem 1.6rem; align-items: end; margin: 1rem 0 .6rem; }
+.im-b li { display: grid; grid-template-columns: 4.9rem minmax(0, 1fr) auto; gap: .8rem; align-items: center; }
+.im-b .t small { display: block; margin: 0; } .im-b .t small + small { margin-top: .2rem; }
+.im-k { font-variant-numeric: tabular-nums; color: var(--accent); white-space: nowrap; }
+.im-cost { display: flex; gap: .5rem; align-items: center; margin-top: .45rem; } .im-cost input { max-width: 11rem; padding: .4rem .6rem; }
+.im-loss { grid-template-columns: minmax(0, 22rem) auto; justify-content: start; } .im-notes { margin: .9rem 0 .4rem; padding-left: 1.1rem; display: grid; gap: .35rem; font-size: .88rem; color: var(--ink-2); }
+@media (min-width: 900px) { .card.ou-pf .cd-form.im-f { grid-template-columns: minmax(0, 1.6fr) repeat(3, minmax(0, 1fr)) auto; } .card.ou-pf .im-f > :first-child { grid-column: auto; } }
