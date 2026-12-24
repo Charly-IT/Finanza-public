@@ -1,4 +1,5 @@
 const SH_ICONS = {
+  edit: '<path d="M4 20h4L19 9a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M14.2 7.8l3 3"/>',
   gift: '<rect x="4" y="9.5" width="16" height="11" rx="2"/><path d="M3 9.5h18M12 9.5v11M12 9.5C9.3 9.5 7 8.3 7 6.3A2.2 2.2 0 0 1 9.2 4C11.2 4 12 7 12 9.5zM12 9.5c2.7 0 5-1.2 5-3.2A2.2 2.2 0 0 0 14.8 4C12.8 4 12 7 12 9.5z"/>',
   heart: '<path d="M12 20.3S4 15.6 4 9.9A4.3 4.3 0 0 1 12 7.6a4.3 4.3 0 0 1 8 2.3c0 5.7-8 10.4-8 10.4z"/>',
   car: '<path d="M3.5 16.5v-3.7l2.2-5A2 2 0 0 1 7.5 6.5h9a2 2 0 0 1 1.8 1.3l2.2 5v3.7zM4 12.5h16"/><circle cx="7.5" cy="17" r="1.8"/><circle cx="16.5" cy="17" r="1.8"/>',
@@ -113,6 +114,19 @@ function shSetTheme(id) {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = th.bg;
   document.querySelectorAll("[data-theme-pick]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themePick === th.id)));
+  shAppIcon(th.id);
+}
+/* App installée (iPhone, Windows) : son icône prend les couleurs du thème. Dans un navigateur, rien ne se passe. */
+let SH_ICON_T = null;
+function shAppIcon(id) {
+  clearTimeout(SH_ICON_T);
+  SH_ICON_T = setTimeout(() => {
+    try {
+      if (lkNat()) { Promise.resolve(lkNatCall({ action: "icon", theme: id })).catch(() => {}); return; }
+      const inv = (window.__TAURI__ && window.__TAURI__.core && window.__TAURI__.core.invoke) || (window.__TAURI_INTERNALS__ && window.__TAURI_INTERNALS__.invoke);
+      if (inv) Promise.resolve(inv("set_theme_icon", { theme: id })).catch(() => {});
+    } catch { /* app plus ancienne : icône fixe */ }
+  }, 1200);
 }
 
 /* Photo de fond du thème Verre (Réglages) : f = { v: son numéro, d: part de noir en %, pour que le texte reste lisible } */
@@ -246,7 +260,12 @@ async function render(nav = false) {
     if (e.off) $("#off_go").addEventListener("click", () => location.reload());
   }
 }
-window.addEventListener("hashchange", () => { window.scrollTo({ top: 0, behavior: "instant" }); render(true); });
+const shTop = () => window.scrollTo({ top: 0, behavior: "instant" });      // les formulaires s'ouvrent sous le titre : on y remonte (une grille qui se redispose couperait un défilement doux)
+function shShut() {                                                                         // fiche d'un compte, PDF : une fenêtre appartient à sa page
+  document.querySelectorAll(".gd-back:has(.cd-cat)").forEach((b) => b.remove());
+  if (!document.querySelector(".gd-back")) document.documentElement.classList.remove("gd-on");
+}
+window.addEventListener("hashchange", () => { shShut(); window.scrollTo({ top: 0, behavior: "instant" }); render(true); });
 
 /* ---------- la page affichée suit les données ----------
    Le serveur numérote ses données (en-tête X-Fz-Rev). Si elles changent sans que cette page ait écrit (autre appareil, banque, relevé, cours du jour),

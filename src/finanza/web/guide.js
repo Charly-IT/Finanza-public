@@ -153,23 +153,22 @@ const GD_STEPS = {
   securite: {
     draw(p) {
       const st = (typeof LK !== "undefined" && LK.st) || {};
-      const min = Math.round((st.idle_s || 900) / 60);
+      const min = Math.round((st.idle_s || 900) / 60), bio = lkBio();
       p.innerHTML = `<p class="gd-lead">Tes données sont protégées par ton code. Voici ce qui est en place.</p>
         <ul class="gd-checks">
           <li class="${st.configured === false ? "todo" : "ok"}">${shIcon(st.configured === false ? "alert" : "check")}<span><b>Code à 6 chiffres</b>
             <small>${st.configured === false ? "Pas encore créé." : "Créé. Tu peux le changer dans Réglages › Sécurité."}</small></span></li>
           <li class="ok">${shIcon("check")}<span><b>Verrouillage automatique</b><small>Après ${min} minutes sans activité.</small></span></li>
-          <li class="${st.passkeys ? "ok" : "opt"}">${shIcon(st.passkeys ? "check" : "scan")}<span><b>Face ID / Windows Hello</b>
-            <small>${st.passkeys ? "Activé sur cet appareil." : st.passkey_ok ? "Facultatif : déverrouiller sans taper le code."
+          <li class="${bio.on ? "ok" : "opt"}">${shIcon(bio.on ? "check" : "scan")}<span><b>Face ID / Windows Hello</b>
+            <small>${bio.on ? "Activé sur cet appareil." : bio.can ? "Facultatif : déverrouiller sans taper le code."
               : "Facultatif. Disponible quand Finanza est ouvert depuis une adresse https (accès à distance)."}</small></span>
-            ${!st.passkeys && st.passkey_ok ? `<button class="btn secondary small" type="button" id="gd_pk">Activer</button>` : ""}</li>
+            ${!bio.on && bio.can ? `<button class="btn secondary small" type="button" id="gd_pk">Activer</button>` : ""}</li>
           <li class="ok">${shIcon("device")}<span><b>Données sur ce PC</b><small>Rien ne part ailleurs sans ton accord.</small></span></li>
         </ul>`;
       const pk = p.querySelector("#gd_pk");
       if (pk) pk.addEventListener("click", async () => {
         try {
-          await send("/sec/passkey", "POST", await lkCreate(await send("/sec/passkey/options", "POST")));
-          if (LK.st) LK.st.passkeys = (LK.st.passkeys || 0) + 1;
+          await lkAdd();
           toast("Appareil ajouté."); GD_STEPS.securite.draw(p);
         } catch (e) { toast(e.message); }
       });

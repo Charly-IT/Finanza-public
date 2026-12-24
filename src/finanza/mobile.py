@@ -161,6 +161,9 @@ class Mobile:
         if st.get("ntfy"):
             if st.get("hide", True):
                 title, body = MONEY.sub("•••", title), MONEY.sub("•••", body)
-            code = self.post("https://ntfy.sh/", json.dumps({"topic": st["ntfy"], "title": title[:120], "message": body[:500]}).encode(), {"Content-Type": "application/json"})
+            msg = {"topic": st["ntfy"], "title": title[:120], "message": body[:500]}
+            if self.db.kv_get("sec_devices", None):         # app iPhone reliée : la notification l'ouvre à la bonne page
+                msg["click"] = "finanza://app/" + (link if link.startswith("#/") else "")
+            code = self.post("https://ntfy.sh/", json.dumps(msg).encode(), {"Content-Type": "application/json"})
             ok += 200 <= code < 300
         return ok

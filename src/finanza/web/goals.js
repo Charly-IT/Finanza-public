@@ -71,8 +71,7 @@ async function goRender(app) {
       try { await send(g ? `/goals/${g.id}` : "/goals", g ? "PUT" : "POST", body); toast(g ? "Objectif enregistré." : "Objectif créé."); goRender(app); }
       catch (err) { toast(err.message); }
     });
-    box.querySelector("#go_n").focus();
-    box.scrollIntoView({ block: "nearest" });
+    box.querySelector("#go_n").focus({ preventScroll: true }); shTop();
   };
   $("#go_new").addEventListener("click", () => form(null));
   app.querySelectorAll(".go-list .go-card").forEach((li) => {

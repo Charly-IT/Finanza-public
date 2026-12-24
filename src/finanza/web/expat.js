@@ -5,7 +5,8 @@ const EX_CUR = { AU: "AUD", BR: "BRL", CA: "CAD", CH: "CHF", CI: "XOF", CN: "CNY
   KR: "KRW", MA: "MAD", MX: "MXN", MY: "MYR", NO: "NOK", NZ: "NZD", PH: "PHP", PL: "PLN", RO: "RON", SE: "SEK", SG: "SGD", SN: "XOF", TH: "THB", TR: "TRY", US: "USD", ZA: "ZAR",
   ...Object.fromEntries("AT BE BG CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK".split(" ").map((c) => [c, "EUR"])) };
 const exMoney = (v, cur) => new Intl.NumberFormat("fr-FR", { style: "currency", currency: cur, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(v || 0).replace("-", "−");
-const exLand = (c, name = "") => { let n = c; try { n = new Intl.DisplayNames(I18N_LOCALE, { type: "region", style: "short" }).of(c) || c; } catch { /* code affiché */ } return name && n.toLowerCase().includes(name.toLowerCase()) ? "" : n; };
+const exHK = () => (/^(de|nl)/.test(I18N_LOCALE) ? "Hongkong" : "Hong Kong");                     // le navigateur écrit « R.A.S. chinoise de Hong Kong »
+const exLand = (c, name = "") => { let n = c; try { n = c === "HK" ? exHK() : new Intl.DisplayNames(I18N_LOCALE, { type: "region" }).of(c) || c; } catch { /* code affiché */ } return name && n.toLowerCase().includes(name.toLowerCase()) ? "" : n; };
 const exNum = (v) => (v ? String(v).replace(".", ",") : "");
 
 async function exRender(app) {
@@ -73,7 +74,7 @@ function exForm(s, d, again) {
     const body = Object.fromEntries(["name", "country", "currency", "rent", "gross", "per", "social", "tax", "upfront", "note"].map((k) => [k, ouV(form, k)]));
     try { again(await send(`/expatriation${d ? `/${d.id}` : ""}`, d ? "PUT" : "POST", { ...body, costs: costs().filter((x) => x.name && x.amount), setup: setup().filter((x) => x.name && x.amount) })); toast(d ? "Enregistré." : "Destination ajoutée."); } catch (err) { toast(err.message); }
   });
-  box.scrollIntoView({ block: "start", behavior: "smooth" });
+  shTop();
   if (!d) form.querySelector("input").focus({ preventScroll: true });
 }
 

@@ -233,7 +233,8 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     # Pages autorisées à afficher Finanza dans un cadre (un lanceur d'applications, par exemple). Vide par défaut : personne.
     frames = [o.strip() for o in os.environ.get("FINANZA_CADRES", "").split(",")]
-    frames = " ".join(o for o in frames if re.fullmatch(r"https?://[A-Za-z0-9.-]+(:\d+)?", o)) or "'none'"
+    NOBODY = "'none'"
+    frames = " ".join(o for o in frames if re.fullmatch(r"https?://[A-Za-z0-9.-]+(:\d+)?", o)) or NOBODY
     SEC_HEADERS = {
         "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "same-origin",
         "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
@@ -242,7 +243,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
                                     "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
                                     f"frame-ancestors {frames}; base-uri 'none'; form-action 'self'; object-src 'none'"),
     }
-    if frames != "'none'":
+    if frames != NOBODY:
         del SEC_HEADERS["X-Frame-Options"]                  # ne sait pas nommer une page précise ; frame-ancestors s'en charge
     OPEN = ("/api/health", "/api/auth/", "/api/bank/callback", "/api/finary/callback")
 
@@ -385,6 +386,21 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
             _deny(request, "passkey", exc if isinstance(exc, sec.AuthError) else sec.AuthError("Passkey refusée."))
         return _session(request, f"passkey · {name}")
 
+    # App iPhone : Face ID garde sa clé dans le téléphone, Finanza n'en connaît que la partie publique.
+    @app.post("/api/auth/device/options")
+    def auth_dev_options():
+        if not guard_.devices():
+            raise HTTPException(404, "Aucun appareil enregistré.")
+        return {"challenge": guard_.challenge("dev")}
+
+    @app.post("/api/auth/device")
+    def auth_dev(body: dict, request: Request):
+        try:
+            name = guard_.login_device(body)
+        except (sec.AuthError, ValueError, KeyError, IndexError) as exc:
+            _deny(request, "Face ID", exc if isinstance(exc, sec.AuthError) else sec.AuthError("Appareil refusé."))
+        return _session(request, f"Face ID · {name}")
+
     @app.post("/api/auth/lock")
     def auth_lock(request: Request):
         guard_.lock(request.cookies.get(COOKIE))
@@ -403,7 +419,8 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
         pks = [{"id": k["id"], "name": k["name"], "rp_id": k["rp_id"], "created": k["created"], "used": k.get("used"),
                 "here": k["rp_id"] == rp_id} for k in guard_.passkeys()]
         ip_like = bool(re.fullmatch(r"[\d.]+|[0-9a-f:]+", rp_id))
-        return {"enabled": lock, "rp_id": rp_id, "passkey_ok": not ip_like, "passkeys": pks,
+        devs = [{"id": d["id"], "name": d["name"], "created": d["created"], "used": d.get("used")} for d in guard_.devices()]
+        return {"enabled": lock, "rp_id": rp_id, "passkey_ok": not ip_like, "passkeys": pks, "devices": devs,
                 "sessions": guard_.list_sessions(request.cookies.get(COOKIE)),
                 "log": (db.kv_get("sec_log", []) or [])[:25], "idle_s": sec.IDLE_S}
 
@@ -434,6 +451,20 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     @app.delete("/api/sec/passkey/{cid}")
     def sec_pk_del(cid: str):
         guard_.delete_passkey(cid)
+        return {"ok": True}
+
+    @app.post("/api/sec/device")
+    def sec_dev_add(body: dict, request: Request):
+        try:
+            r = guard_.add_device(str(body.get("pub", "")), str(body.get("name", "")))
+        except (sec.AuthError, ValueError) as exc:
+            raise HTTPException(422, str(exc) if isinstance(exc, sec.AuthError) else "Clé d'appareil invalide.")
+        guard_.log(f"ajout Face ID · {r['name']}", True, request.headers.get("user-agent", ""), client_ip(request))
+        return r
+
+    @app.delete("/api/sec/device/{did}")
+    def sec_dev_del(did: str):
+        guard_.delete_device(did)
         return {"ok": True}
 
     @app.delete("/api/sec/session/{sid}")
@@ -817,7 +848,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
                 "bank_check": bool(b["lost"] or b["error"] or b["same"] or any(s["ended"] for s in b["sessions"])),
                 "imports": bool(watch.state()["rules"]) or paie.state()["watch"]["on"],
                 "alerts": any(r["on"] for r in alerts.state()["rules"]), "sources": sum(1 for s in src.list() if s["installed"]),
-                "passkeys": len(guard_.passkeys()), "backup": copies[0]["at"] if copies else None,
+                "passkeys": len(guard_.passkeys()) + len(guard_.devices()), "backup": copies[0]["at"] if copies else None,
                 "sync": sy["on"] or suit == "on", "sync_check": bool(sy.get("error")), "account": (cf["account"] or {}).get("pseudo"),
                 "account_check": bool(cf["account"]) and (suit != "on" or bool(cf["donnees"]["error"]) or not cf["donnees"]["note"]),
                 "update": upd.known(), "guide": {k: steps[k] for k in ("done", "total", "finished")}}
@@ -1128,6 +1159,14 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     @app.put("/api/paie/dossier")
     def paie_watch(body: dict):
         return guard(paie.watch, body)
+
+    @app.get("/api/paie/{fid}/pdf")
+    def paie_pdf(fid: str):
+        """La fiche d'origine, affichée dans une page de Finanza et nulle part ailleurs."""
+        h = {"Content-Disposition": "inline", "Content-Security-Policy": f"default-src 'none'; frame-ancestors 'self'{'' if frames == NOBODY else ' ' + frames}"}
+        if "X-Frame-Options" in SEC_HEADERS:
+            h["X-Frame-Options"] = "SAMEORIGIN"
+        return Response(guard(paie.pdf, fid), media_type="application/pdf", headers=h)
 
     @app.put("/api/paie/{fid}")
     def paie_update(fid: str, body: dict):

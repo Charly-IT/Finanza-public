@@ -179,6 +179,7 @@ def test_fiches_api_et_dossier(tmp_path):
     assert c.get("/api/paie").json()["slips"] == []                                 # lire n'enregistre rien
     st = c.post("/api/paie", json=got).json()
     assert st["last"]["paid"] == 1580.60 and c.post("/api/paie", json=got).status_code == 422
+    assert st["slips"][0]["pdf"] is False and c.get(f"/api/paie/{st['slips'][0]['id']}/pdf").status_code == 404      # saisie à la main
     assert c.get("/api/plan").json()["income"] == 1580.60                              # le plan s'en sert
     assert c.post("/api/paie/lire", json={"data": base64.b64encode(_pdf("Facture d'électricité\nTotal à payer 80,00\nMerci de votre confiance, à bientôt")).decode()}).status_code == 422
     box = tmp_path / "recus"
@@ -189,8 +190,27 @@ def test_fiches_api_et_dossier(tmp_path):
     st = c.put("/api/paie/dossier", json={"on": True, "folder": str(box)}).json()
     assert len(st["slips"]) == 2 and any(s["auto"] and s["paid"] == 2310.45 for s in st["slips"])
     fid = next(s["id"] for s in st["slips"] if s["auto"])
+    r = c.get(f"/api/paie/{fid}/pdf")
+    assert r.content == (box / "a.pdf").read_bytes() and r.headers["content-type"] == "application/pdf"
+    assert "frame-ancestors 'self'" in r.headers["content-security-policy"] and r.headers["x-frame-options"] == "SAMEORIGIN" and r.headers["cache-control"] == "no-store"
+    assert c.get("/api/paie/..%2Ff.db/pdf").status_code == 404 and c.get("/api/paie/f00000000/pdf").status_code == 404
+    assert (tmp_path / "fiches" / f"{fid}.pdf").is_file()
     c.delete(f"/api/paie/{fid}")
+    assert not list((tmp_path / "fiches").iterdir())                                 # supprimée avec sa fiche
     assert len(c.put("/api/paie/dossier", json={"on": True}).json()["slips"]) == 1      # supprimée : pas relue
+
+
+def test_pdf_garde_avec_la_fiche(tmp_path):
+    c, raw = _client(tmp_path), _pdf(SLIPS[0][0])
+    data = base64.b64encode(raw).decode()
+    got = c.post("/api/paie/lire", json={"data": data}).json()
+    assert not (tmp_path / "fiches").exists()                                        # lire n'enregistre rien
+    assert c.post("/api/paie", json={**got, "data": base64.b64encode(b"<html>").decode()}).status_code == 422
+    assert c.get("/api/paie").json()["slips"] == []
+    s = c.post("/api/paie", json={**got, "data": data}).json()["slips"][0]
+    assert s["pdf"] is True and c.get(f"/api/paie/{s['id']}/pdf").content == raw
+    assert c.put(f"/api/paie/{s['id']}", json={"employer": "Atelier"}).json()["slips"][0]["pdf"] is True
+    assert data[:200] not in json.dumps(c.app.state.backups.export())                # ni l'export ni le compte n'emportent le PDF
 
 
 # --- veille et IA locale --------------------------------------------------------------------------------------
@@ -347,6 +367,11 @@ def test_notifications_telephone(tmp_path):
     m.send("Budget", "Il reste 1 234,56 € sur 2 000 €.")
     ntfy = json.loads(next(d for u, d, _ in sent if "ntfy.sh" in u))
     assert "234" not in ntfy["message"] and "•••" in ntfy["message"] and len(ntfy["topic"]) > 25
+    assert "click" not in ntfy
+    db.kv_set("sec_devices", [{"id": "x"}])                                # app iPhone reliée : la notification l'ouvre à la bonne page
+    sent.clear()
+    m.send("Budget", "Dépassé.", "#/budget")
+    assert json.loads(next(d for u, d, _ in sent if "ntfy.sh" in u))["click"] == "finanza://app/#/budget"
     from finanza.backups import _private
     assert _private("sync_conf") and _private("sync_meta")
     assert _private("sec_mobile")                                       # jamais exporté

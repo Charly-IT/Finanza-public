@@ -120,6 +120,41 @@ def test_passkey_du_telephone(app, ouvert):
     assert tel(app).post("/api/auth/passkey", json=copie).status_code == 401           # la même réponse ne sert pas deux fois
 
 
+def _sceau(texte: bytes) -> str:
+    """Signature du téléphone (ECDSA P-256, SHA-256) avec la clé de l'appareil simulé."""
+    e, k = int.from_bytes(hashlib.sha256(texte).digest(), "big"), 0x5566778899AABB
+    r = sec._affine(sec._jmul(sec._G, k))[0] % sec._N
+    ent = lambda n: b"\x02" + bytes([len(b := n.to_bytes(n.bit_length() // 8 + 1, "big"))]) + b  # noqa: E731
+    sig = ent(r) + ent(pow(k, -1, sec._N) * (e + r * D) % sec._N)
+    return sec.b64u(b"\x30" + bytes([len(sig)]) + sig)
+
+
+def test_face_id_de_l_app_iphone(app, ouvert):
+    cle = {"pub": sec.b64u(b"\x04" + X.to_bytes(32, "big") + Y.to_bytes(32, "big")), "name": "iPhone"}
+    t = tel(app)
+    assert t.post("/api/auth/device/options").status_code == 404                       # rien d'enregistré
+    assert t.post("/api/sec/device", json=cle).status_code == 401                      # verrouillé : personne n'ajoute sa clé
+    assert t.post("/api/auth/pin", json={"pin": CODE}).status_code == 200
+    for bad in ("", "pas une clé", sec.b64u(b"\x04" + bytes(64))):
+        assert t.post("/api/sec/device", json={"pub": bad}).status_code == 422, bad
+    did = t.post("/api/sec/device", json=cle).json()["id"]
+    assert [d["name"] for d in t.get("/api/sec").json()["devices"]] == ["iPhone"] and "key" not in t.get("/api/sec").json()["devices"][0]
+    assert t.get("/api/reglages").json()["passkeys"] == 1
+    neuf = tel(app)
+    assert neuf.get("/api/auth/status").json()["devices"] == 1
+    defi = lambda: neuf.post("/api/auth/device/options").json()["challenge"]  # noqa: E731
+    c = defi()
+    assert neuf.post("/api/auth/device", json={"id": did, "challenge": c, "signature": _sceau(b"finanza-device:autre")}).status_code == 401
+    assert neuf.get("/api/profile").status_code == 401
+    c = defi()
+    bon = {"id": did, "challenge": c, "signature": _sceau(b"finanza-device:" + c.encode())}
+    assert neuf.post("/api/auth/device", json=bon).status_code == 200 and neuf.get("/api/profile").status_code == 200
+    assert tel(app).post("/api/auth/device", json=bon).status_code == 401              # le même défi ne sert pas deux fois
+    assert pc(app).delete(f"/api/sec/device/{did}").status_code == 401
+    assert ouvert.delete(f"/api/sec/device/{did}").status_code == 200                  # iPhone perdu : retiré depuis le PC
+    assert tel(app).post("/api/auth/device/options").status_code == 404
+
+
 def test_code_oublie(app, ouvert):
     """Sur le PC : Windows Hello confirme, un nouveau code remplace l'ancien, les données et les passkeys restent."""
     told = []

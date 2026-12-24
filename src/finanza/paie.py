@@ -1,8 +1,8 @@
 """Fiches de paye : lecture des PDF (France, Belgique, Luxembourg, Suisse, Allemagne, Autriche, Espagne, Italie, Portugal,
 Pays-Bas, Royaume-Uni, Irlande, États-Unis, Canada) et suivi du salaire.
 
-Le PDF est lu sur ce PC et n'est pas gardé : seuls les montants le sont. Une fiche scannée (image) n'a pas de texte :
-ses montants se saisissent à la main. Dossier surveillé (facultatif) : une fiche qui arrive dans Téléchargements est
+Le PDF est lu puis gardé sur ce PC, à côté de la base : seuls les montants suivent le compte. Une fiche scannée (image) n'a pas
+de texte : ses montants se saisissent à la main. Dossier surveillé (facultatif) : une fiche qui arrive dans Téléchargements est
 lue toute seule ; les PDF qui ne sont pas des fiches de paye sont ignorés et rien n'en est gardé."""
 from __future__ import annotations
 
@@ -177,9 +177,20 @@ def parse(pages: list[str]) -> dict:
     return out
 
 
+def _decode(data) -> bytes:
+    try:
+        raw = base64.b64decode(data or "", validate=True)
+    except Exception:                                    # noqa: BLE001
+        raise ValueError("Fichier illisible.")
+    if len(raw) > MAX_FILE:
+        raise ValueError("Fichier trop gros (8 Mo au plus).")
+    return raw
+
+
 class Payroll:
     def __init__(self, db):
         self.db = db
+        self.folder = None if db.path == ":memory:" else Path(db.path).parent / "fiches"
 
     def _st(self) -> dict:
         return {"slips": self.db.kv_get(KEY, None) or []}
@@ -196,8 +207,19 @@ class Payroll:
             return None
         return round(sum(x["paid"] for x in s if x["month"] == s[-1]["month"]), 2)
 
+    # --- la fiche d'origine, sur ce PC seulement --------------------------------------------------------
+    def _file(self, fid: str) -> Optional[Path]:
+        return self.folder / f"{fid}.pdf" if self.folder and re.fullmatch(r"f[0-9a-f]{8}", fid or "") else None
+
+    def pdf(self, fid: str) -> bytes:
+        p = self._file(fid)
+        if not p or not p.is_file():
+            raise KeyError(fid)
+        return p.read_bytes()
+
     def state(self) -> dict:
         from .watch import downloads
+        kept = {p.stem for p in self.folder.glob("f*.pdf")} if self.folder and self.folder.is_dir() else set()
         slips = sorted(self._st()["slips"], key=lambda x: x["month"], reverse=True)
         months: dict = {}
         for x in slips:
@@ -218,11 +240,24 @@ class Payroll:
             if old and old["paid"]:
                 change = round((ser[-1]["paid"] / old["paid"] - 1) * 100, 1)
         w = self._watch()
-        return {"slips": slips, "series": ser[-60:], "years": sorted(years.values(), key=lambda y: y["year"], reverse=True),
+        return {"slips": [{**x, "pdf": x["id"] in kept} for x in slips], "series": ser[-60:], "years": sorted(years.values(), key=lambda y: y["year"], reverse=True),
                 "last": ser[-1] if ser else None, "change_1y": change, "watch": {**w, "folder": w["folder"] or downloads()}}
 
+    def add(self, body: dict, auto: bool = False, raw: bytes = b"") -> dict:
+        raw = raw or (_decode(body["data"]) if body.get("data") else b"")
+        if raw and b"%PDF" not in raw[:1024]:
+            raise ValueError("Fichier illisible.")
+        f = self._file(self._add(body, auto))
+        if raw and f:
+            try:
+                f.parent.mkdir(parents=True, exist_ok=True)
+                f.write_bytes(raw)
+            except OSError as e:                         # les montants sont enregistrés : la fiche reste utilisable sans son PDF
+                print("paie :", repr(e)[:200])
+        return self.state()
+
     @atomic
-    def add(self, body: dict, auto: bool = False) -> dict:
+    def _add(self, body: dict, auto: bool) -> str:
         m = str(body.get("month") or "")
         if not re.fullmatch(r"20\d{2}-(0[1-9]|1[0-2])", m):
             raise ValueError("Mois invalide (AAAA-MM).")
@@ -245,7 +280,7 @@ class Payroll:
             raise ValueError("Trop de fiches enregistrées.")
         s["slips"].append(r)
         self._save(s)
-        return self.state()
+        return r["id"]
 
     @atomic
     def update(self, fid: str, body: dict) -> dict:
@@ -265,25 +300,25 @@ class Payroll:
                 return self.state()
         raise KeyError(fid)
 
-    @atomic
     def delete(self, fid: str) -> dict:
+        self._drop(fid)
+        f = self._file(fid)
+        if f:
+            f.unlink(missing_ok=True)
+        return self.state()
+
+    @atomic
+    def _drop(self, fid: str) -> None:
         s = self._st()
         rest = [x for x in s["slips"] if x["id"] != fid]
         if len(rest) == len(s["slips"]):
             raise KeyError(fid)
         s["slips"] = rest
         self._save(s)
-        return self.state()
 
     def read(self, data: str) -> dict:
         """Lit une fiche sans l'enregistrer : l'utilisateur vérifie les montants, puis valide."""
-        try:
-            raw = base64.b64decode(data or "", validate=True)
-        except Exception:                                # noqa: BLE001
-            raise ValueError("Fichier illisible.")
-        if len(raw) > MAX_FILE:
-            raise ValueError("Fichier trop gros (8 Mo au plus).")
-        return parse(pdf_text(raw))
+        return parse(pdf_text(_decode(data)))
 
     # --- dossier surveillé --------------------------------------------------------------------------
     def watch(self, body: dict) -> dict:
@@ -323,9 +358,10 @@ class Payroll:
                 seen = {**(self.db.kv_get("watch_paie_seen", None) or {}), k: int(now)}
                 self.db.kv_set("watch_paie_seen", dict(sorted(seen.items(), key=lambda x: x[1])[-3000:]))
             try:
-                got = parse(pdf_text(f.read_bytes()))
+                raw = f.read_bytes()
+                got = parse(pdf_text(raw))
                 if got["month"] and not got.get("doubt"):
-                    self.add(got, auto=True)
+                    self.add(got, auto=True, raw=raw)
                     added.append(got)
             except (ValueError, OSError):
                 continue                                  # pas une fiche de paye, ou déjà enregistrée

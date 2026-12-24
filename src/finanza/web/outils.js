@@ -86,29 +86,29 @@ async function ouPay(app, _r, data) {
     <section class="card" data-k="ou-net" data-w="12"><div class="card-h"><h2>Salaire net</h2>${l ? `<span class="more">${esc(ouMonth(l.month))}</span>` : ""}</div>
       ${l ? `<div class="ou-hero"><b class="cd-big">${cdMoney(l.paid)}</b>${s.change_1y != null ? `<span class="${s.change_1y >= 0 ? "pos" : "neg"} small">${anPct(s.change_1y)} sur un an</span>` : ""}</div>
         ${s.series.length > 1 ? `<div id="ou_pc"></div>` : ""}<div class="dm-facts">${ouFact("Brut", cdMoney(l.gross || null))}${ouFact("Impôt retenu", cdMoney(l.tax || null))}${ouFact("Net sur brut", l.gross && l.paid <= l.gross ? `${anNum((l.paid / l.gross) * 100, 0)} %` : "—")}</div>`
-        : `<div class="cd-empty"><p>Ajoute une fiche de paye en PDF : Finanza y lit le brut, l'impôt retenu et le net versé. Le fichier est lu sur ce PC et n'est pas gardé.</p><button class="btn secondary small" type="button" id="ou_man">Saisir à la main</button></div>`}</section>
+        : `<div class="cd-empty"><p>Ajoute une fiche de paye en PDF : Finanza y lit le brut, l'impôt retenu et le net versé. Le fichier reste sur ce PC.</p><button class="btn secondary small" type="button" id="ou_man">Saisir à la main</button></div>`}</section>
     <section class="card" data-k="ou-aid" data-w="12" id="ou_aid" hidden></section>
     <section class="card" data-k="ou-auto" data-w="12"><ul class="rg-l">${rgLink("imports", "inbox", [s.watch.on ? "Activés" : "Désactivés"])}</ul></section>
     ${s.years.length ? `<section class="card" data-k="ou-years" data-w="12"><div class="card-h"><h2>Par année</h2></div><div class="ou-tw"><table class="ou-tab"><thead><tr><th>Année</th><th>Mois</th><th>Brut</th><th>Impôt retenu</th><th>Net versé</th></tr></thead>
       <tbody>${s.years.map((y) => `<tr><td>${y.year}</td><td>${y.months}</td><td>${cdMoney(y.gross || null, { dec: 0 })}</td><td>${cdMoney(y.tax || null, { dec: 0 })}</td><td><b>${cdMoney(y.paid, { dec: 0 })}</b></td></tr>`).join("")}</tbody></table></div></section>
     <section class="card" data-k="ou-slips" data-w="12"><div class="card-h"><h2>Fiches</h2><span class="more">${s.slips.length}</span></div><ul class="list ou-sl">${s.slips.map((x) => `<li><span class="t">${esc(ouMonth(x.month))}<small>${x.employer ? `${esc(x.employer)} · ` : ""}${x.gross ? `brut ${cdMoney(x.gross)}` : "brut non noté"}${x.auto ? " · lue toute seule" : ""}</small></span>
-      <span class="r"><b>${cdMoney(x.paid)}</b><button class="icon-btn" type="button" data-e="${x.id}" aria-label="Modifier">${shIcon("receipt")}</button><button class="icon-btn" type="button" data-d="${x.id}" aria-label="Supprimer">${shIcon("trash")}</button></span></li>`).join("")}</ul>
+      <span class="r"><b>${cdMoney(x.paid)}</b>${x.pdf ? `<button class="icon-btn" type="button" data-pdf="${x.id}" title="Ouvrir la fiche" aria-label="Ouvrir la fiche">${shIcon("receipt")}</button>` : ""}<button class="icon-btn" type="button" data-e="${x.id}" title="Modifier" aria-label="Modifier">${shIcon("edit")}</button><button class="icon-btn" type="button" data-d="${x.id}" aria-label="Supprimer">${shIcon("trash")}</button></span></li>`).join("")}</ul>
       <div class="actions"><button class="btn secondary small" type="button" id="ou_man">Saisir à la main</button></div></section>` : ""}</div>`;
   if (s.series.length > 1) fzChart($("#ou_pc"), { points: s.series.map((p) => ({ t: `${p.month}-15T12:00:00`, c: p.paid })), key: "paie", money: true, color: "accent", candles: false, height: 190, fmt: (v) => cdMoney(v, { dec: 0 }) });
-  const form = (v, id) => new Promise((done) => {
+  const form = (v, id, data) => new Promise((done) => {
     const box = $("#ou_pform");
     box.innerHTML = `<section class="card ou-pf"><div class="card-h"><h2>${id ? "Modifier la fiche" : v.paid ? "Vérifie les montants" : "Nouvelle fiche de paye"}</h2></div>
       ${v.doubt ? `<p class="mid small">Les montants lus semblent incohérents : corrige-les avant d'enregistrer.</p>` : ""}
       <form class="cd-form ou-pff" autocomplete="off"><label>Mois<input name="month" type="month" value="${esc(v.month || "")}" max="${cdToday().slice(0, 7)}" required ${id ? "disabled" : ""}></label>
-        ${[["gross", "Brut"], ["net", "Net avant impôt"], ["tax", "Impôt retenu"], ["paid", "Net versé"], ...(state.profile.country === "FR" ? [["social", "Montant net social"]] : [])].map(([k, t]) => `<label>${t}<input name="${k}" inputmode="decimal" value="${v[k] ?? ""}" ${k === "paid" ? "required" : `placeholder="Facultatif"`}></label>`).join("")}
+        ${[["gross", "Brut"], ["net", "Net avant impôt"], ["tax", "Impôt retenu"], ["paid", "Net versé"], ...(state.profile.country === "FR" ? [["social", "Montant net social"]] : [])].map(([k, t]) => `<label>${t}<input name="${k}" inputmode="decimal" value="${plNum(v[k])}" ${k === "paid" ? "required" : `placeholder="Facultatif"`}></label>`).join("")}
         <label>Employeur<input name="employer" maxlength="40" value="${esc(v.employer || "")}" placeholder="Facultatif"></label><button class="btn" type="submit">Enregistrer</button></form>
         <div class="actions"><button class="btn secondary small" type="button" data-x>Annuler</button></div></section>`;
-    box.scrollIntoView({ block: "nearest" });
+    shTop();
     const end = (d) => { box.innerHTML = ""; done(d); };
     box.querySelector("[data-x]").addEventListener("click", () => end(null));
     box.querySelector("form").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const b = {};
+      const b = data ? { data } : {};
       for (const k of ["month", "gross", "net", "tax", "paid", "social", "employer"]) if (e.target.querySelector(`[name=${k}]`)) b[k] = ouV(e.target, k);
       try { end(await send(id ? `/paie/${id}` : "/paie", id ? "PUT" : "POST", b)); toast("Fiche enregistrée."); } catch (err) { toast(err.message); }
     });
@@ -116,17 +116,31 @@ async function ouPay(app, _r, data) {
   $("#ou_pf").addEventListener("change", async (e) => {
     let last = null;
     for (const f of [...e.target.files]) {
-      let v;
-      try { v = await send("/paie/lire", "POST", { data: await ouFile(f) }); } catch (err) { toast(`${f.name} : ${err.message}`); if (!/main/.test(err.message)) continue; v = {}; }
-      last = (await form(v)) || last;
+      let v, data;
+      try { data = await ouFile(f); v = await send("/paie/lire", "POST", { data }); } catch (err) { toast(`${f.name} : ${err.message}`); if (!/main/.test(err.message)) continue; v = {}; }
+      last = (await form(v, null, data)) || last;
     }
     if (last) ouPay(app, _r, last);
   });
   app.querySelectorAll("#ou_man").forEach((b) => b.addEventListener("click", async () => { const d = await form({}); if (d) ouPay(app, _r, d); }));
+  app.querySelectorAll("[data-pdf]").forEach((b) => b.addEventListener("click", () => ouPdf(s.slips.find((x) => x.id === b.dataset.pdf))));
   app.querySelectorAll("[data-e]").forEach((b) => b.addEventListener("click", async () => { const d = await form(s.slips.find((x) => x.id === b.dataset.e), b.dataset.e); if (d) ouPay(app, _r, d); }));
   app.querySelectorAll("[data-d]").forEach((b) => bkConfirm(b, "Supprimer ?", async () => ouPay(app, _r, await api(`/paie/${b.dataset.d}`, { method: "DELETE" }))));
   if (l && state.profile.country === "FR") ouAid($("#ou_aid"));
   ouGrid(app);
+}
+/* La fiche d'origine, ouverte par-dessus la page */
+function ouPdf(x) {
+  const back = document.createElement("div"), from = document.activeElement;
+  back.className = "gd-back";
+  back.innerHTML = `<div class="cd-cat ou-pdf" role="dialog" aria-modal="true" aria-labelledby="ou_vt"><header class="gd-head"><h2 id="ou_vt">${esc(ouMonth(x.month))}</h2>
+    <button class="icon-btn" type="button" data-close aria-label="Fermer">${shIcon("close")}</button></header><iframe src="/api/paie/${esc(x.id)}/pdf" title="Fiche de paye"></iframe></div>`;
+  const close = () => { back.remove(); document.documentElement.classList.remove("gd-on"); if (from && from.isConnected) from.focus(); };
+  back.addEventListener("click", (e) => { if (e.target === back || e.target.closest("[data-close]")) close(); });
+  back.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
+  document.body.appendChild(back);
+  document.documentElement.classList.add("gd-on");
+  back.querySelector("[data-close]").focus();
 }
 /* France : prime d'activité, estimée d'après les trois dernières fiches */
 async function ouAid(box, data) {
@@ -341,7 +355,7 @@ async function ouPhone(box) {
   try { m = await api("/mobile"); } catch { box.remove(); return; }
   const can = "serviceWorker" in navigator && "PushManager" in window && location.protocol === "https:";
   box.innerHTML = `${m.devices.length ? `<ul class="rg-l">${m.devices.map((d) => `<li><div class="rg-r">${shIcon("device")}<span class="t"><span translate="no">${esc(d.name)}</span><small>Ajouté le ${new Date(d.at * 1000).toLocaleDateString("fr-FR")}</small></span><button class="icon-btn" type="button" data-f="${d.id}" aria-label="Retirer">${shIcon("trash")}</button></div></li>`).join("")}</ul>` : ""}
-    ${can ? `<button class="btn secondary small" type="button" id="ou_ps2">Activer sur cet appareil</button>` : `<p class="muted small">Ouvre Finanza depuis ton téléphone à son adresse sécurisée (<a href="#/reglages/appareils">Téléphone et autres PC</a>), puis reviens ici pour l'activer.</p>`}
+    ${can ? `<button class="btn secondary small" type="button" id="ou_ps2">Activer sur cet appareil</button>` : lkNat() ? "" : `<p class="muted small">Ouvre Finanza depuis ton téléphone à son adresse sécurisée (<a href="#/reglages/appareils">Téléphone et autres PC</a>), puis reviens ici pour l'activer.</p>`}
     <ul class="rg-l rg-sep"><li>${rgSwitch('id="ou_nt"', "Passer par l'app ntfy", !!m.ntfy, "Sans adresse sécurisée ni compte. Les messages passent par le serveur ntfy.sh, montants masqués.")}</li>
       ${m.ntfy ? `<li>${rgSwitch('id="ou_nh"', "Masquer les montants", m.hide)}</li>` : ""}</ul>
     ${m.ntfy ? `<p class="small">Dans l'app gratuite <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a>, abonne-toi au canal <code>${esc(m.ntfy)}</code></p>` : ""}

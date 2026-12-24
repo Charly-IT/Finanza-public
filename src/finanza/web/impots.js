@@ -95,8 +95,7 @@ function imLine(pane, kind) {
       <label>${sale ? "Prix de revient" : "Retenue à la source"}<input name="cost" inputmode="decimal" ${sale ? `placeholder="Frais compris" required` : `placeholder="Facultatif"`}></label>
       <button class="btn" type="submit">Enregistrer</button></form>
     <div class="actions"><button class="btn secondary small" type="button" data-x>Annuler</button></div></section>`;
-  box.scrollIntoView({ block: "nearest" });
-  box.querySelector("[name=name]").focus();
+  shTop(); box.querySelector("[name=name]").focus({ preventScroll: true });
   box.querySelector("[data-x]").addEventListener("click", () => box.remove());
   box.querySelector("form").addEventListener("submit", async (e) => {
     e.preventDefault();

@@ -1780,6 +1780,8 @@ body.fzg-edit .cd-x { display: inline-flex; }
   border: 1px solid var(--line-2); border-radius: 18px; box-shadow: var(--pop-shadow); overflow: hidden; }
 .cd-cat .gd-head { padding: 18px 18px 0 24px; }
 .cd-cat .gd-head h2 { font-size: 1.2rem; font-weight: 600; margin: 0; }
+.ou-pdf { width: min(900px, 100%); height: 100%; max-height: none; }
+.ou-pdf iframe { flex: 1; min-height: 0; margin: 14px; border: 0; border-radius: 10px; background: #fff; }
 .cd-cat-sub { padding: 0 24px; margin: .3rem 0 .8rem; }
 .cd-cat-list { list-style: none; margin: 0; padding: 0 16px 18px; overflow-y: auto; display: grid; gap: .45rem; }
 .cd-cat-list li { display: flex; align-items: center; gap: .8rem; padding: .75rem .8rem; border-radius: 12px; background: var(--card-2); border: 1px solid var(--line); }
@@ -2815,7 +2817,7 @@ a.ou-coin { color: var(--ink); } a.ou-coin:hover { text-decoration: none; color:
 .ex-k { grid-template-columns: repeat(3, minmax(0, 1fr)); margin: 0; } .ex-k > div:first-child { grid-row: auto; } .ex-k input { max-width: 13rem; min-height: 42px; padding: .5rem .7rem; border-radius: 10px; border: 1px solid var(--line-2); background: var(--card-2); color: var(--ink); font: inherit; margin: .15rem 0; }
 .ex-c { display: flex; flex-direction: column; } .ex-c > .ex-d { margin-top: auto; } .ex-c h2 small { display: block; font-size: .78rem; font-weight: 400; color: var(--muted); } .ex-c .dm-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .ex-l .ex-b { display: block; padding-top: 0; border-top: 0; } .ex-l li:has(+ .ex-b) { border-bottom: 0; padding-bottom: .2rem; }
-#ex_add { scroll-margin-top: 84px; } .ex-f select { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .ex-r .pl-row { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) auto; }
+.ex-f select { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .ex-r .pl-row { grid-template-columns: minmax(0, 1.8fr) minmax(0, 1fr) auto; }
 .ex-r { display: grid; gap: .4rem 2rem; margin-top: 1rem; } .ex-r + .actions { margin-top: 1.1rem; }
 @media (min-width: 900px) { .ex-r { grid-template-columns: repeat(2, minmax(0, 1fr)); } .card.ou-pf .cd-form.ex-f { grid-template-columns: repeat(5, minmax(0, 1fr)); } .card.ou-pf .ex-f > :first-child { grid-column: auto; } }
 @media (max-width: 760px) { .ex-k { grid-template-columns: minmax(0, 1fr); } .ex-f { grid-template-columns: repeat(2, minmax(0, 1fr)); } .ex-f .ex-n { grid-column: 1 / -1; } }

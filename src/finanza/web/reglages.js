@@ -241,13 +241,15 @@ async function setSecurity(pane) {
   try { s = await api("/sec"); } catch (e) { rgFail(pane, e); return; }
   if (!pane.isConnected) return;
   const when = (t) => (t ? new Date(typeof t === "number" ? t * 1000 : t).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "");
+  const nat = lkNat(), can = nat || s.passkey_ok, mine = nat && s.devices.some((d) => d.id === lkDevId());
   pane.innerHTML = `<section class="card"><div class="card-h"><h2>Déverrouillage</h2></div>
       <ul class="rg-l"><li><div class="rg-r">${shIcon("lock")}<span class="t">Code à 6 chiffres</span><button class="btn secondary small" type="button" id="sc_open" aria-expanded="false" aria-controls="sc_pin">Changer</button></div>
           <form class="rg-f" id="sc_pin" hidden><label>Code actuel<input id="sc_cur" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password" required></label>
             <label>Nouveau code (6 chiffres)<input id="sc_new" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password" required></label>
             <div class="actions"><button class="btn small" type="submit">Changer le code</button><button class="btn secondary small" type="button" id="sc_lost">Code oublié ?</button></div></form></li>
-        <li><div class="rg-r">${shIcon("scan")}<span class="t">Face ID / Windows Hello${s.passkey_ok ? "" : `<small>Disponible avec une adresse nommée (https).</small>`}</span>
-          ${s.passkey_ok ? `<button class="btn secondary small" type="button" id="sc_pk">Ajouter cet appareil</button>` : ""}</div></li>
+        <li><div class="rg-r">${shIcon("scan")}<span class="t">${nat ? "Face ID" : "Face ID / Windows Hello"}${can ? "" : `<small>Disponible avec une adresse nommée (https).</small>`}</span>
+          ${mine ? `<span class="rg-v">Activé</span>` : can ? `<button class="btn secondary small" type="button" id="sc_pk">Ajouter cet appareil</button>` : ""}</div></li>
+        ${s.devices.map((k) => `<li><div class="rg-r rg-in"><span class="t"><span translate="no">${esc(k.name)}</span><small>${when(k.created)}</small></span><button class="btn secondary small" type="button" data-dv="${esc(k.id)}">Retirer</button></div></li>`).join("")}
         ${s.passkeys.map((k) => `<li><div class="rg-r rg-in"><span class="t"><span translate="no">${esc(k.name)}</span><small>${when(k.created)}</small></span><button class="btn secondary small" type="button" data-pk="${esc(k.id)}">Retirer</button></div></li>`).join("")}
         <li><div class="rg-r">${shIcon("clock")}<span class="t">Verrouillage automatique</span><span class="rg-v">${Math.round((s.idle_s || 900) / 60)} min</span></div></li></ul></section>
     <section class="card"><div class="card-h"><h2>Appareils connectés</h2></div>
@@ -264,12 +266,16 @@ async function setSecurity(pane) {
     catch (err) { toast(err.message); }
   });
   $("#sc_lost").addEventListener("click", () => { LK.lost = true; lkLockNow(); });
-  const drop = (b, path) => bkConfirm(b, "Confirmer", async () => { await api(path, { method: "DELETE" }); setSecurity(pane); });
+  const drop = (b, path, after) => bkConfirm(b, "Confirmer", async () => { await api(path, { method: "DELETE" }); if (after) after(); setSecurity(pane); });
+  pane.querySelectorAll("[data-dv]").forEach((b) => drop(b, `/sec/device/${encodeURIComponent(b.dataset.dv)}`, () => {
+    if (b.dataset.dv !== lkDevId()) return;
+    try { localStorage.removeItem("fzDevId"); Promise.resolve(lkNatCall({ action: "reset" })).catch(() => {}); } catch { /* hors de l'app iPhone */ }
+  }));
   pane.querySelectorAll("[data-pk]").forEach((b) => drop(b, `/sec/passkey/${encodeURIComponent(b.dataset.pk)}`));
   pane.querySelectorAll("[data-ss]").forEach((b) => drop(b, `/sec/session/${encodeURIComponent(b.dataset.ss)}`));
   if (pk) pk.addEventListener("click", async () => {
     try {
-      await send("/sec/passkey", "POST", await lkCreate(await send("/sec/passkey/options", "POST")));
+      await lkAdd();
       toast("Appareil ajouté."); setSecurity(pane);
     } catch (e) { toast(e.message); }
   });

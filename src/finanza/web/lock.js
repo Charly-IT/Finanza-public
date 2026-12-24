@@ -23,6 +23,21 @@ async function lkCreate(o) {
   return { id: c.id, clientDataJSON: lkB64(c.response.clientDataJSON), attestationObject: lkB64(c.response.attestationObject) };
 }
 
+/* Face ID ou Windows Hello sur cet appareil : la clé de l'app iPhone, ou la passkey du navigateur */
+const lkBio = () => { const st = LK.st || {}; return lkNat() ? { can: true, on: st.devices > 0 && !!lkDevId() } : { can: !!st.passkey_ok, on: st.passkeys > 0 }; };
+async function lkAdd() {
+  if (!lkNat()) {
+    await send("/sec/passkey", "POST", await lkCreate(await send("/sec/passkey/options", "POST")));
+    if (LK.st) LK.st.passkeys = (LK.st.passkeys || 0) + 1;
+    return;
+  }
+  let r;
+  try { r = await lkNatCall({ action: "register" }); } catch { throw new Error("Vérification annulée."); }
+  const k = await send("/sec/device", "POST", { pub: r.pub, name: "iPhone" });
+  try { localStorage.setItem("fzDevId", k.id); } catch { /* rien */ }
+  if (LK.st) LK.st.devices = (LK.st.devices || 0) + 1;
+}
+
 async function lkReq(path, body) {
   const r = await fetch(`/api${path}`, { method: body === undefined ? "GET" : "POST", credentials: "same-origin",
     headers: { "Content-Type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -48,6 +63,7 @@ function lkShow() {
     if (typeof apiClear === "function") apiClear();                  // aucune donnée ne reste sur l'appareil verrouillé
     const app = document.getElementById("app");
     if (app) app.innerHTML = "";
+    if (typeof shShut === "function") shShut();                      // ni fenêtre ouverte par-dessus
   }
   document.body.classList.add("lk-on");
   let el = document.getElementById("lock");
