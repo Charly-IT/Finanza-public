@@ -14,7 +14,7 @@ async function plRender(app, r) {
   ouTitle("Plan du mois");
   await cdProfile();
   if (!app.isConnected) return;
-  app.innerHTML = `<div class="topline"><h1>Plan du mois</h1><span class="spacer"></span>${tab === "planifiees" ? `<button class="btn" type="button" id="pl_new">${shIcon("plus")}<span>Ajouter une dépense</span></button>` : ""}</div>
+  app.innerHTML = `<div class="topline"><h1>Plan du mois</h1><span class="spacer"></span>${tab === "planifiees" ? ouAct("pl_new", "Ajouter une dépense") : ""}</div>
     <nav class="seg" role="tablist">${PL_TABS.map(([k, l]) => `<a href="#/plan${k === "mois" ? "" : `/${k}`}" role="tab" aria-selected="${k === tab}">${l}</a>`).join("")}</nav>
     <div id="pl_pane" class="set-pane"></div>`;
   return ({ suite: plNext, planifiees: plPlanned, revenus: plSettings }[tab] || plMonth)($("#pl_pane"));
@@ -163,7 +163,7 @@ function plRows(box, rows, line, label) {
 async function plSettings(pane) {
   const [p] = await Promise.all([api("/plan"), buLoadCats()]), s = p.settings, own = s.charges.length > 0;
   if (!pane.isConnected) return;
-  const auto = (v) => (v == null ? "Automatique" : `Automatique : ${String(cdMoney(v, { dec: 0 })).replace(/<[^>]*>/g, "")}`), months = Array.from({ length: 12 }, (_, i) => new Date(2026, i, 15).toLocaleDateString("fr-FR", { month: "long" }));
+  const auto = (v) => (v == null ? "Automatique" : `Auto : ${String(cdMoney(v, { dec: 0 })).replace(/<[^>]*>/g, "")}`), months = Array.from({ length: 12 }, (_, i) => new Date(2026, i, 15).toLocaleDateString("fr-FR", { month: "long" }));
   const card = (k, t, body, w = 6) => `<section class="card" data-k="pl-${k}" data-w="${w}"><form class="pl-s" data-s="${k}" autocomplete="off"><div class="card-h"><h2>${t}</h2></div>${body}<div class="actions"><button class="btn secondary" type="submit">Enregistrer</button></div></form></section>`;
   const money = (n, l, v, ph) => `<label>${l}<input name="${n}" data-money inputmode="decimal" value="${plNum(v)}" placeholder="${esc(ph || "")}"></label>`;
   pane.innerHTML = `<div class="dash" id="ou_grid">

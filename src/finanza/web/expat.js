@@ -17,7 +17,7 @@ async function exRender(app) {
 function exDraw(app, s) {
   const m = s.months, y = Math.floor(m / 12), r = m % 12;
   const wait = !y ? `dans ${r} mois` : !r ? (y > 1 ? `dans ${y} ans` : "dans un an") : y > 1 ? `dans ${y} ans et ${r} mois` : `dans un an et ${r} mois`;
-  app.innerHTML = `<div class="topline"><h1>Expatriation</h1><span class="spacer"></span><button class="btn" type="button" id="ex_new">${shIcon("plus")}<span>Ajouter une destination</span></button></div>
+  app.innerHTML = `<div class="topline"><h1>Expatriation</h1><span class="spacer"></span>${ouAct("ex_new", "Ajouter une destination")}</div>
     <div id="ex_add"></div>
     <div class="dash" id="ou_grid"><section class="card" data-k="ex-top" data-w="12"><div class="pj-kpis ex-k">
         <div><small>Départ prévu</small><input type="month" id="ex_date" min="${s.first}" value="${s.date || ""}" aria-label="Mois du départ"><span class="muted small">${s.date ? wait : "Choisis le mois du départ"}</span></div>

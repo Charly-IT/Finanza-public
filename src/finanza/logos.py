@@ -25,6 +25,7 @@ ISIN_RE = re.compile(r"[A-Z]{2}[A-Z0-9]{9}[0-9]")
 INDICES = {"^FCHI": "ENX.PA", "^SBF120": "ENX.PA", "^AEX": "ENX.PA", "^BFX": "ENX.PA", "^IXIC": "NDAQ", "^NDX": "NDAQ",
            "^GDAXI": "DB1.DE", "^STOXX50E": "DB1.DE", "^STOXX": "DB1.DE", "^FTSE": "LSEG.L", "^RUT": "LSEG.L",
            "CW8.PA": "MSCI"}          # le service donne encore la marque Lyxor, disparue
+OUTDATED = {"OKLO"}                    # le premier service garde le logo de la société cotée avant la fusion : on demande le second
 # Grandes cryptos : adresse directe de l'image. L'API gratuite de CoinGecko refuse vite quand une page demande plusieurs logos d'un coup.
 COIN_API = "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&"
 COIN_CDN = "https://coin-images.coingecko.com/coins/images/"
@@ -52,6 +53,8 @@ class Logos:
         self._lock = threading.Lock()
 
     def _url(self, kind: str, ident: str) -> Optional[str]:
+        if kind == "stock" and ident in OUTDATED:
+            return f"https://assets.parqet.com/logos/symbol/{ident}?format=png"
         if kind == "stock" and STOCK_RE.fullmatch(ident):
             return f"https://financialmodelingprep.com/image-stock/{urllib.parse.quote(ident)}.png"
         if kind == "isin" and ISIN_RE.fullmatch(ident):
@@ -103,7 +106,7 @@ class Logos:
             ident = INDICES.get(ident, ident)
         if not self.enabled():                  # source désinstallée : rien n'est demandé, l'initiale s'affiche
             return None
-        key = f"logo:{kind}:{ident}"
+        key = f"logo:{kind}:{ident}" + (":2" if ident in OUTDATED else "")
         hit = self.db.cache_get(key, KEEP_S)
         if hit is not None:
             return (base64.b64decode(hit["b"]), hit["t"]) if hit.get("b") else None

@@ -81,7 +81,7 @@ async function ouPay(app, _r, data) {
   await cdProfile();
   const s = data || await api("/paie"), l = s.last;
   if (!app.isConnected) return;
-  app.innerHTML = `<div class="topline"><h1>Paie</h1><span class="spacer"></span><label class="btn bk-file">${shIcon("up")}<span>Ajouter une fiche de paye</span><input type="file" id="ou_pf" accept=".pdf,application/pdf" multiple hidden></label></div>
+  app.innerHTML = `<div class="topline"><h1>Paie</h1><span class="spacer"></span><label class="btn bk-file">${shIcon("up")}<span class="w-pc">Ajouter une fiche de paye</span><span class="w-tel">Ajouter</span><input type="file" id="ou_pf" aria-label="Ajouter une fiche de paye" accept=".pdf,application/pdf" multiple hidden></label></div>
     <div id="ou_pform"></div><div class="dash" id="ou_grid">
     <section class="card" data-k="ou-net" data-w="12"><div class="card-h"><h2>Salaire net</h2>${l ? `<span class="more">${esc(ouMonth(l.month))}</span>` : ""}</div>
       ${l ? `<div class="ou-hero"><b class="cd-big">${cdMoney(l.paid)}</b>${s.change_1y != null ? `<span class="${s.change_1y >= 0 ? "pos" : "neg"} small">${anPct(s.change_1y)} sur un an</span>` : ""}</div>
@@ -91,7 +91,7 @@ async function ouPay(app, _r, data) {
     <section class="card" data-k="ou-auto" data-w="12"><ul class="rg-l">${rgLink("imports", "inbox", [s.watch.on ? "Activés" : "Désactivés"])}</ul></section>
     ${s.years.length ? `<section class="card" data-k="ou-years" data-w="12"><div class="card-h"><h2>Par année</h2></div><div class="ou-tw"><table class="ou-tab"><thead><tr><th>Année</th><th>Mois</th><th>Brut</th><th>Impôt retenu</th><th>Net versé</th></tr></thead>
       <tbody>${s.years.map((y) => `<tr><td>${y.year}</td><td>${y.months}</td><td>${cdMoney(y.gross || null, { dec: 0 })}</td><td>${cdMoney(y.tax || null, { dec: 0 })}</td><td><b>${cdMoney(y.paid, { dec: 0 })}</b></td></tr>`).join("")}</tbody></table></div></section>
-    <section class="card" data-k="ou-slips" data-w="12"><div class="card-h"><h2>Fiches</h2><span class="more">${s.slips.length}</span></div><ul class="list">${s.slips.map((x) => `<li><span class="t">${esc(ouMonth(x.month))}<small>${x.employer ? `${esc(x.employer)} · ` : ""}${x.gross ? `brut ${cdMoney(x.gross)}` : "brut non noté"}${x.auto ? " · lue toute seule" : ""}</small></span>
+    <section class="card" data-k="ou-slips" data-w="12"><div class="card-h"><h2>Fiches</h2><span class="more">${s.slips.length}</span></div><ul class="list ou-sl">${s.slips.map((x) => `<li><span class="t">${esc(ouMonth(x.month))}<small>${x.employer ? `${esc(x.employer)} · ` : ""}${x.gross ? `brut ${cdMoney(x.gross)}` : "brut non noté"}${x.auto ? " · lue toute seule" : ""}</small></span>
       <span class="r"><b>${cdMoney(x.paid)}</b><button class="icon-btn" type="button" data-e="${x.id}" aria-label="Modifier">${shIcon("receipt")}</button><button class="icon-btn" type="button" data-d="${x.id}" aria-label="Supprimer">${shIcon("trash")}</button></span></li>`).join("")}</ul>
       <div class="actions"><button class="btn secondary small" type="button" id="ou_man">Saisir à la main</button></div></section>` : ""}</div>`;
   if (s.series.length > 1) fzChart($("#ou_pc"), { points: s.series.map((p) => ({ t: `${p.month}-15T12:00:00`, c: p.paid })), key: "paie", money: true, color: "accent", candles: false, height: 190, fmt: (v) => cdMoney(v, { dec: 0 }) });
@@ -162,9 +162,12 @@ function ouPayWatch(box, w) {
 TOOLS.paie = { title: "Paie", icon: "brief", render: ouPay };
 
 /* ================= Veille ================= */
+/* Bouton principal d'une page : libellé complet sur PC, court sur téléphone pour tenir à côté du titre */
+const ouAct = (id, label) => `<button class="btn" type="button" id="${id}" aria-label="${label}">${shIcon("plus")}<span class="w-pc">${label}</span><span class="w-tel">Ajouter</span></button>`;
 const ouAgo = (t) => { const h = Math.round((Date.now() / 1000 - t) / 3600); return h < 1 ? "à l'instant" : h < 24 ? `il y a ${h} h` : `il y a ${Math.round(h / 24)} j`; };
 const ouNews = (l) => `<ul class="list ou-news">${l.map((x) => `<li><a href="${esc(x.link)}" target="_blank" rel="noopener noreferrer"><span class="t"><span translate="no">${esc(x.title)}</span><small>${esc(x.source)} · ${ouAgo(x.at)}</small></span>
     ${x.company ? `<span class="chip">${esc(x.company)}</span>` : ""}${x.tone ? `<span class="ou-dot ${x.tone}" title="${x.tone === "good" ? "Titre plutôt positif" : "Titre plutôt négatif"}"></span>` : ""}</a></li>`).join("")}</ul>`;
+const ouNewsTop = (l, n = 12) => ouNews(l.slice(0, n)) + (l.length > n ? `<details class="bo-rest"><summary>${l.length - n} de plus</summary>${ouNews(l.slice(n))}</details>` : "");
 async function ouWatch(app) {
   ouTitle("Veille");
   app.innerHTML = `<div class="topline"><h1>Veille</h1></div><p class="loading">Chargement…</p>`;
@@ -178,13 +181,14 @@ async function ouWatch(app) {
       <div class="actions">${v.ai ? `<button class="btn secondary small" type="button" id="ou_br">${shIcon("sync")}${v.brief ? "Refaire le résumé" : "Résumer maintenant"}</button>` : `<a class="btn secondary small" href="#/reglages/ia">Installer l'IA locale</a>`}</div>
       ${v.brief ? `<p class="muted small">Rédigé par l'IA de ce PC à partir de ${v.brief.count} titres, sans lire les articles : vérifie à la source.</p>` : ""}</section>
     <section class="card" data-k="ou-mine" data-w="6"><div class="card-h"><h2>Tes sociétés</h2><span class="more">${v.companies.length}</span></div>
-      ${mine.length ? ouNews(mine) : `<div class="cd-empty"><p>${v.companies.length ? "Rien de neuf cette semaine sur tes sociétés." : "Suis une action dans Analyse, ou ajoute tes lignes à un compte : leurs actualités arrivent ici."}</p>${v.companies.length ? "" : `<a class="btn secondary small" href="#/analyse">Chercher une action</a>`}</div>`}</section>
-    <section class="card" data-k="ou-eco" data-w="6"><div class="card-h"><h2>Économie</h2></div>${eco.length ? ouNews(eco) : `<p class="empty">Aucun titre pour l'instant.</p>`}</section></div>`;
+      ${mine.length ? ouNewsTop(mine) : `<div class="cd-empty"><p>${v.companies.length ? "Rien de neuf cette semaine sur tes sociétés." : "Suis une action dans Analyse, ou ajoute tes lignes à un compte : leurs actualités arrivent ici."}</p>${v.companies.length ? "" : `<a class="btn secondary small" href="#/analyse">Chercher une action</a>`}</div>`}</section>
+    <section class="card" data-k="ou-eco" data-w="6"><div class="card-h"><h2>Économie</h2></div>${eco.length ? ouNewsTop(eco) : `<p class="empty">Aucun titre pour l'instant.</p>`}</section></div>`;
   const b = $("#ou_br");
   if (b) b.addEventListener("click", async () => {
     b.disabled = true; $("#ou_bt").textContent = "L'IA de ce PC lit les titres… (jusqu'à une minute)";
     try { await send("/veille/resume", "POST"); ouWatch(app); } catch (e) { toast(e.message); ouWatch(app); }
   });
+  app.querySelectorAll(".bo-rest").forEach((x) => x.addEventListener("toggle", () => fzgApply()));
   ouGrid(app);
 }
 CD_CATALOG.veille = { title: "Veille", desc: "Les derniers titres sur tes sociétés et l'économie.", icon: "news", w: 6 };

@@ -6663,6 +6663,7 @@ const I18N_Y = {
 "en": {
 P: {"Chiffre clé : ": "Key figure: ", "Export du ": "Export of ", "accord jusqu'au ": "consent until ", "Dernière lecture : ": "Last read: ", "Colonnes reconnues : ": "Columns recognised: ", "Solde du jour pour ": "Today's balance for ", "À ce rythme : ": "At this pace: ", "Vu le ": "Seen on ", "Dernier passage : ": "Last run: ", "Ajouté le ": "Added on ", "Revenus : ": "Income: ", "Progression régulière : ": "Steady progress: ", "dernier appel réussi ": "last successful call ", "Utilise aussi ": "Also use ", "Supprimer la page ": "Delete page "},
 T: {
+"jours sans nouveau solde, liaison à renouveler ou en panne, cryptos reçues ou sorties": "days without a new balance, link to renew or broken, crypto received or sent",
 "Dépenses planifiées": "Planned expenses",
 "Revenus et charges": "Income and bills",
 "chaque année": "each year",
@@ -6681,7 +6682,6 @@ T: {
 "Ajoute un livret : son solde de chaque fin de mois s'affiche ici.": "Add a savings account: its balance at the end of each month will appear here.",
 "jours avant une dépense planifiée, et les virements à faire dès que la paye arrive": "days before a planned expense, and transfers to make as soon as your pay arrives",
 "Le dimanche soir : patrimoine, budget, paye et dépenses à venir": "Sunday evening: net worth, budget, pay and upcoming spending",
-"jours sans nouveau solde, une liaison en panne, un accord bancaire qui se termine, des cryptos reçues ou sorties": "days without a new balance, a broken link, a bank consent about to end, crypto received or sent",
 "% du budget d'une catégorie, ou un abonnement qui augmente": "% of a category budget, or a subscription price increase",
 "Quand l'avis de Finanza change sur une action que tu détiens ou que tu suis": "When Finanza's view changes on a share you own or follow",
 "Réafficher ceux que j'ai écartés": "Show dismissed items again",
@@ -8454,6 +8454,7 @@ H: {
 "es": {
 P: {"Chiffre clé : ": "Cifra clave: ", "Export du ": "Exportación del ", "accord jusqu'au ": "autorización hasta el ", "Dernière lecture : ": "Última lectura: ", "Colonnes reconnues : ": "Columnas reconocidas: ", "Solde du jour pour ": "Saldo de hoy de ", "À ce rythme : ": "A este ritmo: ", "Vu le ": "Visto el ", "Dernier passage : ": "Última pasada: ", "Ajouté le ": "Añadido el ", "Revenus : ": "Ingresos: ", "Progression régulière : ": "Progreso constante: ", "dernier appel réussi ": "última llamada realizada correctamente ", "Utilise aussi ": "Usa también ", "Supprimer la page ": "Eliminar página "},
 T: {
+"jours sans nouveau solde, liaison à renouveler ou en panne, cryptos reçues ou sorties": "días sin saldo nuevo, conexión por renovar o fallida, criptomonedas recibidas o enviadas",
 "Dépenses planifiées": "Gastos previstos",
 "Revenus et charges": "Ingresos y gastos",
 "chaque année": "cada año",
@@ -8472,7 +8473,6 @@ T: {
 "Ajoute un livret : son solde de chaque fin de mois s'affiche ici.": "Añade una cuenta de ahorro: aquí aparecerá su saldo al final de cada mes.",
 "jours avant une dépense planifiée, et les virements à faire dès que la paye arrive": "días antes de un gasto previsto y las transferencias que hacer en cuanto cobres",
 "Le dimanche soir : patrimoine, budget, paye et dépenses à venir": "El domingo por la noche: patrimonio, presupuesto, nómina y próximos gastos",
-"jours sans nouveau solde, une liaison en panne, un accord bancaire qui se termine, des cryptos reçues ou sorties": "días sin saldo nuevo, una conexión fallida, una autorización bancaria a punto de terminar, criptomonedas recibidas o enviadas",
 "% du budget d'une catégorie, ou un abonnement qui augmente": "% del presupuesto de una categoría, o una subida en una suscripción",
 "Quand l'avis de Finanza change sur une action que tu détiens ou que tu suis": "Cuando cambia la opinión de Finanza sobre una acción que tienes o sigues",
 "Réafficher ceux que j'ai écartés": "Volver a mostrar los que he descartado",
@@ -10245,6 +10245,7 @@ H: {
 "de": {
 P: {"Chiffre clé : ": "Kennzahl: ", "Export du ": "Export vom ", "accord jusqu'au ": "Zustimmung bis ", "Dernière lecture : ": "Zuletzt abgerufen: ", "Colonnes reconnues : ": "Erkannte Spalten: ", "Solde du jour pour ": "Heutiger Kontostand für ", "À ce rythme : ": "Bei diesem Tempo: ", "Vu le ": "Gesehen am ", "Dernier passage : ": "Letzter Lauf: ", "Ajouté le ": "Hinzugefügt am ", "Revenus : ": "Einnahmen: ", "Progression régulière : ": "Regelmäßiger Fortschritt: ", "dernier appel réussi ": "letzter erfolgreicher Aufruf ", "Utilise aussi ": "Verwende auch ", "Supprimer la page ": "Seite löschen "},
 T: {
+"jours sans nouveau solde, liaison à renouveler ou en panne, cryptos reçues ou sorties": "Tage ohne neuen Kontostand, Verknüpfung zu erneuern oder gestört, Kryptos eingegangen oder abgegangen",
 "Dépenses planifiées": "Geplante Ausgaben",
 "Revenus et charges": "Einnahmen und Ausgaben",
 "chaque année": "jedes Jahr",
@@ -10263,7 +10264,6 @@ T: {
 "Ajoute un livret : son solde de chaque fin de mois s'affiche ici.": "Füge ein Sparkonto hinzu: Der Kontostand am jeweiligen Monatsende wird hier angezeigt.",
 "jours avant une dépense planifiée, et les virements à faire dès que la paye arrive": "Tage vor einer geplanten Ausgabe und die Überweisungen, sobald dein Gehalt eingeht",
 "Le dimanche soir : patrimoine, budget, paye et dépenses à venir": "Am Sonntagabend: Vermögen, Budget, Gehalt und anstehende Ausgaben",
-"jours sans nouveau solde, une liaison en panne, un accord bancaire qui se termine, des cryptos reçues ou sorties": "Tage ohne neuen Kontostand, eine gestörte Verknüpfung, eine bald ablaufende Bankzustimmung, eingegangene oder abgegangene Kryptowährungen",
 "% du budget d'une catégorie, ou un abonnement qui augmente": "% des Budgets einer Kategorie, oder ein Abonnement, das teurer wird",
 "Quand l'avis de Finanza change sur une action que tu détiens ou que tu suis": "Wenn sich Finanzas Einschätzung zu einer Aktie ändert, die du besitzt oder beobachtest",
 "Réafficher ceux que j'ai écartés": "Ausgeblendete wieder anzeigen",
@@ -12036,6 +12036,7 @@ H: {
 "it": {
 P: {"Chiffre clé : ": "Dato chiave: ", "Export du ": "Esportazione del ", "accord jusqu'au ": "consenso fino al ", "Dernière lecture : ": "Ultima lettura: ", "Colonnes reconnues : ": "Colonne riconosciute: ", "Solde du jour pour ": "Saldo di oggi per ", "À ce rythme : ": "A questo ritmo: ", "Vu le ": "Visto il ", "Dernier passage : ": "Ultimo passaggio: ", "Ajouté le ": "Aggiunto il ", "Revenus : ": "Entrate: ", "Progression régulière : ": "Progressi costanti: ", "dernier appel réussi ": "ultima chiamata riuscita ", "Utilise aussi ": "Usa anche ", "Supprimer la page ": "Elimina pagina "},
 T: {
+"jours sans nouveau solde, liaison à renouveler ou en panne, cryptos reçues ou sorties": "giorni senza un nuovo saldo, collegamento da rinnovare o interrotto, criptovalute ricevute o trasferite",
 "Dépenses planifiées": "Spese pianificate",
 "Revenus et charges": "Entrate e spese",
 "chaque année": "ogni anno",
@@ -12054,7 +12055,6 @@ T: {
 "Ajoute un livret : son solde de chaque fin de mois s'affiche ici.": "Aggiungi un conto di risparmio: qui vedrai il saldo di ogni fine mese.",
 "jours avant une dépense planifiée, et les virements à faire dès que la paye arrive": "giorni prima di una spesa pianificata e i bonifici da fare appena arriva la busta paga",
 "Le dimanche soir : patrimoine, budget, paye et dépenses à venir": "La domenica sera: patrimonio, budget, busta paga e spese in arrivo",
-"jours sans nouveau solde, une liaison en panne, un accord bancaire qui se termine, des cryptos reçues ou sorties": "giorni senza un nuovo saldo, un collegamento non funzionante, un consenso bancario in scadenza, criptovalute ricevute o trasferite",
 "% du budget d'une catégorie, ou un abonnement qui augmente": "% del budget di una categoria o un abbonamento che aumenta",
 "Quand l'avis de Finanza change sur une action que tu détiens ou que tu suis": "Quando cambia il parere di Finanza su un’azione che possiedi o segui",
 "Réafficher ceux que j'ai écartés": "Mostra di nuovo quelli che ho escluso",
@@ -13827,6 +13827,7 @@ H: {
 "pt": {
 P: {"Chiffre clé : ": "Número-chave: ", "Export du ": "Exportação de ", "accord jusqu'au ": "autorização até ", "Dernière lecture : ": "Última leitura: ", "Colonnes reconnues : ": "Colunas reconhecidas: ", "Solde du jour pour ": "Saldo de hoje para ", "À ce rythme : ": "A este ritmo: ", "Vu le ": "Visto em ", "Dernier passage : ": "Última passagem: ", "Ajouté le ": "Adicionado em ", "Revenus : ": "Rendimentos: ", "Progression régulière : ": "Progresso regular: ", "dernier appel réussi ": "última chamada bem-sucedida ", "Utilise aussi ": "Utiliza também ", "Supprimer la page ": "Eliminar página "},
 T: {
+"jours sans nouveau solde, liaison à renouveler ou en panne, cryptos reçues ou sorties": "dias sem novo saldo, ligação a renovar ou com problemas, criptomoedas recebidas ou transferidas",
 "Dépenses planifiées": "Despesas planeadas",
 "Revenus et charges": "Rendimentos e despesas",
 "chaque année": "todos os anos",
@@ -13845,7 +13846,6 @@ T: {
 "Ajoute un livret : son solde de chaque fin de mois s'affiche ici.": "Adiciona uma conta poupança: o saldo de cada fim de mês aparece aqui.",
 "jours avant une dépense planifiée, et les virements à faire dès que la paye arrive": "dias antes de uma despesa planeada e as transferências a fazer assim que receberes o salário",
 "Le dimanche soir : patrimoine, budget, paye et dépenses à venir": "Ao domingo à noite: património, orçamento, salário e despesas futuras",
-"jours sans nouveau solde, une liaison en panne, un accord bancaire qui se termine, des cryptos reçues ou sorties": "dias sem novo saldo, uma ligação com problemas, uma autorização bancária a terminar, criptomoedas recebidas ou transferidas",
 "% du budget d'une catégorie, ou un abonnement qui augmente": "% do orçamento de uma categoria ou uma subscrição que aumenta",
 "Quand l'avis de Finanza change sur une action que tu détiens ou que tu suis": "Quando a opinião do Finanza muda sobre uma ação que tens ou acompanhas",
 "Réafficher ceux que j'ai écartés": "Mostrar novamente os que excluí",
@@ -15618,6 +15618,7 @@ H: {
 "nl": {
 P: {"Chiffre clé : ": "Kerncijfer: ", "Export du ": "Export van ", "accord jusqu'au ": "toestemming tot ", "Dernière lecture : ": "Laatst gelezen: ", "Colonnes reconnues : ": "Herkende kolommen: ", "Solde du jour pour ": "Saldo van vandaag voor ", "À ce rythme : ": "In dit tempo: ", "Vu le ": "Gezien op ", "Dernier passage : ": "Laatste keer: ", "Ajouté le ": "Toegevoegd op ", "Revenus : ": "Inkomsten: ", "Progression régulière : ": "Regelmatige voortgang: ", "dernier appel réussi ": "laatste geslaagde oproep ", "Utilise aussi ": "Gebruik ook ", "Supprimer la page ": "Pagina verwijderen "},
 T: {
+"jours sans nouveau solde, liaison à renouveler ou en panne, cryptos reçues ou sorties": "dagen zonder nieuw saldo, koppeling te vernieuwen of verbroken, crypto ontvangen of verstuurd",
 "Dépenses planifiées": "Geplande uitgaven",
 "Revenus et charges": "Inkomsten en lasten",
 "chaque année": "elk jaar",
@@ -15636,7 +15637,6 @@ T: {
 "Ajoute un livret : son solde de chaque fin de mois s'affiche ici.": "Voeg een spaarrekening toe: het saldo aan het einde van elke maand verschijnt hier.",
 "jours avant une dépense planifiée, et les virements à faire dès que la paye arrive": "dagen voor een geplande uitgave en de overboekingen zodra je loon binnenkomt",
 "Le dimanche soir : patrimoine, budget, paye et dépenses à venir": "Op zondagavond: vermogen, budget, loon en komende uitgaven",
-"jours sans nouveau solde, une liaison en panne, un accord bancaire qui se termine, des cryptos reçues ou sorties": "dagen zonder nieuw saldo, een verbroken koppeling, een banktoestemming die bijna afloopt, ontvangen of verstuurde crypto",
 "% du budget d'une catégorie, ou un abonnement qui augmente": "% van het budget van een categorie, of een abonnement dat duurder wordt",
 "Quand l'avis de Finanza change sur une action que tu détiens ou que tu suis": "Als Finanza's advies verandert over een aandeel dat je bezit of volgt",
 "Réafficher ceux que j'ai écartés": "Verbergde weergeven",

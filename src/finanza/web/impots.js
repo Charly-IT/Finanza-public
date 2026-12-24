@@ -10,7 +10,7 @@ async function imRender(app, r) {
   ouTitle("Impôts");
   await cdProfile();
   if (!app.isConnected) return;
-  app.innerHTML = `<div class="topline"><h1>Impôts</h1><span class="spacer"></span>${tab === "declaration" ? `<button class="btn" type="button" id="im_new">${shIcon("plus")}<span>Ajouter une vente</span></button>` : ""}</div>
+  app.innerHTML = `<div class="topline"><h1>Impôts</h1><span class="spacer"></span>${tab === "declaration" ? ouAct("im_new", "Ajouter une vente") : ""}</div>
     <nav class="seg" role="tablist">${IM_TABS.map(([k, l]) => `<a href="#/impots${k === "calendrier" ? "" : `/${k}`}" role="tab" aria-selected="${k === tab}">${l}</a>`).join("")}</nav>
     <div id="im_pane" class="set-pane"></div>`;
   const pane = $("#im_pane");

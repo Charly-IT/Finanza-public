@@ -46,6 +46,7 @@ def test_indices_prennent_le_logo_de_leur_editeur(tmp_path):
     for idx, co in (("^FCHI", "ENX.PA"), ("CW8.PA", "MSCI"), ("^IXIC", "NDAQ")):
         assert lg.get("stock", idx) == (b"PNG", "image/png") and calls[-1].endswith(f"/{co}.png")
     assert lg.get("stock", "^INCONNU") is None and len(calls) == 3                        # rien n'est demandé pour un indice sans logo connu
+    assert lg.get("stock", "OKLO") and "parqet" in calls[-1] and "OKLO" in calls[-1]        # logo périmé au premier service : on prend l'autre
 
 
 def _coingecko(calls, busy, images):

@@ -27,7 +27,7 @@ BAD = ("chute", "plonge", "recule", "avertissement", "abaisse", "enquete", "amen
        "cae", "cai", "desploma", "crolla", "perde", "multa", "daalt", "keldert", "boete")
 GRAVE = ("avertissement sur", "profit warning", "gewinnwarnung", "abaisse ses previsions", "abaisse ses objectifs", "cuts guidance", "lowers guidance", "cuts forecast",
          "faillite", "redressement judiciaire", "bankruptcy", "insolvenz", "quiebra", "fallimento", "falencia", "faillissement", "fraude", "fraud", "betrug", "frode")
-NAME_NOISE = re.compile(r"\b(s\.?a\.?|s\.?e\.?|n\.?v\.?|plc|inc\.?|corp(?:oration)?\.?|ltd\.?|ag|se|company|holdings?|group|groupe|co\.?|ucits|etf|acc|dist|class [a-c]|com)\b\.?,?", re.I)
+NAME_NOISE = re.compile(r"\b(s\.?a\.?|s\.?e\.?|n\.?v\.?|plc|inc\.?|corp(?:oration)?\.?|ltd\.?|ag|se|company|holdings?|group|groupe|co\.?|ucits|etf|acc|dist|cl(?:ass)? [a-c]|com)\b\.?,?", re.I)
 
 
 DERIV = re.compile(r"\b(?:CALL|PUT|Warrants?|Turbos?|Optionsschein|Knock-?out)\b")       # fiches de produits dérivés, pas des actualités

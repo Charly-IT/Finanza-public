@@ -202,6 +202,7 @@ def _rss(*titles):
 def test_veille(tmp_path):
     assert veille.tone("LVMH chute en Bourse") == "bad" and veille.tone("Résultats record pour Airbus") == "good" and veille.tone("Banque : réunion") == ""
     assert veille.short_name("LVMH Moët Hennessy - Louis Vuitton, S.E.").startswith("LVMH")
+    assert veille.short_name("Reddit Inc-Cl A") == "Reddit" and veille.short_name("Alphabet Inc. Class C") == "Alphabet"
     app = create_app(str(tmp_path / "t.db"), lock=False, defaults=False)
     c, src, urls = TestClient(app), app.state.sources, []
     assert c.get("/api/veille").status_code == 502                               # source non installée : rien n'est contacté
