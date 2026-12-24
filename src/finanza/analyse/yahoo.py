@@ -19,6 +19,7 @@ UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like 
 TS = "https://query1.finance.yahoo.com/ws/fundamentals-timeseries/v1/finance/timeseries/"
 QS = "https://query2.finance.yahoo.com/v10/finance/quoteSummary/"
 CHART = "https://query1.finance.yahoo.com/v8/finance/chart/"
+SPARK = "https://query1.finance.yahoo.com/v8/finance/spark?symbols="
 MODULES = ("price,assetProfile,financialData,defaultKeyStatistics,earningsTrend,earningsHistory,"
            "recommendationTrend,upgradeDowngradeHistory,calendarEvents,summaryDetail,fundProfile")
 
@@ -144,7 +145,7 @@ class Yahoo:
 
     def years(self, ticker: str) -> list[YearData]:
         types = ",".join("annual" + n for names in ROWS.values() for n in names)
-        now = int(time.time())
+        now = int(time.time()) // 86400 * 86400                       # la même demande toute la journée : une seule lecture
         d = self._call(f"{TS}{urllib.parse.quote(ticker)}?type={types}&period1={now - 7 * 366 * 86400}&period2={now}", 24 * 3600)
         by: dict[str, dict[str, float]] = {}
         for s in ((d or {}).get("timeseries") or {}).get("result") or []:
@@ -182,6 +183,14 @@ class Yahoo:
             out.high.append(h * k * scale)
             out.low.append(lo * k * scale)
         return out
+
+    def weekly(self, tickers: list[str]) -> dict[str, list[float]]:
+        """Clôtures hebdomadaires d'un an, par paquets de 20 titres (la limite de Yahoo). Un titre inconnu est simplement absent."""
+        if not self.src.installed("yahoo"):
+            raise SourceError("La source Yahoo Finance est désactivée.")
+        url = SPARK + urllib.parse.quote(",".join(tickers[:20])) + "&range=1y&interval=1wk"
+        d = self.src.ask(url, lambda: self._fetch(url))
+        return {t: [c for c in (v or {}).get("close") or [] if c] for t, v in (d or {}).items() if isinstance(v, dict)}
 
     def fx(self, base: str, quote: str) -> float:
         """Combien de `quote` pour 1 `base`."""

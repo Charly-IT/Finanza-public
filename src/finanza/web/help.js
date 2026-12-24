@@ -33,6 +33,12 @@ const HP = [
   ["Plan du mois", `<p>Le <a href="#/plan">plan du mois</a> part de tes revenus et dépenses moyens, puis répartit ce que tu peux mettre de côté : coussin de sécurité,
     emprunts chers, objectifs datés, placements. Une ligne se coche seule quand le virement apparaît dans tes comptes.
     Pour choisir la répartition des placements, règle tes versements dans <a href="#/projection">Projection</a>.</p>`],
+  ["Bourse", `<p>Dans <a href="#/analyse">Analyse</a>, chaque action reçoit un avis (investir, attendre, ne pas investir) calculé sur ses comptes, son prix et sa tendance.
+    <a href="#/analyse/idees">Idées</a> passe en revue plus de 1 600 sociétés d'Amérique et d'Europe, une fois par jour.</p>
+    <p>Le <a href="#/analyse/plan">plan d'achat</a> partage ton versement du mois entre un ETF monde et une action au plus, frais compris. Il dit quoi acheter, sur quel compte et combien virer.
+    <a href="#/analyse/marches">Marchés</a> réunit la peur et l'avidité, les taux et l'agenda de la semaine. Un avis reste un calcul : il peut se tromper.</p>`],
+  ["Crypto", `<p><a href="#/crypto">Crypto</a> tient le prix moyen de chaque crypto tout seul. Une arrivée lue sur ton adresse compte au cours du moment et reste « à confirmer » : indique le prix vraiment payé.</p>
+    <p>Le <a href="#/crypto/simulateur">simulateur</a> joue avec de l'argent fictif sur les vrais cours. Aucun ordre réel ne part jamais.</p>`],
   ["Impôts et fiches de paye", `<p><a href="#/impots">Impôts</a> donne les dates de ton pays et compare les enveloppes (PEA, compte-titres, assurance vie, ISA…). Une date « estimée » n'est pas encore officielle.</p>
     <p><a href="#/paie">Paie</a> lit tes fiches de paye en PDF, de France et de la plupart des pays proposés. Vérifie toujours les montants lus : la mise en page change d'un logiciel de paie à l'autre.</p>`],
   ["IA locale", `<p><a href="#/reglages/ia">Réglages › IA locale</a> installe Ollama et le modèle adapté à ton PC. Elle classe les opérations inconnues et résume la veille. Elle peut se tromper :

@@ -25,6 +25,8 @@ GOOD = ("record", "releve ses previsions", "releve son objectif", "depasse les a
 BAD = ("chute", "plonge", "recule", "avertissement", "abaisse", "enquete", "amende", "proces", "plainte", "licenciements", "faillite", "fraude", "decoit", "droits de douane", "cyberattaque", "crise",
        "falls", "plunges", "slumps", "cuts guidance", "downgrade", "lawsuit", "probe", "layoffs", "bankruptcy", "fraud", "misses", "recall", "tariffs", "sturzt", "fallt", "gewinnwarnung",
        "cae", "cai", "desploma", "crolla", "perde", "multa", "daalt", "keldert", "boete")
+GRAVE = ("avertissement sur", "profit warning", "gewinnwarnung", "abaisse ses previsions", "abaisse ses objectifs", "cuts guidance", "lowers guidance", "cuts forecast",
+         "faillite", "redressement judiciaire", "bankruptcy", "insolvenz", "quiebra", "fallimento", "falencia", "faillissement", "fraude", "fraud", "betrug", "frode")
 NAME_NOISE = re.compile(r"\b(s\.?a\.?|s\.?e\.?|n\.?v\.?|plc|inc\.?|corp(?:oration)?\.?|ltd\.?|ag|se|company|holdings?|group|groupe|co\.?|ucits|etf|acc|dist|class [a-c]|com)\b\.?,?", re.I)
 
 
@@ -87,6 +89,19 @@ def read_feed(xml: str, now: float) -> list[dict]:
     return out
 
 
+def distinct(items: list[dict]) -> list[dict]:
+    """La même dépêche reprise par plusieurs journaux n'est gardée qu'une fois."""
+    seen: list = []
+    kept = []
+    for x in items:
+        w = _words(x["title"])
+        if any(len(w & v) >= 0.7 * max(1, min(len(w), len(v))) and len(w & v) >= 3 for v in seen):
+            continue
+        seen.append(w)
+        kept.append(x)
+    return kept
+
+
 class News:
     def __init__(self, db, sources, ws, accounts, analyse, ai=None):
         self.db, self.src, self.ws, self.acc, self.ana, self.ai = db, sources, ws, accounts, analyse, ai
@@ -133,18 +148,23 @@ class News:
                 items.append({**x, "ticker": c["ticker"] if c else None, "company": c["name"] if c else None, "held": bool(c and c["held"])})
         if err and not items:
             raise SourceError(err)
-        items.sort(key=lambda x: -x["at"])
-        seen: list = []
-        kept = []
-        for x in items:                                    # la même dépêche reprise par plusieurs journaux n'apparaît qu'une fois
-            w = _words(x["title"])
-            if any(len(w & v) >= 0.7 * max(1, min(len(w), len(v))) and len(w & v) >= 3 for v in seen):
-                continue
-            seen.append(w)
-            kept.append(x)
-        items = kept
+        items = distinct(sorted(items, key=lambda x: -x["at"]))
         b = self.db.kv_get("veille_resume", None)
         return {"items": items, "companies": comps, "brief": b if b and b.get("lang") == lang else None, "ai": bool(self.ai and self.ai.usable())}
+
+    def mood(self, ticker: str, name: str) -> dict:
+        """Titres de la semaine sur une société : combien de favorables, et une nouvelle grave s'il y en a une. Vide sans la source d'actualités."""
+        lang, n = self.ws.profile()["lang"], short_name(name)
+        if not self.src.installed("news") or len(n) < 2:
+            return {}
+        url = f"{BASE}/search?{urllib.parse.urlencode({'q': chr(34) + search_name(n) + chr(34) + ' ' + STOCK[lang] + ' when:7d'})}&{self._edition()}"
+        try:
+            got = [x for x in read_feed(self.src.text("news", url, 6 * 3600), time.time()) if about(x["title"], n)]
+        except SourceError:
+            return {}
+        grave = [x["title"] for x in got if any(re.search(r"(?<!\w)" + w + r"(?!\w)", _plain(x["title"])) for w in GRAVE)]
+        good = sum({"good": 1, "bad": -1}.get(x["tone"], 0) for x in distinct(got))
+        return {"good": max(0, good), "bad": grave[0] if len(grave) > 1 else None}     # un seul titre ne suffit pas : les mots trompent parfois
 
     def brief(self) -> dict:
         lst = self.list()

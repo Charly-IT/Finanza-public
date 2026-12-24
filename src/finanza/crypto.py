@@ -171,7 +171,8 @@ class Crypto:
         known = [r for r in rows if r["cost"] is not None]
         cost, gain = sum(r["cost"] for r in known), sum(r["gain"] for r in known)
         crypto = [a for a in self.acc.list() if a["type"] == "crypto"]
-        return {"rows": rows, "total": round(sum(r["value"] for r in rows), 2), "cost": round(cost, 2) if known else None,
+        linked = [a for a in crypto if a.get("address") or a.get("exchange") or a.get("positions")]
+        return {"rows": rows, "reading": not rows and any(not (a.get("auto") or {}).get("at") for a in linked), "total": round(sum(r["value"] for r in rows), 2), "cost": round(cost, 2) if known else None,
                 "gain": round(gain, 2) if known else None, "gain_pct": round(gain / cost * 100, 2) if cost else None,
                 "accounts": [{"id": a["id"], "name": a["name"], "error": (a.get("auto") or {}).get("error")} for a in crypto],
                 "at": max([(a.get("auto") or {}).get("at") or 0 for a in crypto] + [0]) or None}

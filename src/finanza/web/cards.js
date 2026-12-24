@@ -62,6 +62,18 @@ const LG_BARS = '<path d="M8.6 6.5h6.8l1.5 4.6H7.1zM4.6 13h6l1.4 4.5H3.1zM13.4 1
 const LG_NUM = (n) => `<text x="12" y="${n.length > 2 ? 15.6 : 16.6}" text-anchor="middle" font-size="${n.length > 2 ? 10 : 13}" font-weight="700">${n}</text>`;   // indices connus par leur nombre
 const LG_DRAW = { "^GSPC": ["#d0232f", "#ffffff", LG_NUM("500")], "^DJI": ["#1f6fb8", "#ffffff", LG_NUM("30")], "GC=F": ["#e2b13c", "#3b2a05", LG_BARS], "SI=F": ["#c3cad4", "#2c3440", LG_BARS], "PL=F": ["#d9dde3", "#39424e", LG_BARS], "HG=F": ["#c9794a", "#35180a", LG_BARS],
   "BZ=F": ["#3f4a5a", "#ffffff", LG_DROP], "CL=F": ["#3f4a5a", "#ffffff", LG_DROP], "NG=F": ["#4b8fd8", "#ffffff", '<path d="M12.4 3.6c.5 3.2 4.9 5 4.9 9.9a5.3 5.3 0 0 1-10.6 0c0-2.200 1.100-3.700 2.300-4.900.2 1.300.8 2 1.500 2.300-.2-2.800.3-5.300 1.900-7.300z"/>'] };
+/* Logo blanc sur fond transparent : invisible sur la pastille blanche, il reçoit un fond sombre */
+function lgOn(img) {
+  img.classList.add("on");
+  try {
+    const n = 16, c = document.createElement("canvas"); c.width = c.height = n;
+    const x = c.getContext("2d", { willReadFrequently: true }); x.drawImage(img, 0, 0, n, n);
+    const p = x.getImageData(0, 0, n, n).data;
+    let seen = 0, pale = 0;
+    for (let i = 0; i < p.length; i += 4) if (p[i + 3] > 60) { seen++; if (Math.min(p[i], p[i + 1], p[i + 2]) > 225) pale++; }
+    if (seen && seen < n * n * 0.95 && pale > seen * 0.92) img.classList.add("dk");
+  } catch { /* image illisible : elle garde la pastille blanche */ }
+}
 function lgIcon(kind, id, name, isin) {
   if (kind === "crypto" && !id) id = LG_COIN[String(name || "").trim().toLowerCase()];
   const dw = kind === "stock" && LG_DRAW[id];
@@ -71,7 +83,7 @@ function lgIcon(kind, id, name, isin) {
   const ok = (x) => x && /^\^?[A-Za-z0-9.\-]+$/.test(x);
   const first = ok(id) ? `/api/logo/${kind}/${encodeURIComponent(id)}` : ok(isin) ? `/api/logo/isin/${encodeURIComponent(isin)}` : "";
   const alt = ok(id) && ok(isin) ? `/api/logo/isin/${encodeURIComponent(isin)}` : "";
-  const img = first ? `<img src="${first}" alt="" loading="lazy" ${alt ? `data-alt="${alt}"` : ""} onload="this.classList.add('on')"
+  const img = first ? `<img src="${first}" alt="" loading="lazy" ${alt ? `data-alt="${alt}"` : ""} onload="lgOn(this)"
     onerror="if(this.dataset.alt){this.src=this.dataset.alt;this.removeAttribute('data-alt')}else this.remove()">` : "";
   return `<span class="lg" style="--lg-h:${hue}" aria-hidden="true"><b>${esc(t.slice(0, 1).toUpperCase())}</b>${img}</span>`;
 }
@@ -79,7 +91,9 @@ function lgIcon(kind, id, name, isin) {
 const cdPxDec = (v) => { const a = Math.abs(v || 0); return a >= 1000 ? 0 : !a || a >= 1 ? 2 : a >= 0.01 ? 4 : Math.min(12, 2 - Math.floor(Math.log10(a))); };
 function cdMoney(v, opts = {}) {
   if (v == null || !Number.isFinite(+v)) return "—";
-  const n = +v * (cdCur() !== cdBase() ? CD_VIEW.fx : 1), dec = opts.dec ?? (Math.abs(n) >= 1000 ? 0 : 2);
+  let n = +v * (cdCur() !== cdBase() ? CD_VIEW.fx : 1);
+  const dec = opts.dec ?? (Math.abs(n) >= 1000 ? 0 : 2);
+  if (Math.abs(n) < 0.5 / 10 ** dec) n = 0;                            // arrondi à zéro : jamais « −0 € »
   try {
     return new Intl.NumberFormat("fr-FR", { style: "currency", currency: cdCur(), currencyDisplay: "narrowSymbol", minimumFractionDigits: dec, maximumFractionDigits: dec,
       signDisplay: opts.sign ? "exceptZero" : "auto" }).format(n).replace("-", "−");

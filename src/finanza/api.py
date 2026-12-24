@@ -93,8 +93,11 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
         defaults.upgrade(db)
     bud.convert = src.convert
     bank = Bank(db, acc, bud)
+    from .analyse.achat import BuyPlan
+    from .analyse.idees import Ideas
     from .analyse.service import Analyse
     ana = Analyse(db, src)
+    ideas = Ideas(db, ana, acc)
     from .compte import Compte, serveur as serveur_comptes
     from .crypto import Crypto
     from .dca import Dca
@@ -103,6 +106,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     from .ia import LocalAI
     from .ibkr import Ibkr
     from .impots import Taxes
+    from .marches import Markets
     from .mobile import Mobile
     from .paie import Payroll
     from .plan import Plan
@@ -117,6 +121,8 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     paie, taxes, dca, mobile, ai = Payroll(db), Taxes(db, ws, acc, src), Dca(db, acc, ana), Mobile(db), LocalAI(db)
     plan = Plan(db, acc, bud, goals, proj, paie)
     news = News(db, src, ws, acc, ana, ai)
+    markets = Markets(db, src, ana, acc, ws)
+    buys = BuyPlan(db, acc, ana, ideas, plan, ws, fear=lambda: markets.fear()["value"], news=news.mood)
     sync = Sync(db, Vault(db), bk, ws.bump_rev)
     compte = Compte(db, ws)
     donnees = Donnees(db, Vault(db), bk, compte, sync, ws.bump_rev, neuf=lambda: (defaults.seed(db, alerts), ws.pages()), vu=lambda: upd.last_use)
@@ -160,7 +166,13 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     tasks.append((classement_ia, 900))
     tasks.append((news.daily, 1800))
     tasks.append((upd.tick, 300))
-    tasks.append((ana.watch_refresh, 1800))                # avis des actions suivies tenus à jour, 3 par tour
+    def avis_suivis():                                   # avis des titres suivis ou détenus tenus à jour, 3 par tour
+        ana.watch_refresh(held=tuple(h["ticker"] for h in ana.held(acc.list())))
+
+    tasks.append((avis_suivis, 1800))
+    tasks.append((ideas.tick, 60))                         # une recherche par jour, à part, pour qui s'en sert
+    tasks.append((markets.warm, 3600))                     # relu toutes les six heures au plus
+    tasks.append((db.cache_purge, 86400))
     tasks.append((regles_pays, 3600))                       # se limite elle-même à une lecture toutes les 6 heures
 
     if background:
@@ -618,6 +630,41 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     @app.delete("/api/suivi/{ticker}")
     def suivi_del(ticker: str):
         return src_guard(ana.watch_remove, ticker)
+
+    @app.get("/api/titres")
+    def titres_list():
+        _auto_soon()
+        return src_guard(ana.mine, acc.list())
+
+    @app.get("/api/idees")
+    def ideas_get():
+        s = ideas.state(opened=True)
+        return ideas.start() if not s["at"] and not s["job"] and not s["error"] and src.installed("yahoo") else s
+
+    @app.post("/api/idees")
+    def ideas_start():
+        if not src.installed("yahoo"):
+            raise HTTPException(422, "La source Yahoo Finance est désactivée.")
+        return ideas.start()
+
+    @app.get("/api/plan-achat")
+    def buys_get(montant: str = ""):
+        _auto_soon()
+        if not ideas.state()["at"] and not ideas.error and src.installed("yahoo"):
+            ideas.start()                                  # premier plan : la recherche part toute seule
+        return src_guard(buys.state, montant)
+
+    @app.put("/api/plan-achat")
+    def buys_save(body: dict):
+        return guard(buys.save, body)
+
+    # --- marchés : humeur, taux, zone euro, agenda ------------------------------------------------------------
+    @app.get("/api/marches/{what}")
+    def markets_get(what: str, semaine: str = ""):
+        fn = {"peur": markets.fear, "taux": markets.rates, "zone": markets.zone, "epargne": markets.savings, "agenda": lambda: markets.agenda(semaine)}.get(what)
+        if not fn:
+            raise HTTPException(404, "Introuvable.")
+        return src_guard(fn)
 
     # --- crypto : portefeuille, marché, simulateur (argent fictif) -----------------------------------------
     @app.get("/api/crypto")

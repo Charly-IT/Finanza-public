@@ -285,7 +285,7 @@ const FZG_OBS = new MutationObserver((ms) => {
   const real = (n) => n.nodeType === 1 && !n.matches(".fzg-h, .fzg-r, .tip, .fzg-h *");   // ni texte (cours en direct), ni poignées
   if (!ms.some((m) => m.type === "attributes" || [...m.addedNodes, ...m.removedNodes].some(real))) return;
   clearTimeout(FZG.obsT);
-  FZG.obsT = setTimeout(() => fzgApply(), 120);
+  FZG.obsT = setTimeout(() => fzgApply(), ms.some((m) => m.attributeName === "open") ? 420 : 120);      // un volet s'ouvre : sa carte grandit une fois l'ouverture finie
 });
-function fzgWatch(app) { FZG_OBS.disconnect(); FZG_OBS.observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] }); }
+function fzgWatch(app) { FZG_OBS.disconnect(); FZG_OBS.observe(app, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "open"] }); }
 document.addEventListener("DOMContentLoaded", () => { const app = document.getElementById("app"); if (app) fzgWatch(app); });

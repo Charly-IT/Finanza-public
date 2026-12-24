@@ -29,7 +29,7 @@ async function cyWallet(pane) {
   if (!pane.isConnected) return;
   if (!w.rows.length) {
     const a = w.accounts[0];
-    pane.innerHTML = `<section class="card"><div class="cd-empty"><p>${a ? "Indique une adresse publique, une plateforme ou tes quantités dans la fiche du compte : le solde et le prix moyen se tiennent ensuite tout seuls."
+    pane.innerHTML = `<section class="card"><div class="cd-empty"><p>${w.reading ? "Lecture du portefeuille en cours." : a ? "Indique une adresse publique, une plateforme ou tes quantités dans la fiche du compte : le solde et le prix moyen se tiennent ensuite tout seuls."
       : "Ajoute un compte crypto, puis une adresse publique ou une plateforme : le solde et le prix moyen se tiennent ensuite tout seuls."}</p>
       <a class="btn" href="#/reglages/comptes">${shIcon("plus")}<span>${a ? "Ouvrir mes comptes" : "Ajouter un compte"}</span></a></div></section>`;
     return;

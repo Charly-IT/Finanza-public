@@ -171,12 +171,14 @@ class Plan:
             pot, tot = left, sum(w.values())
             for a in inv:
                 if w[a["id"]] > 0:
-                    add("placement", f"placement-{a['id']}", f"Verser sur {a['name']}", pot * w[a["id"]] / tot, "Réparti comme tes versements réglés dans Projection.", a["id"])
+                    add("placement", f"placement-{a['id']}", f"Verser sur {a['name']}", pot * w[a["id"]] / tot, "Réparti comme tes versements réglés dans Projection.", a["id"],
+                        "#/analyse/plan" if a["type"] == "bourse" else "")
         else:
             order = {"bourse": 0, "assurance_vie": 1, "retraite": 2}
             pick = sorted((a for a in inv if a["type"] in order), key=lambda a: order[a["type"]])
             if left >= 1 and pick:
-                add("placement", f"placement-{pick[0]['id']}", f"Verser sur {pick[0]['name']}", left, "Le coussin et les objectifs sont servis : le reste travaille à long terme.", pick[0]["id"])
+                add("placement", f"placement-{pick[0]['id']}", f"Verser sur {pick[0]['name']}", left, "Le coussin et les objectifs sont servis : le reste travaille à long terme.", pick[0]["id"],
+                    "#/analyse/plan" if pick[0]["type"] == "bourse" else "")
         if left >= 1:
             add("libre", "libre", "Reste à placer", left, "Compare les enveloppes de ton pays pour choisir où l'investir.", None, "#/impots")
         # suivi automatique

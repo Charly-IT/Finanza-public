@@ -73,22 +73,24 @@ function anTile(x) {
   return `<a class="an-tile" href="#/analyse/${encodeURIComponent(x.ticker)}" data-pub>
     <div class="an-tile-h">${lgIcon("stock", x.ticker, x.name)}<div><b>${esc(x.name)}</b><small>${esc(x.ticker)}</small></div></div>
     <div class="an-tile-p"><b>${anPx(x.price, x.currency)}</b><span class="${ch >= 0 ? "pos" : "neg"}">${anPct(ch, 2)}</span></div>
-    ${x.spark && x.spark.length > 2 ? anSpark(x.spark, ch >= 0) : ""}
+    ${x.spark && x.spark.length > 2 ? anSpark(x.spark) : ""}
     <div class="an-tile-a">${a ? anBadge(a) : `<span class="muted small">Avis en préparation</span>`}</div></a>`;
 }
-function anSpark(v, up) {
+function anSpark(v, up = v[v.length - 1] >= v[0]) {                    // couleur : sens de la courbe affichée
   const lo = Math.min(...v), hi = Math.max(...v), W = 120, H = 30;
   const d = v.map((p, i) => `${i ? "L" : "M"}${(i / (v.length - 1) * W).toFixed(1)},${(H - 2 - (p - lo) / (hi - lo || 1) * (H - 4)).toFixed(1)}`).join("");
   return `<svg class="an-spark" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path d="${d}" stroke="var(--${up ? "good" : "bad"})"/></svg>`;
 }
 
 async function anHome(app) {
-  app.innerHTML = `<div class="topline"><h1>Analyse</h1></div>${anSearch()}
-    <div class="dash" id="an_grid">
+  app.innerHTML = `${anSearch()}
+    <div class="dash" id="ou_grid">
+      <section class="card" data-k="an-lignes" data-w="12" id="an_mine" hidden><div class="card-h"><h2>Mes titres</h2></div><div id="bo_mine"></div></section>
       <section class="card" data-k="an-suivi" data-w="12" data-h="2"><div class="card-h"><h2>Liste de suivi</h2></div><div id="an_list"><p class="loading small">Chargement…</p></div></section>
       <section class="card" data-k="an-etf" data-w="12" data-h="5"><div class="card-h"><h2>Face à un ETF Monde</h2></div><div id="an_cmp"><p class="loading small">Chargement…</p></div></section>
     </div>`;
   anWireSearch(app);
+  boMine($("#an_mine"));
   anList($("#an_list"));
   anCompare($("#an_cmp"));
 }
@@ -277,11 +279,18 @@ async function anChart(ticker) {
   } catch (e) { box.innerHTML = `<p class="muted small">${esc(e.message)}</p>`; }
 }
 
+const AN_TABS = [["suivi", "Suivi"], ["idees", "Idées"], ["plan", "Plan d'achat"], ["marches", "Marchés"]];
 async function anRender(app, r) {
-  $("#sh-title").textContent = "Analyse";
-  document.title = "Analyse · Finanza";
-  const t = decodeURIComponent(r.tab || "");
-  if (t) await anStock(app, t.toUpperCase()); else await anHome(app);
+  clearTimeout(BO.t);
+  ouTitle("Analyse");
+  const t = decodeURIComponent(r.tab || "") || "suivi";
+  if (!AN_TABS.some(([k]) => k === t)) return anStock(app, t.toUpperCase());
+  await cdProfile();
+  app.innerHTML = `<div class="topline"><h1>Analyse</h1></div><nav class="seg" role="tablist">${AN_TABS.map(([k, l]) => `<a href="#/analyse/${k}" role="tab" aria-selected="${k === t}">${l}</a>`).join("")}</nav>
+    <div id="an_pane"><p class="loading">Chargement…</p></div>`;
+  const pane = $("#an_pane");
+  try { await { suivi: anHome, idees: boIdeas, plan: boPlan, marches: boMarkets }[t](pane); }
+  catch (e) { if (!pane.isConnected) return; pane.innerHTML = `<section class="card" id="ou_e"></section>`; ouErr($("#ou_e"), e); }
 }
 
 /* ---------- cartes de tableau de bord ---------- */

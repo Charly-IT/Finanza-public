@@ -88,6 +88,7 @@ class Analyse:
             out = av.judge(f, p5, b5, quality, pro, ctx={"regime": reg}, fin_to_usd=md.fin_to_usd)
         close = md.prices.close
         prev = close[-2] if len(close) > 1 else None
+        ma200 = sum(close[-200:]) / 200 if len(close) >= 200 else None
         y0 = f.years[0] if f.years else None
         out.update({
             "ticker": t, "name": f.name or t, "quote_type": qt, "sector": f.sector, "industry": f.industry, "country": f.country,
@@ -100,6 +101,8 @@ class Analyse:
                 "revenue": y0.revenue if y0 else None, "net_income": y0.net_income if y0 else None,
                 "high_52w": max(md.prices.high[-252:]) if md.prices.high else None,
                 "low_52w": min(md.prices.low[-252:]) if md.prices.low else None,
+                "month_pct": round((close[-1] / close[-22] - 1) * 100, 1) if len(close) >= 22 and close[-22] else None,
+                "trend_gap_pct": round((close[-1] / ma200 - 1) * 100, 1) if ma200 else None,        # écart à la moyenne 200 jours
                 "quality": quality.get("grade"), "fees_pct": round(pro["fees"] * 100, 2) if pro.get("fees") is not None else None,
                 "cagr_pct": round(out["cagr"] * 100, 1) if out.get("cagr") is not None else None, "cagr_years": out.get("cagr_years"),
                 "volatility_pct": round(out["volatility"] * 100, 0) if out.get("volatility") is not None else None,
@@ -208,6 +211,37 @@ class Analyse:
                 "volatility_pct": round(vol * 100, 0) if vol else None, "alike": alike, "warnings": warn, "tax_rate": tax,
                 "net_if_10": round(gain * (1 - (tax or 0) / 100), 2), "avis": self.brief(t) if broad else None}
 
+    # --- titres détenus -----------------------------------------------------------------------------
+    @staticmethod
+    def held(accounts: list[dict]) -> list[dict]:
+        """Actions et fonds détenus, tous comptes confondus, du plus gros au plus petit."""
+        out: dict = {}
+        for a in accounts:
+            for x in (a.get("auto") or {}).get("lines") or []:
+                t = str(x.get("symbol") or "").upper()
+                if x.get("kind") != "bourse" or not x.get("value") or not TICKER_RE.fullmatch(t):
+                    continue
+                r = out.setdefault(t, {"ticker": t, "name": x.get("name") or t, "value": 0.0, "cost": 0.0, "price": x.get("price"),
+                                       "currency": x.get("currency"), "change_pct": x.get("change_pct"), "accounts": []})
+                r["value"] += x["value"]
+                r["cost"] = None if r["cost"] is None or x.get("cost") is None else r["cost"] + x["cost"]
+                r["accounts"].append(a["name"])
+        rows = sorted(out.values(), key=lambda r: -r["value"])
+        for r in rows:
+            r["value"] = round(r["value"], 2)
+            r["gain"] = None if r["cost"] is None else round(r["value"] - r["cost"], 2)
+            r["gain_pct"] = round(r["gain"] / r["cost"] * 100, 1) if r["cost"] else None
+        return rows
+
+    def mine(self, accounts: list[dict]) -> list[dict]:
+        """Mes titres, avec la courbe du mois et l'avis de Finanza."""
+        rows = self.held(accounts)[:MAX_WATCH]
+        try:
+            q = {x["symbol"]: x for x in self.src.quotes([r["ticker"] for r in rows])} if rows else {}
+        except (SourceError, ValueError, KeyError):
+            q = {}
+        return [{**r, "spark": (q.get(r["ticker"]) or {}).get("spark"), "avis": self.brief(r["ticker"])} for r in rows]
+
     # --- liste de suivi -----------------------------------------------------------------------------
     def _watch(self) -> list[dict]:
         return self.db.kv_get("suivi", None) or []
@@ -247,15 +281,15 @@ class Analyse:
             self.db.kv_set("suivi", [w for w in self._watch() if w["ticker"] != t])
         return self.watch_list()
 
-    def watch_refresh(self, limit: int = 3) -> int:
-        """Tâche de fond : garde à jour l'avis des actions suivies (quelques-unes par tour, pour ménager Yahoo)."""
+    def watch_refresh(self, limit: int = 3, held: tuple = ()) -> int:
+        """Tâche de fond : garde à jour l'avis des titres suivis ou détenus (quelques-uns par tour, pour ménager Yahoo)."""
         done = 0
-        for w in self._watch():
+        for t in dict.fromkeys([w["ticker"] for w in self._watch()] + list(held)):
             if done >= limit:
                 break
-            if self.db.cache_get(f"avis:{w['ticker']}", AVIS_TTL) is None:
+            if self.db.cache_get(f"avis:{t}", AVIS_TTL) is None:
                 try:
-                    self.avis(w["ticker"], refresh=True)
+                    self.avis(t, refresh=True)
                 except (SourceError, ValueError, KeyError, ZeroDivisionError):
                     pass
                 done += 1

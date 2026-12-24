@@ -61,7 +61,6 @@ langue.py | dans (\d+) jours
 langue.py | (.+) \(date estimée
 
 # état du marché, écrit en toutes lettres dans les phrases de l'avis
-analyse/regime.py | Défensif
 
 # consignes données à l'IA locale
 ia.py | loyer, énergie
@@ -87,3 +86,42 @@ logos.py | CoinGecko indisponible
 pays.py | User-Agent
 # rangement interne des sources : jamais affiché
 sources.js | Blockchain
+# mots-clés, adresse et nom interne : jamais affichés
+bourse.js | ?montant=
+analyse/achat.py | world|monde
+analyse/achat.py | \bpea\b
+analyse/idees.py | recherche d'idées
+veille.py | avertissement sur
+# noms français de l'agenda : les autres langues gardent le nom anglais d'origine
+marches.py | Discours de la présidence de la Fed (\1)
+marches.py | Discours de la présidence de la BCE (\1)
+marches.py | Discours de la Banque du Japon (\1)
+marches.py | Discours de la Banque d'Angleterre (\1)
+marches.py | Discours de la Banque nationale suisse (\1)
+marches.py | Discours de la Banque du Canada (\1)
+marches.py | Conférence de presse de la BCE
+marches.py | Conférence de presse de la Fed
+marches.py | Discours de \1
+marches.py | Inscriptions au chômage
+marches.py | Chômeurs indemnisés
+marches.py | Créations d'emplois
+marches.py | Taux de chômage
+marches.py | Ventes au détail hors auto
+marches.py | Ventes au détail
+marches.py | Confiance des ménages
+marches.py | Décision de taux
+marches.py | Compte rendu de la Fed
+marches.py | Industrie à Philadelphie
+marches.py | Industrie à Kansas City
+marches.py | Industrie à New York
+marches.py | Prix à la production sous-jacents
+marches.py | Prix à la production
+marches.py | Permis de construire
+marches.py | Ventes de logements anciens
+marches.py | Ventes de logements neufs
+marches.py | Promesses de vente de logements
+marches.py | Commandes de biens durables
+marches.py | Climat des affaires Ifo
+marches.py | Moral des investisseurs ZEW
+marches.py | sur un mois
+marches.py | sur un trimestre

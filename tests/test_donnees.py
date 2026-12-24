@@ -467,3 +467,10 @@ def test_fusion_au_hasard():
         assert app[0][0] == app[1][0] == app[2][0], graine
     for u in ({'["x"]': [], '["x","l","id","1"]': {"id": "1"}}, {'["x","l","id","1"]': {"id": "1"}, '["x"]': []}):      # liste vide d'un côté, remplie de l'autre
         assert join(u) == {"x": [{"id": "1"}]}
+
+
+def test_une_simulation_reste_entiere():
+    from finanza.synchro import join, split
+    data = {"simulateur": {"debut": 1, "cryptos": {"BTC": 1}, "courbe": [1]}, "achat": {"core": "EWLD.PA", "core_pct": 80}}
+    units = split(data)
+    assert '["simulateur"]' in units and '["achat","d","core"]' in units and join(units) == data      # deux appareils n'en mélangent pas les morceaux

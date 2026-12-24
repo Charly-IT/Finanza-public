@@ -3,6 +3,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from finanza import crypto as cr
+from finanza.accounts import Accounts
 from finanza.api import create_app
 
 ADDR = "12c6DSiU4Rq3P4ZxziKxzrL5LmMBrzjrJX"                  # bloc 1 de Bitcoin, public
@@ -144,3 +145,16 @@ def test_marche_fiche_et_suivi(app):
     g = c.get("/api/crypto/cours/bitcoin?range=1a").json()
     assert g["source"] == "CoinGecko" and len(g["points"]) == 365 and not g["long"]
     assert c.get("/api/crypto/cours/bitcoin?range=9a").status_code == 422
+
+
+def test_lecture_en_cours_puis_affichee(app):
+    a, c = app
+    aid = c.post("/api/accounts", json={"name": "Portefeuille", "type": "crypto"}).json()["id"]
+    db = a.state.workspace.db
+    lu = lambda: cr.Crypto(db, Accounts(db), a.state.sources).wallet()  # noqa: E731
+    assert not lu()["reading"]                                                                 # rien de relié : rien à attendre
+    c.put(f"/api/accounts/{aid}", json={"address": {"chain": "btc", "addr": ADDR}})
+    assert lu()["reading"]
+    c.post("/api/accounts/refresh", json={"id": aid})
+    w = c.get("/api/crypto").json()
+    assert w["rows"] and not w["reading"]

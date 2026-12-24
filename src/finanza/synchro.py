@@ -25,6 +25,7 @@ from .db import LOCAL, atomic
 CONF, META = "sync_conf", "sync_meta"
 VOLATILE = {"accounts": ("auto",),                 # recalculé par chaque PC : ne compte pas comme une modification
             "~alertes": ("last", "armed", "last_price", "done", "error")}
+WHOLE = ("simulateur",)                            # d'un seul bloc : les parties n'ont de sens qu'ensemble
 MAGIC = b"FINANZA1"
 MAX_FILE = 80_000_000
 TOMB_S = 400 * 86400
@@ -56,7 +57,7 @@ def split(data: dict) -> dict:
                     out[_dump([k, "o", f])] = [x[f] for x in v]
             else:
                 out[_dump([k])] = v
-        elif isinstance(v, dict) and v:
+        elif isinstance(v, dict) and v and k not in WHOLE:
             for s, x in v.items():
                 out[_dump([k, "d", s])] = x
         else:

@@ -109,9 +109,11 @@ Object.assign(CD_DRAW, {
   async sentiment(b) {
     const d = await srCardData(b, "sentiment"); if (!d) return;
     const tone = d.value < 25 ? "neg" : d.value < 45 ? "mid" : d.value <= 55 ? "" : "pos";
+    const s = d.series || [], ago = (n) => { const p = s[s.length - 1 - n]; return p ? p.value : "—"; };
     b.innerHTML = `<div class="cd-big" data-pub>${d.value}<small class="muted"> / 100</small></div><p class="cd-sub ${tone}">${esc(d.label)}</p>
       <div class="sr-gauge" aria-hidden="true"><i style="left:${d.value}%"></i></div>
-      <div class="sr-gauge-l muted small"><span>Peur</span><span>Avidité</span></div>`;
+      <div class="sr-gauge-l muted small"><span>Peur</span><span>Avidité</span></div>
+      <div class="dm-facts bo-ago" data-pub>${ouFact("Hier", ago(1))}${ouFact("7 jours", ago(7))}${ouFact("1 mois", ago(30))}</div>`;
   },
   async bce(b) {
     const d = await srCardData(b, "bce"); if (!d) return;

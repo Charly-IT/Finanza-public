@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, value TEXT NOT NULL, stored_at REAL NOT NULL);
 """
 PRIVATE = ("sec_", "sync_", "watch_paie", "ia_tried", "auto_refresh_at", "backup_")              # jamais exportés ni écrasés par une restauration
-LOCAL = PRIVATE + ("watch", "data_rev", "sources", "alerts", "onboarding", "update_", "coin_ids", "bank", "ia", "veille_", "simu_")   # réglages et suivi propres à ce PC
+LOCAL = PRIVATE + ("watch", "data_rev", "sources", "alerts", "onboarding", "update_", "coin_ids", "bank", "ia", "veille_", "simu_", "idees")   # réglages et suivi propres à ce PC
 
 
 def atomic(fn):
@@ -92,6 +92,13 @@ class Database:
     def cache_clear(self, prefix: str = "") -> None:
         with self._tx() as c:
             c.execute("DELETE FROM cache WHERE key LIKE ?", (prefix + "%",))
+
+    def cache_purge(self) -> None:
+        """Oublie les réponses des sources qui ne servent plus : la base grossirait sans fin."""
+        now = time.time()
+        with self._tx() as c:
+            c.execute("DELETE FROM cache WHERE (stored_at < ? AND key LIKE 'an:%') OR (stored_at < ? AND key LIKE 'avis:%') OR (stored_at < ? AND key LIKE 'src:%')",
+                      (now - 2 * 86400, now - 8 * 86400, now - 32 * 86400))
 
     def backup_to(self, dest: str | Path) -> None:
         """Copie cohérente de la base, même pendant qu'elle sert."""

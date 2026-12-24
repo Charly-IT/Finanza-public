@@ -193,7 +193,7 @@ async function ouPay(app, _r, data) {
     <div id="ou_pform"></div><div class="dash" id="ou_grid">
     <section class="card" data-k="ou-net" data-w="12"><div class="card-h"><h2>Salaire net</h2>${l ? `<span class="more">${esc(ouMonth(l.month))}</span>` : ""}</div>
       ${l ? `<div class="ou-hero"><b class="cd-big">${cdMoney(l.paid)}</b>${s.change_1y != null ? `<span class="${s.change_1y >= 0 ? "pos" : "neg"} small">${anPct(s.change_1y)} sur un an</span>` : ""}</div>
-        ${s.series.length > 1 ? `<div id="ou_pc"></div>` : ""}<div class="dm-facts">${ouFact("Brut", cdMoney(l.gross || null))}${ouFact("Impôt retenu", cdMoney(l.tax || null))}${ouFact("Net sur brut", l.gross ? `${anNum((l.paid / l.gross) * 100, 0)} %` : "—")}</div>`
+        ${s.series.length > 1 ? `<div id="ou_pc"></div>` : ""}<div class="dm-facts">${ouFact("Brut", cdMoney(l.gross || null))}${ouFact("Impôt retenu", cdMoney(l.tax || null))}${ouFact("Net sur brut", l.gross && l.paid <= l.gross ? `${anNum((l.paid / l.gross) * 100, 0)} %` : "—")}</div>`
         : `<div class="cd-empty"><p>Ajoute une fiche de paye en PDF : Finanza y lit le brut, l'impôt retenu et le net versé. Le fichier est lu sur ce PC et n'est pas gardé.</p><button class="btn secondary small" type="button" id="ou_man">Saisir à la main</button></div>`}</section>
     <section class="card" data-k="ou-auto" data-w="12"><ul class="rg-l">${rgLink("imports", "inbox", [s.watch.on ? "Activés" : "Désactivés"])}</ul></section>
     ${s.years.length ? `<section class="card" data-k="ou-years" data-w="12"><div class="card-h"><h2>Par année</h2></div><div class="ou-tw"><table class="ou-tab"><thead><tr><th>Année</th><th>Mois</th><th>Brut</th><th>Impôt retenu</th><th>Net versé</th></tr></thead>

@@ -74,6 +74,15 @@ CATALOG = (
     {"id": "eurostat", "name": "Eurostat", "category": "Économie", "site": "ec.europa.eu/eurostat",
      "desc": "Inflation officielle (indice des prix harmonisé), mois par mois.",
      "gives": ["Carte Inflation"], "sends": "Rien de personnel."},
+    {"id": "tresor", "name": "Trésor américain", "category": "Économie", "site": "home.treasury.gov",
+     "desc": "Taux des emprunts d'État américains, d'un mois à trente ans.",
+     "gives": ["Taux américains, page Marchés"], "sends": "Rien de personnel."},
+    {"id": "nasdaq", "name": "Nasdaq", "category": "Économie", "site": "nasdaq.com",
+     "desc": "Statistiques économiques, résultats des sociétés et dividendes, jour par jour.",
+     "gives": ["Agenda de la semaine"], "sends": "Rien de personnel (les dates demandées)."},
+    {"id": "forexfactory", "name": "Forex Factory", "category": "Économie", "site": "forexfactory.com",
+     "desc": "Importance et horaire des statistiques de la semaine en cours.",
+     "gives": ["Agenda de la semaine"], "sends": "Rien de personnel."},
     {"id": "news", "name": "Google Actualités", "category": "Actualités", "site": "news.google.com",
      "desc": "Titres de l'actualité économique et des sociétés que tu suis, pour un usage personnel.",
      "gives": ["Page Veille", "Carte Veille"], "sends": "Le nom des sociétés suivies ou détenues. Jamais de montant."},
@@ -110,6 +119,7 @@ COIN_RE = re.compile(r"[a-z0-9\-]{1,60}")
 
 
 STALE_S = 6 * 3600                  # âge maximal d'une réponse gardée quand le service ne répond plus
+STALE_SLOW_S = 30 * 86400           # le même, pour des chiffres qui changent quelques fois par an (taux de la BCE, inflation)
 REST_S = 60                         # pause d'un service qui ne répond plus
 CFA = 655.957                       # franc CFA pour 1 euro : parité fixe officielle
 EXOTIC = ("MAD", "XOF")             # devises que ni la BCE ni CoinGecko ne publient : calculées à partir de l'euro
@@ -241,7 +251,7 @@ class Sources:
             self._down[host] = (time.monotonic() + REST_S, str(e))
             raise
 
-    def _call(self, sid: str, url: str, cache_s: float, body: Optional[dict] = None, text: bool = False):
+    def _call(self, sid: str, url: str, cache_s: float, body: Optional[dict] = None, text: bool = False, stale_s: float = STALE_S):
         if not self.installed(sid):
             raise SourceError(f"La source {self._meta(sid)['name']} est désactivée.")
         key = f"src:{url}" + (f"#{json.dumps(body, sort_keys=True)}" if body is not None else "")
@@ -252,7 +262,7 @@ class Sources:
             data = self.ask(url, lambda: self.get(url, body) if body is not None else self.get(url, None, True) if text else self.get(url))
         except SourceError as e:
             self._called(sid, str(e))
-            old = self.db.cache_get(key, STALE_S)            # service saturé ou coupure : la dernière réponse connue, si elle est récente
+            old = self.db.cache_get(key, stale_s)            # service saturé ou coupure : la dernière réponse connue, si elle est récente
             if old is not None:
                 return old
             raise
@@ -357,6 +367,13 @@ class Sources:
             self.inflation()
         elif sid == "bce":
             self.ecb_rate()
+        elif sid == "tresor":
+            self.text("tresor", "https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rate-archives/"
+                      f"par-yield-curve-rates-{time.localtime().tm_year}.csv", 6 * 3600)
+        elif sid == "nasdaq":
+            self._call("nasdaq", f"https://api.nasdaq.com/api/calendar/economicevents?date={time.strftime('%Y-%m-%d')}", 3 * 3600)
+        elif sid == "forexfactory":
+            self._call("forexfactory", "https://nfs.faireconomy.media/ff_calendar_thisweek.json", 3 * 3600)
         elif sid == "news":
             self.text("news", "https://news.google.com/rss/headlines/section/topic/BUSINESS?hl=fr&gl=FR&ceid=FR%3Afr", 3600)
 
@@ -610,7 +627,7 @@ class Sources:
         return int((r or {}).get("value") or 0) / 1e9
 
     def fear_greed(self) -> dict:
-        d = self._call("feargreed", "https://api.alternative.me/fng/?limit=30", 3 * 3600)
+        d = self._call("feargreed", "https://api.alternative.me/fng/?limit=31", 3 * 3600)
         try:
             pts = [{"date": time.strftime("%Y-%m-%d", time.gmtime(int(x["timestamp"]))), "value": int(x["value"]),
                     "label": FNG_FR.get(x.get("value_classification"), x.get("value_classification"))} for x in d["data"]]
@@ -626,7 +643,7 @@ class Sources:
         if not re.fullmatch(r"[A-Z]{2}", geo):
             raise ValueError("Pays invalide.")
         d = self._call("eurostat", "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/prc_hicp_minr?"
-                       + urllib.parse.urlencode({"geo": geo, "unit": "RCH_A", "coicop18": "TOTAL", "lastTimePeriod": 13}), 6 * 3600)
+                       + urllib.parse.urlencode({"geo": geo, "unit": "RCH_A", "coicop18": "TOTAL", "lastTimePeriod": 13}), 6 * 3600, stale_s=STALE_SLOW_S)
         try:
             idx = d["dimension"]["time"]["category"]["index"]
             vals = d["value"]
@@ -638,7 +655,7 @@ class Sources:
         return {"geo": geo, "series": series, "last": series[-1]}
 
     def ecb_rate(self) -> dict:
-        d = self._call("bce", "https://data-api.ecb.europa.eu/service/data/FM/B.U2.EUR.4F.KR.DFR.LEV?format=jsondata&lastNObservations=12", 6 * 3600)
+        d = self._call("bce", "https://data-api.ecb.europa.eu/service/data/FM/B.U2.EUR.4F.KR.DFR.LEV?format=jsondata&lastNObservations=12", 6 * 3600, stale_s=STALE_SLOW_S)
         try:
             ser = next(iter(d["dataSets"][0]["series"].values()))["observations"]
             dates = d["structure"]["dimensions"]["observation"][0]["values"]

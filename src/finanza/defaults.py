@@ -12,7 +12,8 @@ from .budget import SUGGESTED, norm
 from .db import Database
 
 # Sources gratuites, sans compte ni clé : activées d'office (à couper dans Réglages › Sources de données)
-SOURCES = ("yahoo", "coingecko", "frankfurter", "mempool", "blockscout", "solana", "evm", "litecoinspace", "koios", "logos", "feargreed", "eurostat", "bce", "news")
+SOURCES = ("yahoo", "coingecko", "frankfurter", "mempool", "blockscout", "solana", "evm", "litecoinspace", "koios", "logos", "feargreed", "eurostat", "bce", "news",
+           "tresor", "nasdaq", "forexfactory")
 
 # Mots des libellés bancaires → catégorie. La première règle qui correspond l'emporte : les plus précises d'abord.
 RULES = (
@@ -38,7 +39,7 @@ def is_fresh(db: Database) -> bool:
     return db.kv_get("pages", None) is None and db.kv_get("accounts", None) is None
 
 
-NEW_SOURCES = ("evm", "litecoinspace", "koios", "logos", "news")     # arrivées après l'installation : branchées une fois, d'office
+NEW_SOURCES = ("evm", "litecoinspace", "koios", "logos", "news", "tresor", "nasdaq", "forexfactory")     # arrivées après l'installation : branchées une fois, d'office
 
 
 def upgrade_alerts(db: Database, alerts) -> None:

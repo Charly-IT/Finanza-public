@@ -170,8 +170,9 @@ Object.assign(CD_DRAW, {
       b.innerHTML = `<div class="dm-none"><div>${shIcon("cal")}<p>Rien de prévu.</p><a class="dm-add" href="#/objectifs">${shIcon("plus")}<span>Fixer un objectif</span></a></div></div>`;
       return;
     }
-    b.innerHTML = `<ul class="dm-ev">${ev.map((e) => `<li><a href="${e.href}"><span class="dm-av">${shIcon(SH_ICONS[e.icon] ? e.icon : "target")}</span>
-      <span class="t">${esc(e.t)}<small>${esc(e.s)}</small></span><span class="r">${esc(e.r)}<small>${esc(e.rs)}</small></span></a></li>`).join("")}</ul>`;
+    const list = (l) => `<ul class="dm-ev">${l.map((e) => `<li><a href="${e.href}"><span class="dm-av">${shIcon(SH_ICONS[e.icon] ? e.icon : "target")}</span>
+      <span class="t">${esc(e.t)}<small>${esc(e.s)}</small></span><span class="r">${esc(e.r)}<small>${esc(e.rs)}</small></span></a></li>`).join("")}</ul>`, top = ev.length > 9 ? 8 : 9;
+    b.innerHTML = `${list(ev.slice(0, top))}${ev.length > top ? `<details class="bo-rest"><summary>${ev.length - top} de plus</summary>${list(ev.slice(top))}</details>` : ""}`;
   },
 
   async "d-placements"(b, ctx) {
@@ -304,11 +305,14 @@ Object.assign(CD_DRAW, {
     const rows = accs.flatMap((a) => {
       const ls = (a.auto && a.auto.lines) || [];
       const kind = dmDom(a) === "crypto" ? "crypto" : "stock";
-      return ls.length ? ls.map((l) => ({ name: l.name || l.symbol, sub: a.name, value: l.value, pct: l.gain_pct, gain: l.gain, kind, sym: l.symbol, isin: l.isin }))
+      return ls.length ? ls.map((l) => ({ name: l.name || l.symbol, sub: a.name, value: l.value, pct: l.gain_pct, gain: l.gain, kind, sym: l.symbol, isin: l.isin,
+          href: l.kind === "crypto" ? `#/crypto/${encodeURIComponent(l.symbol)}` : l.kind === "bourse" ? `#/analyse/${encodeURIComponent(l.symbol)}` : null }))
         : [{ name: a.name, sub: a.type_label, value: a.balance, pct: null, gain: null, kind, sym: null }];
     }).sort((x, y) => (y.value || 0) - (x.value || 0));
-    b.innerHTML = `<ul class="list dm-lines">${rows.map((r) => `<li>${lgIcon(r.kind, r.sym, r.name, r.isin)}<span class="t">${esc(r.name)}${r.sub && r.sub !== r.name ? `<small>${esc(r.sub)}</small>` : ""}</span>
-      <span class="r"><b>${cdMoney(r.value)}</b><small class="${dmCls(r.gain)}">${r.pct != null ? dmPct(r.pct) : ""}</small></span></li>`).join("")}</ul>`;
+    b.innerHTML = `<ul class="list cy-l">${rows.map((r) => {
+      const t = r.href ? "a" : "span";
+      return `<li><${t} class="cy-a"${r.href ? ` href="${r.href}"` : ""}>${lgIcon(r.kind, r.sym, r.name, r.isin)}<span class="t">${esc(r.name)}${r.sub && r.sub !== r.name ? `<small>${esc(r.sub)}</small>` : ""}</span>
+        <span class="r"><b>${cdMoney(r.value)}</b><small class="${dmCls(r.gain)}">${r.pct != null ? dmPct(r.pct) : ""}</small></span></${t}></li>`; }).join("")}</ul>`;
   },
 
   async mois(b, ctx) {
