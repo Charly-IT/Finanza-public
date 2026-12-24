@@ -2455,6 +2455,7 @@ b, strong, th { font-weight: 600; }
 .mc-dl dt { color: var(--muted); } .mc-dl dd { margin: 0; font-weight: 600; } .mc-ok { margin: .3rem 0 0; }
 .mc-code { display: grid; grid-template-columns: repeat(3, max-content); gap: .5rem 1.4rem; width: fit-content; max-width: 100%; margin: 1rem 0 0; padding: .9rem 1.2rem; border: 1px solid var(--line); border-radius: 12px; background: var(--card-2);
   font: 600 1.2rem/1.5 ui-monospace, "Cascadia Mono", Consolas, Menlo, monospace; letter-spacing: .08em; user-select: all; }
+.mc-sf { margin-top: 1rem; }
 .mc-warn { display: flex; align-items: center; flex-wrap: wrap; gap: .5rem .8rem; margin-top: 1rem; padding: .7rem .9rem; border-radius: 12px; background: var(--mid-bg); font-size: .88rem; }
 .mc-warn > .fzi { flex: none; width: 18px; height: 18px; color: var(--mid); } .mc-warn > span { flex: 1 1 12rem; }
 .mc .mc-fold > .rg-more { margin-top: 1rem; border-top: 1px solid var(--line); } .mc > .mc-fold:last-child > .rg-more { margin-bottom: -.75rem; }

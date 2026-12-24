@@ -260,6 +260,12 @@ def test_mot_de_passe_oublie(monde):
     assert b.noms() == ["Bitpanda", "Livret Secret"]
     assert "Reconnecte-toi" in a.passe()["donnees"].get("error", "Reconnecte-toi") and a.get("/api/compte").json()["account"] is None
     assert a.entre(neuf).json()["donnees"]["etat"] == "on"                                                       # le même appareil reprend, sans question
+    # déconnecté puis mot de passe remplacé, sur un appareil qui suivait déjà ce compte : le code suffit, et ce qui a changé ici entre-temps part
+    a.delete("/api/compte/session")
+    a.post("/api/accounts", json={"name": "Ajouté hors ligne", "type": "courant", "balance": 5})
+    assert a.entre("un troisième mot de passe", "code", code="ABCD").json()["donnees"]["etat"] == "secours"
+    assert a.post("/api/compte/secours", json={"code": code}).json()["donnees"]["etat"] == "on"
+    assert b.entre("un troisième mot de passe").json()["donnees"]["etat"] == "on" and b.noms() == a.noms() == ["Ajouté hors ligne", "Bitpanda", "Livret Secret"]
     # nouveau code : l'ancien ne vaut plus
     code2 = b.post("/api/compte/code-secours", json={}).json()["code"]
     assert code2 != code and not b.get("/api/compte").json()["donnees"]["note"] and b.post("/api/compte/code-note", json={}).json()["donnees"]["note"]

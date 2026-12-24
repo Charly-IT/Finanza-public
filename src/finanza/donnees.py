@@ -181,7 +181,9 @@ class Donnees:
             cle = self._encore_bonne(pseudo, e)
             if cle is None:
                 self.v.put(ATTENTE, {"cle": base64.b64encode(kek).decode()})
-                self._poser_conf(pseudo, "secours")
+                c = self._conf()                               # cet appareil suivait déjà ce compte : une fois la clé rouverte, il reprend sans rien demander
+                suivait = c if c and c.get("suivi") and _k(c["pseudo"]) == _k(pseudo) else {}
+                self._poser_conf(pseudo, "secours", **{k: suivait[k] for k in ("id", "emp", "suivi", "version", "at", "appareils") if k in suivait})
                 return {}
             self.compte.appel("PUT", "/v1/donnees/cles", {"mdp": enfermer(kek, "mdp", pseudo, cle)})
         self._relier(pseudo, cle, vide=not e["taille"])
