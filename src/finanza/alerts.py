@@ -22,7 +22,6 @@ import datetime as dt
 import os
 import secrets
 import subprocess
-import sys
 import threading
 import time
 from typing import Callable, Optional
@@ -31,6 +30,7 @@ from . import semaine
 from .accounts import _amount
 from .db import Database, atomic
 from .langue import tr
+from .vault import session
 
 KINDS = {"paye": "Paye du mois", "semaine": "Bilan de la semaine", "soldes": "Comptes", "cours": "Cours", "budget": "Budget",
          "objectif": "Objectif atteint", "fiscal": "Impôts", "dca": "Achat régulier", "avis": "Changement d'avis"}
@@ -52,7 +52,7 @@ PS_APP = r"{1AC14E77-02E7-4E5D-B744-2EB1AE5198B7}\WindowsPowerShell\v1.0\powersh
 
 def windows_toast(title: str, body: str) -> bool:
     """Notification Windows, sans bibliothèque : PowerShell et l'API de notifications de Windows."""
-    if sys.platform != "win32":
+    if not session():
         return False
     app = "Finanza.Finanza" if os.environ.get("FINANZA_INSTALLED") == "1" else PS_APP
     env = {**os.environ, "FZ_T": title[:120], "FZ_B": body[:300], "FZ_APP": app}
@@ -81,7 +81,7 @@ class Alerts:
 
     def state(self) -> dict:
         st = self._st()
-        return {"windows": st.get("windows", True), "rules": st["rules"], "log": st["log"], "kinds": KINDS,
+        return {"windows": st.get("windows", True), "desk": session(), "rules": st["rules"], "log": st["log"], "kinds": KINDS,
                 "unread": sum(1 for n in st["log"] if n["at"] > st.get("seen", 0))}
 
     @atomic

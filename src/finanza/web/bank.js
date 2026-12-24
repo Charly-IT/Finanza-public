@@ -4,8 +4,8 @@ const BK2_COUNTRIES = [["FR", "France"], ["BE", "Belgique"], ["LU", "Luxembourg"
   ["NL", "Pays-Bas"], ["PT", "Portugal"], ["AT", "Autriche"], ["IE", "Irlande"], ["FI", "Finlande"], ["SE", "Suède"], ["DK", "Danemark"],
   ["NO", "Norvège"], ["PL", "Pologne"], ["EE", "Estonie"], ["LV", "Lettonie"], ["LT", "Lituanie"]];
 
-/* Un compte que la banque vient d'apporter est peut-être déjà noté à la main : tant qu'on ne sait pas, il compterait deux fois. */
-function bk2Same(list, why = "Tu avais déjà noté un compte à la main. Si ta banque vient d'ajouter le même, réunis-les : il garde son nom et son historique, et n'est plus compté deux fois.") {
+/* Un compte que la banque vient d'apporter est peut-être déjà là : tant qu'on ne sait pas, il compterait deux fois. */
+function bk2Same(list, why = "Tu avais déjà un compte de ce genre. Si ta banque vient d'ajouter le même, réunis-les : il garde son nom et son historique, et n'est plus compté deux fois.") {
   if (!list.length) return "";
   const twin = (x) => x.old.filter((o) => o.type === x.type).sort((a, b) => Math.abs((a.balance || 0) - (x.balance || 0)) - Math.abs((b.balance || 0) - (x.balance || 0)))[0];
   return `<div class="bk2-same"><div class="card-h"><h2>Est-ce le même compte ?</h2></div>

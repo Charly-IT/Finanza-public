@@ -47,9 +47,9 @@ async function setAlerts(pane) {
         <label>Prix<input id="al_pr" inputmode="decimal" required></label>
         <button class="btn" type="submit">Ajouter</button></form></section>
     <section class="card"><div class="card-h"><h2>Où les recevoir</h2></div>
-      <ul class="rg-l"><li>${rgSwitch('id="al_win"', "Notifications Windows", s.windows, "Vérification toutes les 15 minutes, tant que Finanza est ouvert ou lancé en arrière-plan.")}</li></ul>
+      ${s.desk ? `<ul class="rg-l"><li>${rgSwitch('id="al_win"', "Notifications Windows", s.windows, "Vérification toutes les 15 minutes, tant que Finanza est ouvert ou lancé en arrière-plan.")}</li></ul>
       <div class="actions"><button class="btn secondary small" type="button" id="al_test">Envoyer un essai</button></div>
-      ${rgMore("Sur le téléphone", `<div id="al_ph"></div>`)}</section>`;
+      ${rgMore("Sur le téléphone", `<div id="al_ph"></div>`)}` : `<div id="al_ph"></div>`}</section>`;
   ouPhone($("#al_ph"));
   const val = (k) => { const [, key] = AL_KINDS.find((x) => x[0] === k), n = pane.querySelector(`[data-n="${k}"]`); return key ? { [key]: n.value } : {}; };
   pane.querySelectorAll("[data-al]").forEach((c) => rgSave(c, async (on) => {
@@ -61,8 +61,8 @@ async function setAlerts(pane) {
     if (!r) return;                                           // pas encore activée : la valeur part avec l'interrupteur
     try { s = await send(`/alerts/${r.id}`, "PUT", val(k)); toast("Enregistré."); } catch (e) { toast(e.message); n.value = r[key] || def; }
   }));
-  rgSave($("#al_win"), (on) => send("/alerts", "PUT", { windows: on }));
-  $("#al_test").addEventListener("click", async () => {
+  if (s.desk) rgSave($("#al_win"), (on) => send("/alerts", "PUT", { windows: on }));
+  if (s.desk) $("#al_test").addEventListener("click", async () => {
     try { const r = await send("/alerts/test", "POST"); toast(r.ok ? "Notification envoyée." : "Windows n'a pas affiché la notification (vérifie Paramètres › Système › Notifications)."); } catch (e) { toast(e.message); }
   });
   pane.querySelectorAll("li[data-id]").forEach((li) => {

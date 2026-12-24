@@ -240,12 +240,12 @@ class Bank:
         return bool(s.get("ended")) or bool(s.get("until")) and s["until"] < dt.date.today().isoformat()
 
     def _maybe_same(self) -> list[dict]:
-        """Comptes que la banque vient d'apporter, et qui sont peut-être déjà notés à la main : tant que l'utilisateur n'a pas
-        répondu, l'argent est compté deux fois."""
+        """Comptes que la banque vient d'apporter, et qui sont peut-être déjà là, notés à la main ou lus par Finary : tant que
+        l'utilisateur n'a pas répondu, l'argent est compté deux fois."""
         accs, out = self.acc.list(), []
         for a in accs:
             if (a.get("bank") or {}).get("ask"):
-                old = [{k: x[k] for k in ("id", "name", "type", "balance", "date")} for x in accs if not x["linked"] and x["group"] == a["group"]]
+                old = [{k: x[k] for k in ("id", "name", "type", "balance", "date")} for x in accs if self.acc._by_hand(x, "bank") and x["group"] == a["group"]]
                 if old:
                     out.append({**{k: a[k] for k in ("id", "name", "type", "balance")}, "bank": a.get("institution") or "", "old": old})
         return out
@@ -321,7 +321,7 @@ class Bank:
             raise ValueError("Lien de retour de la banque invalide ou expiré : recommence la connexion.")
         s = self._client().session(code)
         sid, every = s.get("session_id"), self.acc.list(archived=True)
-        by_hand = {a["group"] for a in every if not a["linked"] and not a.get("archived")}
+        by_hand = {a["group"] for a in every if self.acc._by_hand(a, "bank") and not a.get("archived")}
         linked = []
         for ea in s.get("accounts") or []:
             if not ea.get("uid"):
@@ -330,7 +330,7 @@ class Bank:
             ask = bool(a and (a.get("bank") or {}).get("ask"))
             if a is None:
                 a = self.acc.add({"name": _named(ea, pend["bank"]), "type": TYPE_OF.get(ea.get("cash_account_type"), "courant"), "institution": pend["bank"][:40]})
-                ask = a["group"] in by_hand                       # peut-être un compte déjà noté à la main : on demandera
+                ask = a["group"] in by_hand                       # peut-être un compte déjà là : on demandera
             self.acc.set_bank(a["id"], {"uid": ea["uid"], "session": sid, **{k: v for k, v in (
                 ("key", ea.get("identification_hash")), ("cur", ea.get("currency")), ("ask", ask)) if v}})
             linked.append(a["id"])
@@ -345,6 +345,10 @@ class Bank:
             d.pop("pending", None)
             self.db.kv_set("bank", d)
         self.sync(force=True)
+        for new in self._maybe_same():                            # même type et même solde au centime près : c'est lui, inutile de demander
+            old = [o for x in self._maybe_same() if x["id"] == new["id"] for o in x["old"] if o["type"] == x["type"] and o["balance"] and o["balance"] == x["balance"]]
+            if len(old) == 1:
+                self.same({"id": new["id"], "old": old[0]["id"]})
         return self.state()
 
     def _unlink(self, s: dict) -> None:

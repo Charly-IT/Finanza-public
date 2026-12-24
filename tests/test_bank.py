@@ -304,6 +304,23 @@ def test_compte_deja_note_a_la_main(tmp_path):
     assert set(b.comptes()) == {"Mon compte", "Livret A"} and b.b.state()["same"] == []
 
 
+def test_banque_prend_la_suite_de_finary(tmp_path):
+    """Le même compte, lu jusque-là par Finary : la banque le donne en direct. Même solde, il est reconnu ; sinon, on demande."""
+    b = Banque(tmp_path)
+    acc = b.app.state.finary.acc
+    ids = {n: b.c.post("/api/accounts", json={"name": n, "type": t, "balance": m}).json()["id"] for n, t, m in (("Mon compte", "courant", 1200), ("Mon livret", "livret", 3000))}
+    for i, k in enumerate(ids.values()):
+        acc.set_feed(k, {"id": "finary", "key": f"k{i}"})
+    st = b.relier()
+    assert [(x["name"], [o["name"] for o in x["old"]]) for x in st["same"]] == [("Compte chèques", ["Mon compte"])]      # le livret a le même solde : déjà réuni
+    b.c.post("/api/bank/same", json={"id": st["same"][0]["id"], "old": ids["Mon compte"]})
+    accs = b.comptes()
+    assert {n: a["id"] for n, a in accs.items()} == ids and b.total() == 4234.56
+    assert all(a.get("bank") and not a.get("feed") for a in accs.values())                 # Finary ne les tient plus
+    b.relier()
+    assert set(b.comptes()) == set(ids) and b.b.state()["same"] == []
+
+
 def test_autre_compte_que_celui_note_a_la_main(tmp_path):
     b = Banque(tmp_path)
     b.c.post("/api/accounts", json={"name": "Compte joint", "type": "courant", "balance": "50"})

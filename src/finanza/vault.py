@@ -1,17 +1,34 @@
 """Coffre des clés d'accès (plateformes crypto, banque) : chiffrées avec la protection de données de Windows (DPAPI),
 liées à la session Windows de l'utilisateur. Une copie de la base sur un autre PC ou un autre compte ne peut pas les lire.
+Un serveur lancé au démarrage du PC tourne avant toute session : ses clés sont alors liées au PC (d'office, ou avec FINANZA_COFFRE=pc).
 
 Les clés sont rangées sous une clé « sec_ » de la base : jamais exportées, jamais remplacées par une restauration."""
 from __future__ import annotations
 
 import base64
 import json
+import os
 import sys
 from typing import Optional
 
 from .db import Database, atomic
 
 KEY = "sec_vault"
+
+
+def session() -> bool:
+    """Ce programme tourne-t-il dans une session Windows ouverte ? Sinon, ni ses clés ni ses notifications à l'écran n'y sont accessibles."""
+    if sys.platform != "win32":
+        return False
+    import ctypes
+    n = ctypes.c_ulong(1)
+    ctypes.windll.kernel32.ProcessIdToSessionId(os.getpid(), ctypes.byref(n))
+    return n.value != 0
+
+
+def _flags(protect: bool) -> int:
+    """Jamais de fenêtre (0x1) ; protection liée au PC (0x4) quand la session ne sera pas toujours là pour relire."""
+    return 0x5 if protect and (os.environ.get("FINANZA_COFFRE") == "pc" or not session()) else 0x1
 
 
 def _dpapi(data: bytes, protect: bool) -> bytes:
@@ -28,9 +45,9 @@ def _dpapi(data: bytes, protect: bool) -> bytes:
     ebuf = ctypes.create_string_buffer(entropy_raw, len(entropy_raw))
     entropy = BLOB(len(entropy_raw), ctypes.cast(ebuf, ctypes.POINTER(ctypes.c_char)))
     if protect:
-        ok = fn(ctypes.byref(src), "Finanza", ctypes.byref(entropy), None, None, 0x1, ctypes.byref(out))
+        ok = fn(ctypes.byref(src), "Finanza", ctypes.byref(entropy), None, None, _flags(True), ctypes.byref(out))
     else:
-        ok = fn(ctypes.byref(src), None, ctypes.byref(entropy), None, None, 0x1, ctypes.byref(out))
+        ok = fn(ctypes.byref(src), None, ctypes.byref(entropy), None, None, _flags(False), ctypes.byref(out))
     if not ok:
         raise ValueError("Clé illisible sur ce PC : saisis-la à nouveau.")
     try:

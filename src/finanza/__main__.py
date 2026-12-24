@@ -1,4 +1,7 @@
-"""Lance Finanza : python -m finanza (adresse http://127.0.0.1:8780)."""
+"""Lance Finanza : python -m finanza (adresse http://127.0.0.1:8780).
+
+Réglages lus au démarrage : FINANZA_PORT, FINANZA_LISTEN (adresse d'écoute), FINANZA_DATA (dossier des données), FINANZA_HOSTS (noms admis en plus),
+FINANZA_CADRES (sites autorisés à l'afficher dans un cadre), FINANZA_COFFRE=pc (clés lisibles par un serveur lancé avant l'ouverture de session)."""
 import os
 
 import uvicorn

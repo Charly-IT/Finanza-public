@@ -4,7 +4,10 @@ import json
 import secrets
 import sys
 
+import pytest
+
 from finanza import security as sec
+from finanza import vault
 from finanza.exchanges import Exchanges, coinbase_jwt, normalize
 from tests.test_sources import _c
 
@@ -40,8 +43,8 @@ def test_binance(tmp_path):
     acc = c.get(f"/api/accounts/{a['id']}").json()
     assert acc["linked"] and acc["balance"] == round(0.15 * 50000 + 2000 + 50, 2)            # ZZZQ : cours inconnu, pas compté
     assert any(l["kind"] == "inconnu" for l in acc["auto"]["lines"])
-    vault = app.state.sources.db.kv_get("sec_vault")
-    assert list(vault.values())[0].startswith("dpapi:" if sys.platform == "win32" else "plain:")   # chiffré sous Windows
+    kept = app.state.sources.db.kv_get("sec_vault")
+    assert list(kept.values())[0].startswith("dpapi:" if sys.platform == "win32" else "plain:")   # chiffré sous Windows
     exp = c.get("/api/export").json()
     assert "sec_vault" not in exp["data"] and "\"secret\"" not in json.dumps(exp)
     b = c.post("/api/accounts", json={"name": "Risque", "type": "crypto"}).json()
@@ -50,6 +53,22 @@ def test_binance(tmp_path):
     assert r.status_code == 422 and "retirer" in r.json()["detail"]
     assert c.delete(f"/api/accounts/{a['id']}/exchange").json()["linked"] is False
     assert "ex_" + a["id"] not in (app.state.sources.db.kv_get("sec_vault") or {})
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="protection de données de Windows")
+def test_coffre_sans_session_ouverte(monkeypatch):
+    """Un serveur lancé au démarrage du PC ne lit pas ce qui est lié à la session : ses clés sont liées au PC."""
+    monkeypatch.delenv("FINANZA_COFFRE", raising=False)
+    monkeypatch.setattr(vault, "session", lambda: True)
+    assert (vault._flags(True), vault._flags(False)) == (0x1, 0x1)
+    mine = vault.seal({"token": "abc"})
+    monkeypatch.setattr(vault, "session", lambda: False)
+    assert vault._flags(True) == 0x5
+    pc = vault.seal({"token": "abc"})
+    monkeypatch.setattr(vault, "session", lambda: True)
+    monkeypatch.setenv("FINANZA_COFFRE", "pc")                         # relancé à la main, le même serveur garde des clés lisibles au prochain démarrage
+    assert vault._flags(True) == 0x5
+    assert [vault.unseal(x) for x in (mine, pc)] == [{"token": "abc"}] * 2 and "abc" not in pc
 
 
 def test_kraken_confirmation(tmp_path):

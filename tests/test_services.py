@@ -222,6 +222,42 @@ def test_meme_compte(tmp_path):
     assert by_name(c)["Mon livret"]["balance"] == 2100 and "Livret A" not in by_name(c)
 
 
+def test_banque_reconnectee_dans_finary(tmp_path):
+    """Finary donne alors de nouveaux identifiants aux mêmes comptes : aucun ne doit apparaître deux fois."""
+    c = app(tmp_path)
+    c.fake.d["accounts"]["data"].append(acc("l2", "LDDS", "saving", 700))
+    connect(c)
+    was = by_name(c)
+    c.put(f"/api/accounts/{was['Compte de chèques']['id']}", json={"name": "Mon compte"})
+    c.delete(f"/api/accounts/{was['Prêt']['id']}")                                                                 # retiré ici : il ne revient pas
+    total = c.get("/api/wealth").json()["total"]
+    d = c.fake.d
+    for a in d["accounts"]["data"]:
+        if a["id"] not in ("m1", "p1"):
+            a["id"] += "bis"
+    for k in ("holdings", "tx"):
+        d[k] = {i + "bis": v for i, v in d[k].items()}
+    c.post("/api/finary/sync")
+    now = by_name(c)
+    assert sorted(now) == ["LDDS", "Livret A", "Maison", "Moi", "Mon compte", "PEA"] and c.get("/api/wealth").json()["total"] == total
+    assert {n: a["id"] for n, a in now.items()} == {{"Compte de chèques": "Mon compte"}.get(n, n): a["id"] for n, a in was.items() if n != "Prêt"}
+    st = c.get("/api/finary").json()
+    assert st["same"] == [] and [x["name"] for x in st["off"]] == ["Prêt"]
+    c.fake.d["accounts"]["data"][2]["attributes"]["total_owned_value_eur"] = "2100"
+    c.post("/api/finary/sync")
+    assert by_name(c)["Livret A"]["balance"] == 2100 and len(by_name(c)) == 6
+
+
+def test_compte_crypto_vide_de_finary(tmp_path):
+    c = app(tmp_path)
+    c.fake.d["accounts"]["data"].append(acc("w1", "Finary Crypto", "crypto", 0, None))
+    connect(c)
+    assert "Finary Crypto" not in by_name(c) and "Finary Crypto" not in [x["name"] for x in c.get("/api/finary").json()["off"]]
+    c.fake.d["accounts"]["data"][-1]["attributes"]["total_owned_value_eur"] = "25"
+    c.post("/api/finary/sync")
+    assert by_name(c)["Finary Crypto"]["balance"] == 25
+
+
 def test_passe_sans_double_compte(tmp_path):
     """Avant Finanza : la courbe de Finary, plus les comptes que Finary ne connaît pas."""
     c = app(tmp_path)

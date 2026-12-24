@@ -444,6 +444,8 @@ class Accounts:
         if not n.get(k) or not self._by_hand(o, k):
             raise ValueError("Ces deux comptes ne peuvent pas être réunis.")
         o[k] = {x: v for x, v in n[k].items() if x != "ask"}
+        if k == "bank":
+            o.pop("feed", None)
         if k == "feed":                                       # le service connaît les lignes et les espèces : les siennes remplacent celles notées
             for x in ("positions", "cash", "auto"):
                 o.pop(x, None)
@@ -460,8 +462,10 @@ class Accounts:
     # --- comptes tenus par un service (Finary, Interactive Brokers) ----------------------------------
     @staticmethod
     def _by_hand(a: dict, k: str = "feed") -> bool:
-        """Un compte que l'utilisateur tient lui-même. Des titres notés à la main peuvent laisser la place à ceux d'un service."""
-        return not (a.get("bank") or a.get("feed") or a.get("address") or a.get("exchange") or k == "bank" and a.get("positions"))
+        """Un compte que l'utilisateur tient lui-même. Des titres notés à la main peuvent laisser la place à ceux d'un service, et le solde
+        lu par Finary à celui que la banque donne directement."""
+        fed = a.get("feed") and not (k == "bank" and a["feed"].get("id") == "finary")
+        return not (a.get("bank") or fed or a.get("address") or a.get("exchange") or k == "bank" and a.get("positions"))
 
     @atomic
     def set_feed(self, aid: str, link: Optional[dict]) -> None:

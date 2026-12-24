@@ -457,12 +457,14 @@ class Finary:
         with self.db.lock:
             d, every = self._st(), self.acc.list(archived=True)
             known, others = {k["key"]: k for k in d["known"]}, [a for a in every if not a.get("archived") and (a.get("feed") or {}).get("id") != "finary"]
+            todo = [x for x in todo if x[0]["institution"] != "Interactive Brokers" or not self.taken()]
+            self._moved([it for it, _, _ in todo], mine, known)
             for it, pos, cash in todo:
                 a = mine.get(it["key"])
-                if it["institution"] == "Interactive Brokers" and self.taken():
-                    continue
                 if a is None and it["key"] in known:
                     continue                                   # supprimé ici : il n'y revient pas
+                if a is None and it["type"] == "crypto" and not pos and not bal[it["key"]]:
+                    continue                                   # Finary ouvre à chacun un compte crypto, vide : il viendra s'il sert
                 if a is None:
                     known[it["key"]] = {"key": it["key"], "name": it["name"]}
                     group = [o for o in others if o["group"] == TYPES_OF[it["type"]][1]]
@@ -477,6 +479,27 @@ class Finary:
                 self.acc.set_past(raw["past"], [a["id"] for a in self._mine().values()])
             now = int(time.time())
             self.db.kv_set(KEY, {**d, "known": list(known.values()), "at": now, "ok": now, "error": None, "past": True})
+
+    def _moved(self, seen: list[dict], mine: dict, known: dict) -> None:
+        """Une banque reconnectée dans Finary y change d'identifiant. Le même type de compte au même établissement, seul de chaque
+        côté (à défaut, avec le même nom), reste le même compte : il garde ici son nom, son historique et ses objectifs."""
+        here = {it["key"] for it in seen}
+        for named in (True, False):
+            sort = lambda x: (x["type"], str(x.get("institution") or "").casefold(), x["name"].casefold() if named else "")      # noqa: B023, E731
+            gone, new = {}, {}
+            for k, a in mine.items():
+                if k not in here:
+                    gone.setdefault(sort(a), []).append(k)
+            for it in seen:
+                if it["key"] not in mine and it["key"] not in known:
+                    new.setdefault(sort(it), []).append(it)
+            for s, l in new.items():
+                if len(l) == 1 and len(gone.get(s, ())) == 1:
+                    old, key = gone[s][0], l[0]["key"]
+                    a = mine[key] = mine.pop(old)
+                    known.pop(old, None)
+                    known[key] = {"key": key, "name": l[0]["name"]}
+                    self.acc.set_feed(a["id"], {**a["feed"], "key": key})
 
     @atomic
     def again(self, key: str) -> None:
