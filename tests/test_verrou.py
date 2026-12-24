@@ -175,3 +175,23 @@ def test_remise_a_zero_en_ligne_de_commande(tmp_path):
     tok = g.new_session("", "", "code")
     g.reset()
     assert not g.configured() and g.check(tok) == "none"
+
+
+def _cadre(tmp_path, monkeypatch, valeur):
+    monkeypatch.setenv("FINANZA_CADRES", valeur)
+    h = TestClient(create_app(str(tmp_path / "f.db"), lock=False)).get("/api/health").headers
+    regle = next(r.strip() for r in h["Content-Security-Policy"].split(";") if r.strip().startswith("frame-ancestors"))
+    return regle, h.get("X-Frame-Options")
+
+
+def test_personne_ne_peut_encadrer_finanza_par_defaut(tmp_path, monkeypatch):
+    """Sans origine exacte (schéma, hôte, port), aucune page ne peut afficher Finanza dans un cadre."""
+    for i, valeur in enumerate(("", " , ", "*", "https://*.ts.net", "https:", "localhost:8700", "http://localhost:8700/page", "http://localhost:*",
+                                "https://a.fr; script-src *", "https://a.fr https://b.fr", "'self'")):
+        (tmp_path / str(i)).mkdir()
+        assert _cadre(tmp_path / str(i), monkeypatch, valeur) == ("frame-ancestors 'none'", "DENY"), valeur
+
+
+def test_cadres_permis(tmp_path, monkeypatch):
+    regle, xfo = _cadre(tmp_path, monkeypatch, "http://localhost:8700, * ,https://pc.exemple.ts.net:10000")
+    assert regle == "frame-ancestors http://localhost:8700 https://pc.exemple.ts.net:10000" and xfo is None

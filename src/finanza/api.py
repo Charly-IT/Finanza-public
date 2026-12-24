@@ -231,14 +231,19 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
         host = request.headers.get("host", "")
         return _hostname(host), f"{scheme_of(request)}://{host}"
 
+    # Pages autorisées à afficher Finanza dans un cadre (un lanceur d'applications, par exemple). Vide par défaut : personne.
+    frames = [o.strip() for o in os.environ.get("FINANZA_CADRES", "").split(",")]
+    frames = " ".join(o for o in frames if re.fullmatch(r"https?://[A-Za-z0-9.-]+(:\d+)?", o)) or "'none'"
     SEC_HEADERS = {
         "X-Content-Type-Options": "nosniff", "X-Frame-Options": "DENY", "Referrer-Policy": "same-origin",
         "Permissions-Policy": "camera=(), microphone=(), geolocation=(), payment=()",
         "Cross-Origin-Opener-Policy": "same-origin",
         "Content-Security-Policy": ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
                                     "img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; "
-                                    "frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'"),
+                                    f"frame-ancestors {frames}; base-uri 'none'; form-action 'self'; object-src 'none'"),
     }
+    if frames != "'none'":
+        del SEC_HEADERS["X-Frame-Options"]                  # ne sait pas nommer une page précise ; frame-ancestors s'en charge
     OPEN = ("/api/health", "/api/auth/", "/api/bank/callback", "/api/finary/callback")
 
     @app.middleware("http")
