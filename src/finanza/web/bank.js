@@ -1,4 +1,4 @@
-/* Finanza : Réglages › Comptes › Connexion bancaire (Enable Banking). Préfixe bk2. */
+/* Finanza : Réglages › Banque (Enable Banking), aussi proposé dans la mise en route. Préfixe bk2. */
 
 const BK2_COUNTRIES = [["FR", "France"], ["BE", "Belgique"], ["LU", "Luxembourg"], ["DE", "Allemagne"], ["ES", "Espagne"], ["IT", "Italie"],
   ["NL", "Pays-Bas"], ["PT", "Portugal"], ["AT", "Autriche"], ["IE", "Irlande"], ["FI", "Finlande"], ["SE", "Suède"], ["DK", "Danemark"],
@@ -8,7 +8,7 @@ const BK2_COUNTRIES = [["FR", "France"], ["BE", "Belgique"], ["LU", "Luxembourg"
 function bk2Same(list) {
   if (!list.length) return "";
   const twin = (x) => x.old.filter((o) => o.type === x.type).sort((a, b) => Math.abs((a.balance || 0) - (x.balance || 0)) - Math.abs((b.balance || 0) - (x.balance || 0)))[0];
-  return `<div class="bk2-same"><h3 class="cd-h3">Est-ce le même compte ?</h3>
+  return `<div class="bk2-same"><div class="card-h"><h2>Est-ce le même compte ?</h2></div>
     <p class="muted small">Tu avais déjà noté un compte à la main. Si ta banque vient d'ajouter le même, réunis-les : il garde son nom et son historique, et n'est plus compté deux fois.</p>
     <ul class="list">${list.map((x) => `<li data-id="${esc(x.id)}"><span class="t">${esc(x.name)}<small>${esc(x.bank)}${x.balance == null ? "" : ` · ${cdMoney(x.balance)}`}</small></span>
       <span class="r"><select class="bu-sel" aria-label="Est-ce le même compte ?">${x.old.map((o) => `<option value="${esc(o.id)}" ${o === twin(x) ? "selected" : ""}>Le même que ${esc(o.name)}</option>`).join("")}
@@ -19,63 +19,61 @@ async function bk2Section(box, done) {
   let s;
   try { s = await api("/bank"); } catch { box.remove(); return; }
   if (!s.configured) {
-    box.innerHTML = `<div class="card-h"><h2>Connexion bancaire</h2></div>
-      <p class="muted small bu-intro">Relie tes comptes courants et livrets : soldes et opérations se mettent à jour tout seuls, en lecture seule.
-        Finanza passe par <b>Enable Banking</b>, un service agréé d'accès aux comptes (DSP2), gratuit pour relier tes propres comptes.
-        Ton identifiant et ton mot de passe de banque ne passent jamais par Finanza : tu les donnes sur le site de ta banque.</p>
+    box.innerHTML = `<p>Soldes et opérations se mettent à jour tout seuls, en lecture seule. Ton mot de passe de banque ne passe jamais par Finanza : tu le donnes sur le site de ta banque.</p>
       ${s.lost ? `<p class="neg small">La clé enregistrée n'est pas lisible sur ce PC : relie à nouveau ton application.</p>` : ""}
-      <details class="bk2-how"><summary>Créer ton application Enable Banking (5 minutes, une seule fois)</summary>
-        <ol>
-          <li>Crée un compte gratuit sur <a href="https://enablebanking.com/sign-in/" target="_blank" rel="noopener">enablebanking.com</a>,
-            puis ajoute une application dans <a href="https://enablebanking.com/cp/applications" target="_blank" rel="noopener">Applications</a>.</li>
-          <li>Choisis l'environnement <b>Production</b>, un nom au choix, et comme adresse de retour (redirect URL) :
-            <code class="bk2-url">${esc(s.return_url)}</code> <button class="btn secondary small" type="button" id="bk2_cp">Copier</button></li>
-          <li>Laisse le site créer la clé privée : un fichier <b>.pem</b> se télécharge.</li>
-          <li>Active l'application en reliant <b>tes propres comptes</b> (accès restreint, gratuit).</li>
-          <li>Copie ici l'identifiant de l'application et le fichier .pem.</li>
-        </ol></details>
-      <form class="cd-form bk2-f" id="bk2_f" autocomplete="off">
-        <label>Identifiant de l'application<input id="bk2_id" placeholder="12345678-1234-1234-1234-123456789012" spellcheck="false" required></label>
-        <label class="btn secondary bk-file">${shIcon("up")}<span id="bk2_fn">Choisir le fichier .pem</span><input type="file" id="bk2_pem" accept=".pem,.key,.txt" hidden></label>
-        <button class="btn" type="submit">Relier</button></form>
-      <p class="muted small">La clé reste chiffrée sur ce PC. Elle ne permet que de lire tes comptes.</p>`;
+      <ol class="rg-steps">
+        <li><b>Crée un compte sur Enable Banking</b><p>Un service agréé d'accès aux comptes (DSP2), gratuit pour relier les tiens.</p>
+          <a class="btn secondary small" href="https://enablebanking.com/sign-in/" target="_blank" rel="noopener">Ouvrir Enable Banking</a></li>
+        <li><b>Ajoute une application</b><p>Dans <a href="https://enablebanking.com/cp/applications" target="_blank" rel="noopener">Applications</a>, choisis l'environnement « Production », un nom au choix, et colle cette adresse de retour (redirect URL) :</p>
+          <span class="rg-copy"><code>${esc(s.return_url)}</code><button class="btn secondary small" type="button" id="bk2_cp">Copier</button></span>
+          <p>Un fichier .pem se télécharge. Active ensuite l'application en reliant tes propres comptes.</p></li>
+        <li><b>Donne le fichier .pem à Finanza</b>
+          <form class="rg-f" id="bk2_f" autocomplete="off"><label class="btn secondary bk-file">${shIcon("up")}<span id="bk2_fn">Choisir le fichier .pem</span><input type="file" id="bk2_pem" accept=".pem,.key,.txt" hidden></label>
+            <label class="wide" id="bk2_idl" hidden>Identifiant de l'application<input id="bk2_id" placeholder="12345678-1234-1234-1234-123456789012" spellcheck="false" required></label>
+            <button class="btn" type="submit" hidden>Relier</button></form>
+          <p>Il reste chiffré sur ce PC et ne permet que de lire tes comptes.</p></li></ol>`;
     let pem = "";
+    const f = box.querySelector("#bk2_f"), go = f.querySelector("button[type=submit]"), id = box.querySelector("#bk2_id");
     box.querySelector("#bk2_cp").addEventListener("click", () => navigator.clipboard.writeText(s.return_url).then(() => toast("Adresse copiée.")));
     box.querySelector("#bk2_pem").addEventListener("change", async (e) => {
-      const f = e.target.files[0];
-      if (!f) return;
-      pem = await f.text();
-      box.querySelector("#bk2_fn").textContent = f.name;
+      const x = e.target.files[0];
+      if (!x) return;
+      pem = await x.text();
+      const fn = box.querySelector("#bk2_fn");
+      fn.setAttribute("translate", "no"); fn.textContent = x.name;
+      id.value = (x.name.match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i) || [id.value])[0];      // Enable Banking nomme le fichier avec l'identifiant
+      box.querySelector("#bk2_idl").hidden = go.hidden = false;
+      (id.value ? go : id).focus();
     });
-    box.querySelector("#bk2_f").addEventListener("submit", async (e) => {
+    f.addEventListener("submit", async (e) => {
       e.preventDefault();
       if (!pem) { toast("Choisis le fichier .pem."); return; }
-      const btn = e.target.querySelector("button[type=submit]");
-      btn.disabled = true;
-      try { await send("/bank/config", "POST", { app_id: box.querySelector("#bk2_id").value, pem }); toast("Application reliée."); bk2Section(box, done); }
-      catch (err) { toast(err.message); btn.disabled = false; }
+      go.disabled = true;
+      try { await send("/bank/config", "POST", { app_id: id.value, pem }); toast("Application reliée."); bk2Section(box, done); }
+      catch (err) { toast(err.message); go.disabled = false; }
     });
     return;
   }
   const soon = (d) => d && d <= new Date(Date.now() + 14 * 86400000).toISOString().slice(0, 10);
-  box.innerHTML = `<div class="card-h"><h2>Connexion bancaire</h2><span class="more">${esc(s.app_name || "Enable Banking")}</span></div>
-    ${bk2Same(s.same)}
-    ${s.sessions.length ? `<ul class="list bk2-ses">${s.sessions.map((x) => `<li data-id="${esc(x.id)}" data-bank="${esc(x.bank)}" data-country="${esc(x.country)}">
-        <span class="t">${esc(x.bank)}<small>${x.accounts.map(esc).join(", ") || "aucun compte"}${x.until ? ` · ${x.ended ? `<span class="neg">accord terminé</span>` : `accord jusqu'au ${cdDate(x.until)}`}` : ""}</small></span>
-        <span class="r">${x.ended || soon(x.until) ? `<button class="btn secondary small" type="button" data-renew>Renouveler</button>` : ""}
-          <button class="icon-btn" type="button" data-del aria-label="Retirer ${esc(x.bank)}">${shIcon("trash")}</button></span></li>`).join("")}</ul>
-      <p class="muted small">${s.last_sync ? `Dernière lecture : ${new Date(s.last_sync).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. ` : ""}Lecture toutes les 6 heures.
-        ${s.error ? `<br><span class="neg">${esc(s.error)}</span>` : ""}</p>
-      <div class="actions"><button class="btn secondary small" type="button" id="bk2_sync">${shIcon("sync")}Actualiser maintenant</button></div>` : ""}
-    <h3 class="cd-h3">${s.sessions.length ? "Ajouter une banque" : "Choisis ta banque"}</h3>
-    <form class="cd-form bk2-add" id="bk2_add" autocomplete="off">
-      <label>Pays<select id="bk2_c" class="bu-sel">${BK2_COUNTRIES.map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
-      <label>Banque<input id="bk2_b" list="bk2_bl" placeholder="Chargement…" required><datalist id="bk2_bl"></datalist></label>
-      <button class="btn" type="submit">Se connecter</button></form>
-    <div id="bk2_go"></div>
-    <p class="actions"><button class="btn secondary small" type="button" id="bk2_forget">Oublier l'application</button></p>`;
+  const home = (state.profile || {}).country, add = `<form class="rg-f" id="bk2_add" autocomplete="off">
+      <label>Pays<select id="bk2_c">${BK2_COUNTRIES.map(([k, l]) => `<option value="${k}" ${k === home ? "selected" : ""}>${l}</option>`).join("")}</select></label>
+      <label class="grow">Banque<input id="bk2_b" list="bk2_bl" placeholder="Chargement…" required><datalist id="bk2_bl"></datalist></label>
+      <button class="btn" type="submit">Se connecter</button></form>`;
+  box.innerHTML = `${bk2Same(s.same)}
+    ${s.sessions.length ? `<ul class="rg-l">${s.sessions.map((x) => `<li data-ses="${esc(x.id)}" data-bank="${esc(x.bank)}" data-country="${esc(x.country)}"><div class="rg-r">${shIcon("bank")}
+        <span class="t"><span translate="no">${esc(x.bank)}</span><small>${x.accounts.length ? `<span translate="no">${x.accounts.map(esc).join(", ")}</span>` : "<span>aucun compte</span>"}${x.until ? ` · <span ${x.ended ? `class="neg"` : ""}>${x.ended ? "accord terminé" : `accord jusqu'au ${cdDate(x.until)}`}</span>` : ""}</small></span>
+        ${x.ended || soon(x.until) ? `<button class="btn small" type="button" data-renew>Renouveler</button>` : ""}
+        <button class="icon-btn" type="button" data-del aria-label="Retirer ${esc(x.bank)}">${shIcon("trash")}</button></div></li>`).join("")}</ul>
+      <div id="bk2_go"></div>
+      ${s.error ? `<p class="neg small">${esc(s.error)}</p>` : ""}
+      <p class="muted small">${s.last_sync ? `Dernière lecture : ${new Date(s.last_sync).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. ` : ""}Lecture toutes les 6 heures.</p>
+      <div class="actions"><button class="btn secondary small" type="button" id="bk2_sync">${shIcon("sync")}Actualiser maintenant</button></div>
+      ${rgMore("Ajouter une banque", add)}` : `<div class="card-h"><h2>Choisis ta banque</h2></div>${add}<div id="bk2_go"></div>`}
+    ${rgMore("Application Enable Banking", `<p class="muted small">Sans elle, Finanza ne lit plus tes banques. Les comptes restent, en saisie manuelle.</p>
+      <button class="btn secondary small" type="button" id="bk2_forget">Oublier l'application</button>`, s.app_name ? `<span translate="no">${esc(s.app_name)}</span>` : "")}`;
   const again = () => { bk2Section(box, done); if (done) done(); };
-  if (s.same.length && box.closest("details")) box.closest("details").open = true;
+  const outer = box.closest("details");
+  if (s.same.length && outer) outer.open = true;
   box.querySelectorAll(".bk2-same li").forEach((li) => li.querySelector("button").addEventListener("click", async (e) => {
     const old = li.querySelector("select").value;
     e.currentTarget.disabled = true;
@@ -115,9 +113,9 @@ async function bk2Section(box, done) {
     }, 3000);
   };
   box.querySelector("#bk2_add").addEventListener("submit", (e) => { e.preventDefault(); go(box.querySelector("#bk2_b").value.trim(), box.querySelector("#bk2_c").value); });
-  box.querySelectorAll(".bk2-ses li").forEach((li) => {
+  box.querySelectorAll("[data-ses]").forEach((li) => {
     li.querySelector("[data-del]").addEventListener("click", (e) => bkConfirm(e.currentTarget, "Retirer", async () => {
-      try { await api(`/bank/sessions/${encodeURIComponent(li.dataset.id)}`, { method: "DELETE" }); toast("Banque retirée. Les comptes restent, en saisie manuelle."); again(); }
+      try { await api(`/bank/sessions/${encodeURIComponent(li.dataset.ses)}`, { method: "DELETE" }); toast("Banque retirée. Les comptes restent, en saisie manuelle."); again(); }
       catch (err) { toast(err.message); }
     }));
     const rn = li.querySelector("[data-renew]");

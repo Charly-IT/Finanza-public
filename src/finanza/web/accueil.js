@@ -155,8 +155,8 @@ Object.assign(CD_DRAW, {
     const short = (d) => new Date(`${d}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", ...(d.slice(0, 4) === today.slice(0, 4) || days(d) < 300 ? {} : { year: "numeric" }) });
     const soon = (d) => d && days(d) >= 0 && days(d) <= 120;
     const ev = [
-      ...bank.same.map((x) => ({ icon: "wallet", t: "Un compte en double ?", s: x.name, href: "#/reglages/comptes", r: "à vérifier", rs: "" })),
-      ...bank.sessions.filter((x) => x.ended || (x.until && days(x.until) <= 14)).map((x) => ({ icon: "sync", t: "Accord bancaire à renouveler", s: x.bank, href: "#/reglages/comptes",
+      ...bank.same.map((x) => ({ icon: "wallet", t: "Un compte en double ?", s: x.name, href: "#/reglages/banque", r: "à vérifier", rs: "" })),
+      ...bank.sessions.filter((x) => x.ended || (x.until && days(x.until) <= 14)).map((x) => ({ icon: "sync", t: "Accord bancaire à renouveler", s: x.bank, href: "#/reglages/banque",
         r: x.until ? short(x.until) : "à faire", rs: x.ended ? "terminé" : ouIn(days(x.until)), d: x.ended ? "" : x.until })),
       ...accs.filter((a) => a.stale).map((a) => ({ icon: "sync", t: "Solde à mettre à jour", s: a.name, href: "#/reglages/comptes", r: "à faire", rs: a.date ? cdAge(a.age_days) : "" })),
       ...goals.filter((g) => g.date && !g.reached).sort((x, y) => (x.date < y.date ? -1 : 1)).map((g) => ({

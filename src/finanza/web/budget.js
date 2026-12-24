@@ -116,8 +116,9 @@ function buColumns(p, open) {
       <tbody translate="no">${p.head.map((r) => `<tr>${cols.map((j) => `<td>${esc(r[j] || "")}</td>`).join("")}</tr>`).join("")}</tbody></table></div>
     <label class="al-sw"><input type="checkbox" data-flip ${p.flip ? "checked" : ""}> Inverser le sens des montants</label></details>`;
 }
+const buAccounts = (l) => l.filter((a) => ["courant", "livret", "epargne"].includes(a.type));        // ceux dont la banque donne un relevé
 async function buImport(pane) {
-  const accs = (await api("/accounts")).filter((a) => ["courant", "livret", "epargne"].includes(a.type));
+  const accs = buAccounts(await api("/accounts")), auto = await api("/watch").catch(() => ({ rules: [] }));
   if (!pane.isConnected) return;
   const main = accs.filter((a) => a.type === "courant");
   pane.innerHTML = `<section class="card"><div class="card-h"><h2>Importer un relevé</h2></div>
@@ -128,8 +129,7 @@ async function buImport(pane) {
         <label class="btn secondary bk-file">${shIcon("up")}<span>Choisir le fichier</span><input type="file" id="bu_file" accept="${BU_FILES}" hidden></label>
       </form>
       <div id="bu_prev"></div></section>
-    <section class="card" id="bu_watch"></section>`;
-  buWatch(pane.querySelector("#bu_watch"), accs);
+    <section class="card" id="bu_watch"><ul class="rg-l">${rgLink("imports", "inbox", [auto.rules.length ? "Activés" : "Désactivés"])}</ul></section>`;
   buImports(pane);
   const box = pane.querySelector("#bu_prev"), acc = pane.querySelector("#bu_acc");
   let file = null, cols;                           // le relevé lu, et les colonnes désignées ; relu dès que l'on change l'un, les autres ou le compte
@@ -290,7 +290,7 @@ async function buCardData(b) {
   const s = await api("/budget/summary");
   if (!s.has_data) {
     b.innerHTML = `<div class="cd-empty bu-none"><p>Importe le relevé de ta banque pour suivre ton budget.</p>
-      <div class="dm-fill"><a class="btn secondary small" href="#/budget/importer">Importer un relevé</a><a class="btn secondary small" href="#/reglages/comptes">Relier ma banque</a></div></div>`;
+      <div class="dm-fill"><a class="btn secondary small" href="#/budget/importer">Importer un relevé</a><a class="btn secondary small" href="#/reglages/banque">Relier ma banque</a></div></div>`;
     return null;
   }
   return s;
@@ -333,52 +333,43 @@ Object.assign(CD_DRAW, {
 TOOLS.budget = { title: "Budget", icon: "wallet", render: buRender };
 
 
-/* Import automatique : dossier surveillé */
+/* Réglages › Imports automatiques : les relevés qui arrivent dans un dossier */
 async function buWatch(box, accs) {
   let w;
   try { w = await api("/watch"); } catch (e) { box.remove(); return; }
-  const fmt = (n) => `${n} opération${n > 1 ? "s" : ""}`;
-  box.innerHTML = `<div class="card-h"><h2>Import automatique</h2></div>
-    <p class="muted small bu-intro">Finanza surveille un dossier, par exemple Téléchargements. Chaque relevé qui y arrive est importé dans les 2 minutes,
-      et le solde du compte est mis à jour quand le relevé le donne. Les fichiers ne sont ni modifiés ni supprimés.</p>
-    ${w.rules.length ? `<ul class="list bu-wr">${w.rules.map((r) => `<li data-id="${r.id}"><span class="t">${esc(r.account_name)}<small>${esc(r.folder)}${r.pattern ? ` · fichiers contenant « ${esc(r.pattern)} »` : ""}</small></span>
-        <button class="icon-btn" type="button" data-del aria-label="Arrêter la surveillance">${shIcon("trash")}</button></li>`).join("")}</ul>
-      <div class="actions"><button class="btn secondary small" type="button" id="bu_wscan">${shIcon("sync")}Vérifier maintenant</button></div>` : ""}
-    <form class="cd-form bu-wf" id="bu_wf" autocomplete="off">
-      <label>Dossier<span class="bu-wdir"><input id="bu_wd" value="${esc(w.rules.length ? "" : w.downloads)}" placeholder="C:\\Users\\…\\Downloads" spellcheck="false" required>
-        <button class="btn secondary small" type="button" id="bu_wdl">Téléchargements</button></span></label>
-      <label>Compte<select id="bu_wa" class="bu-sel" required>${accs.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
-      <label>Nom du fichier contient<input id="bu_wp" maxlength="40" placeholder="Facultatif, ex. E0001234"></label>
-      <button class="btn" type="submit">Surveiller</button></form>
-    <div id="bu_wprev"></div>`;
-  if (!accs.length) { box.querySelector("#bu_wf").outerHTML = `<p class="muted small">Ajoute d'abord ton compte courant dans <a href="#/reglages/comptes">Réglages › Comptes</a>.</p>`; return; }
-  const again = () => buWatch(box, accs);
-  box.querySelector("#bu_wdl").addEventListener("click", () => { box.querySelector("#bu_wd").value = w.downloads; });
-  box.querySelectorAll(".bu-wr li").forEach((li) => li.querySelector("[data-del]").addEventListener("click", async () => {
-    try { await api(`/watch/${li.dataset.id}`, { method: "DELETE" }); again(); } catch (e) { toast(e.message); }
-  }));
-  const sc = box.querySelector("#bu_wscan");
+  const has = w.rules.length > 0, again = () => buWatch(box, accs), fmt = (n) => `${n} opération${n > 1 ? "s" : ""}`;
+  box.innerHTML = `<div class="card-h"><h2>Relevés de banque</h2>${has && accs.length ? `<button class="btn secondary small" type="button" id="bu_wnew">${shIcon("plus")}<span>Ajouter</span></button>` : ""}</div>
+    <p class="muted small">Chaque relevé qui arrive dans le dossier est importé dans les 2 minutes, avec le solde s'il y figure. Les fichiers ne sont ni modifiés ni supprimés.</p>
+    ${has ? `<ul class="rg-l">${w.rules.map((r) => `<li data-id="${r.id}"><div class="rg-r">${shIcon("inbox")}<span class="t"><span translate="no">${esc(r.account_name)}</span>
+        <small><span>Dossier</span> <span title="${esc(r.folder)}">${esc(rgDir(r.folder))}</span>${r.pattern ? ` · <span>fichiers contenant « ${esc(r.pattern)} »</span>` : ""}</small></span>
+        <button class="icon-btn" type="button" data-del aria-label="Arrêter la surveillance">${shIcon("trash")}</button></div></li>`).join("")}</ul>` : ""}
+    ${!accs.length ? `<p class="muted small">Ajoute d'abord ton compte courant dans <a href="#/reglages/comptes">Réglages › Comptes</a>.</p>` : `
+    <form class="rg-f" id="bu_wf" autocomplete="off" ${has ? "hidden" : ""}>
+      <label>Compte<select id="bu_wa" required>${accs.map((a) => `<option value="${a.id}">${esc(a.name)}</option>`).join("")}</select></label>
+      <button class="btn" type="submit">Activer</button>
+      ${rgMore("Dossier et fichiers", `<div class="rg-f"><label class="wide">Dossier<input id="bu_wd" value="${esc(w.downloads)}" spellcheck="false" required></label>
+        <label>Nom du fichier contient<input id="bu_wp" maxlength="40" placeholder="Facultatif, ex. E0001234"></label></div>`, `<span id="bu_wv">${esc(rgDir(w.downloads))}</span>`)}</form>
+    <div id="bu_wprev"></div>`}
+    ${has ? `<div class="actions"><button class="btn secondary small" type="button" id="bu_wscan">${shIcon("sync")}Vérifier maintenant</button></div>` : ""}`;
+  box.querySelectorAll("li[data-id]").forEach((li) => bkConfirm(li.querySelector("[data-del]"), "Arrêter ?", async () => { await api(`/watch/${li.dataset.id}`, { method: "DELETE" }); again(); }));
+  const sc = box.querySelector("#bu_wscan"), nw = box.querySelector("#bu_wnew"), f = box.querySelector("#bu_wf");
   if (sc) sc.addEventListener("click", async () => {
     sc.disabled = true;
-    try { const r = await send("/watch/scan", "POST"); buImports($("#bu_pane")); toast(r.added ? `${fmt(r.added)} importée${r.added > 1 ? "s" : ""}.` : "Aucun nouveau relevé."); again(); } catch (e) { toast(e.message); sc.disabled = false; }
+    try { const r = await send("/watch/scan", "POST"); toast(r.added ? `${fmt(r.added)} importée${r.added > 1 ? "s" : ""}.` : "Aucun nouveau relevé."); again(); } catch (e) { toast(e.message); sc.disabled = false; }
   });
-  box.querySelector("#bu_wf").addEventListener("submit", async (e) => {
+  if (nw) nw.addEventListener("click", () => { f.hidden = !f.hidden; });
+  if (f) box.querySelector("#bu_wd").addEventListener("change", (e) => { box.querySelector("#bu_wv").textContent = rgDir(e.target.value); });
+  if (f) f.addEventListener("submit", async (e) => {
     e.preventDefault();
     const body = { folder: box.querySelector("#bu_wd").value, account: box.querySelector("#bu_wa").value, pattern: box.querySelector("#bu_wp").value };
     const pv = box.querySelector("#bu_wprev");
+    const go = async (existing) => { try { await send("/watch", "POST", { ...body, existing }); toast("Import automatique activé."); again(); } catch (err) { toast(err.message); } };
     let p;
     try { p = await send("/watch/preview", "POST", body); } catch (err) { pv.innerHTML = `<p class="neg small">${esc(err.message)}</p>`; return; }
-    pv.innerHTML = `<div class="bu-pv">${p.files.length ? `<p>${p.files.length} relevé${p.files.length > 1 ? "s" : ""} déjà dans ce dossier :</p>
-        <ul class="list bu-wl">${p.files.slice(0, 5).map((f) => `<li><span class="t"><span translate="no">${esc(f.name)}</span><small>du ${cdDate(f.from)} au ${cdDate(f.to)}</small></span><span class="r small">${fmt(f.rows)}</span></li>`).join("")}</ul>
-        <label class="al-sw"><input type="checkbox" id="bu_wex"> Importer aussi ces relevés</label>`
-      : `<p class="muted small">Aucun relevé dans ce dossier pour l'instant : les prochains seront importés.</p>`}
-      <div class="actions"><button class="btn" type="button" id="bu_wgo">Confirmer</button><button class="btn secondary" type="button" id="bu_wx">Annuler</button></div></div>`;
-    pv.querySelector("#bu_wx").addEventListener("click", () => { pv.innerHTML = ""; });
-    pv.querySelector("#bu_wgo").addEventListener("click", async () => {
-      try {
-        await send("/watch", "POST", { ...body, existing: !!(pv.querySelector("#bu_wex") || {}).checked });
-        toast("Dossier surveillé."); again();
-      } catch (err) { toast(err.message); }
-    });
+    if (!p.files.length) { go(false); return; }
+    pv.innerHTML = `<div class="bu-pv"><p>${p.files.length} relevé${p.files.length > 1 ? "s" : ""} déjà dans ce dossier :</p>
+        <ul class="list bu-wl">${p.files.slice(0, 5).map((x) => `<li><span class="t"><span translate="no">${esc(x.name)}</span><small>du ${cdDate(x.from)} au ${cdDate(x.to)}</small></span><span class="r small">${fmt(x.rows)}</span></li>`).join("")}</ul>
+      <div class="actions"><button class="btn" type="button" data-w="1">Les importer aussi</button><button class="btn secondary" type="button" data-w="">Seulement les prochains</button></div></div>`;
+    pv.querySelectorAll("[data-w]").forEach((b) => b.addEventListener("click", () => go(!!b.dataset.w)));
   });
 }

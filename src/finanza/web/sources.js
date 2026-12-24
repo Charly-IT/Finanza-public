@@ -16,60 +16,44 @@ const srName = (id) => ((SR.list || []).find((s) => s.id === id) || {}).name || 
 const srOn = (id) => !!((SR.list || []).find((s) => s.id === id) || {}).installed;
 
 async function srInstall(id, btn) {
-  if (btn) { btn.disabled = true; btn.textContent = "Installation…"; }
+  if (btn) { btn.disabled = true; btn.textContent = "Activation…"; }
   try {
     const s = await send(`/sources/${id}`, "POST");
-    toast(`${s.name} installée.`);
+    toast(`${s.name} activée.`);
     await srLoad();
     return true;
-  } catch (e) { toast(e.message); if (btn) { btn.disabled = false; btn.textContent = "Installer"; } return false; }
+  } catch (e) { toast(e.message); if (btn) { btn.disabled = false; btn.textContent = "Activer"; } return false; }
 }
 
-/* Une ligne du catalogue (Réglages et mise en route) */
-function srItem(s, full = true) {
-  const needs = s.needs.filter((n) => !srOn(n));
-  const state = s.installed
-    ? s.last_error && (s.error_at || 0) > (s.last_ok || 0) ? `<span class="pill gd-sk">Erreur</span>` : ""
-    : "";
-  return `<li class="sr-item ${s.installed ? "on" : ""}" data-sr="${s.id}">
-    <div class="sr-top"><span class="gd-pi">${shIcon(SR_ICON[s.category] || "globe")}</span>
-      <span class="gd-pt"><b>${esc(s.name)}</b><small>${esc(s.category)} · ${esc(s.site)}</small></span>${state}
-      ${s.installed ? `<button class="btn secondary small" type="button" data-sr-off="${s.id}">Désinstaller</button>`
-        : `<button class="btn small" type="button" data-sr-on="${s.id}">Installer</button>`}</div>
-    <p class="sr-desc">${esc(s.desc)}</p>
-    ${full ? `<ul class="sr-gives">${s.gives.map((g) => `<li>${shIcon("check")}${esc(g)}</li>`).join("")}</ul>
-      <p class="sr-sends"><b>Envoyé :</b> ${esc(s.sends)}</p>` : ""}
-    ${needs.length ? `<p class="sr-need">Utilise aussi ${needs.map((n) => `<b>${esc(srName(n))}</b>`).join(", ")} pour les prix.</p>` : ""}
-    ${s.installed && full ? `<p class="sr-track">Installée ${srAgo(s.installed_at)} · ${!s.calls ? "pas encore utilisée" : s.last_ok ? `dernier appel réussi ${srAgo(s.last_ok)} · ${s.calls} appel${s.calls > 1 ? "s" : ""}` : "aucun appel réussi"}
-      ${s.last_error && (s.error_at || 0) > (s.last_ok || 0) ? `<br><span class="neg">${esc(s.last_error)} (${srAgo(s.error_at)})</span>` : ""}</p>` : ""}
-  </li>`;
-}
-function srWire(root, redraw) {
-  root.querySelectorAll("[data-sr-on]").forEach((b) => b.addEventListener("click", async () => {
-    const s = SR.list.find((x) => x.id === b.dataset.srOn);
-    const ok = await srInstall(s.id, b);
-    for (const n of ok ? s.needs.filter((x) => !srOn(x)) : []) await srInstall(n);     // la source des prix vient avec
-    redraw();
-  }));
-  root.querySelectorAll("[data-sr-off]").forEach((b) => b.addEventListener("click", async () => {
-    try { await api(`/sources/${b.dataset.srOff}`, { method: "DELETE" }); await srLoad(); toast("Source désinstallée."); redraw(); }
-    catch (e) { toast(e.message); }
-  }));
-}
-
-/* ---------- Réglages › Sources ---------- */
-async function setSources(pane, cat = "") {
-  try { await srLoad(); } catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+/* ---------- Réglages › Sources de données ---------- */
+async function setSources(pane) {
+  try { await srLoad(); } catch (e) { rgFail(pane, e); return; }
   if (!pane.isConnected) return;
-  const cats = [...new Set(SR.list.map((s) => s.category))];
-  const shown = SR.list.filter((s) => !cat || s.category === cat);
-  const n = SR.list.filter((s) => s.installed).length;
-  pane.innerHTML = `<section class="card"><div class="card-h"><h2>Sources de données</h2><span class="more">${n} installée${n > 1 ? "s" : ""} sur ${SR.list.length}</span></div>
-      <p class="muted small sr-intro">Des services gratuits, sans compte ni clé. Rien n'est contacté tant que tu n'installes pas une source ; tes montants ne sont jamais envoyés.</p>
-      <div class="chips">${["", ...cats].map((c) => `<button class="chip" type="button" data-cat="${esc(c)}" aria-pressed="${c === cat}">${c ? esc(c) : "Toutes"}</button>`).join("")}</div>
-      <ul class="sr-list">${shown.map((s) => srItem(s)).join("")}</ul></section>`;
-  pane.querySelectorAll("[data-cat]").forEach((b) => b.addEventListener("click", () => setSources(pane, b.dataset.cat)));
-  srWire(pane, () => setSources(pane, cat));
+  const chain = SR.list.filter((s) => s.category === "Blockchain");      // un service par réseau : ils ne servent qu'à qui suit une adresse
+  const row = (s) => {
+    const bad = s.installed && s.last_error && (s.error_at || 0) > (s.last_ok || 0), needs = s.needs.map(srName);
+    return `<li><div class="rg-r sr-r"><details><summary><span class="t">${esc(s.name)}<small>${esc(s.desc)}</small>${bad ? `<small class="neg">${esc(s.last_error)} (${srAgo(s.error_at)})</small>` : ""}</span></summary>
+        <dl class="mc-dl sr-dl"><div><dt>Sert à</dt><dd>${s.gives.map((g) => `<span>${esc(g)}</span>`).join("<br>")}</dd></div><div><dt>Envoyé</dt><dd>${esc(s.sends)}</dd></div>
+          ${needs.length ? `<div><dt>Utilise aussi</dt><dd>${esc(needs.join(", "))}</dd></div>` : ""}
+          ${s.installed ? `<div><dt>Dernier appel réussi</dt><dd>${srAgo(s.last_ok)}</dd></div>` : ""}<div><dt>Site</dt><dd translate="no">${esc(s.site)}</dd></div></dl></details>
+      <input type="checkbox" role="switch" class="sw" data-sr="${s.id}" aria-label="${esc(s.name)}" ${s.installed ? "checked" : ""}></div></li>`;
+  };
+  pane.innerHTML = `<section class="card"><p class="muted small">Des services gratuits, sans compte ni clé. Tes montants ne sont jamais envoyés, et une source coupée n'est plus contactée.</p>
+    <ul class="rg-l">${SR.list.filter((s) => s.category !== "Blockchain").map(row).join("")}</ul>
+    ${rgMore("Adresses crypto publiques", `<ul class="rg-l">${chain.map(row).join("")}</ul>`, `${chain.filter((s) => s.installed).length} sur ${chain.length}`)}</section>`;
+  pane.querySelectorAll("[data-sr]").forEach((c) => c.addEventListener("change", async () => {
+    const s = SR.list.find((x) => x.id === c.dataset.sr);
+    c.disabled = true;
+    if (c.checked) {
+      const ok = await srInstall(s.id);
+      for (const n of ok ? s.needs.filter((x) => !srOn(x)) : []) await srInstall(n);      // la source des prix vient avec
+    } else {
+      try { await api(`/sources/${s.id}`, { method: "DELETE" }); await srLoad(); } catch (e) { toast(e.message); }
+    }
+    c.disabled = false;
+    pane.querySelectorAll("[data-sr]").forEach((x) => { x.checked = srOn(x.dataset.sr); });
+    pane.querySelector(".rg-more .rg-v").textContent = `${chain.filter((x) => srOn(x.id)).length} sur ${chain.length}`;
+  }));
 }
 
 /* ---------- cartes de données ---------- */
@@ -91,7 +75,7 @@ async function srCardData(b, what) {
   if (!SR.list) await srLoad();
   if (!srOn(meta.src)) {
     b.innerHTML = `<div class="cd-empty"><p>Cette carte utilise la source ${esc(srName(meta.src))}.</p>
-      <button class="btn secondary small" type="button" data-inst="${meta.src}">Installer ${esc(srName(meta.src))}</button></div>`;
+      <button class="btn secondary small" type="button" data-inst="${meta.src}">Activer ${esc(srName(meta.src))}</button></div>`;
     b.querySelector("[data-inst]").addEventListener("click", async (e) => { if (await srInstall(meta.src, e.currentTarget)) render(); });
     return null;
   }
@@ -149,7 +133,7 @@ async function srLinkSection(a, box, redraw) {
   const lines = auto.lines || [];
   box.innerHTML = `<h3 class="cd-h3">Suivi automatique</h3>
     ${!srOn(srcId) ? `<div class="cd-empty"><p>Relie ce compte à ${esc(srName(srcId))} : indique tes ${kind === "crypto" ? "cryptos" : "titres"} et leur quantité, le solde se calcule tout seul.</p>
-        <button class="btn secondary small" type="button" id="sl_inst">Installer ${esc(srName(srcId))}</button></div>` : `
+        <button class="btn secondary small" type="button" id="sl_inst">Activer ${esc(srName(srcId))}</button></div>` : `
       <p class="muted small">${a.linked ? auto.error ? `<span class="neg">${esc(auto.error)}</span>` : auto.at ? `Solde calculé ${srAgo(auto.at)}.` : "Calcul au prochain affichage."
         : `Ajoute tes ${kind === "crypto" ? "cryptos" : "titres"} : le solde se calculera tout seul et s'ajoutera à l'historique.`}</p>
       ${pos.length || lines.length ? `<ul class="list sr-pos">${(lines.length ? lines : pos).map((p) => { const own = p.kind && pos.find((x) => x.symbol === p.symbol); return `<li><span class="t">${esc(p.name || p.symbol)}<small>${esc(p.symbol)} · ${srNum(p.qty, p.qty % 1 ? 6 : 0)}${p.price != null ? ` × ${srNum(p.price)} ${esc(p.currency)}` : ""}</small>

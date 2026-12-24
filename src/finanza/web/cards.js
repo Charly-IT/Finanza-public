@@ -250,27 +250,29 @@ async function cdAddSubmit(f, idp = "ac") {
 
 async function setAccounts(pane) {
   await cdProfile();
-  let accs, T;
-  try { [accs, T] = await Promise.all([api("/accounts?archived=true"), cdTypes()]); }
-  catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  let accs, T, h;
+  try { [accs, T, h] = await Promise.all([api("/accounts?archived=true"), cdTypes(), api("/reglages")]); }
+  catch (e) { rgFail(pane, e); return; }
   if (!pane.isConnected) return;
   const act = accs.filter((a) => !a.archived), arch = accs.filter((a) => a.archived);
   const row = (a) => `<li><button type="button" class="cd-row" data-open="${esc(a.id)}">
       <span class="t">${esc(a.name)}<small>${esc(a.type_label)}${a.institution ? ` · ${esc(a.institution)}` : ""}${a.bank ? " · banque" : a.linked ? " · auto" : ""}</small></span>
       <span class="r"><b>${a.balance == null ? "—" : cdMoney(a.group === "dettes" ? -a.balance : a.balance)}</b>
         <small class="${a.stale ? "cd-old" : ""}">${a.date ? `${cdDate(a.date)}` : "aucun solde"}</small></span>
-      ${shIcon("arrow")}</button></li>`;
-  pane.innerHTML = `<section class="card"><div class="card-h"><h2>Ajouter un compte</h2></div>${cdAddForm(T)}</section>
-    <section class="card" id="bk2_box"></section>
-    <section class="card"><div class="card-h"><h2>Mes comptes</h2><span class="more">${act.length}</span></div>
-      ${act.length ? `<ul class="list cd-accs">${act.map(row).join("")}</ul>` : `<p class="empty">Aucun compte pour l'instant.</p>`}</section>
-    ${arch.length ? `<section class="card"><div class="card-h"><h2>Archivés</h2></div><ul class="list cd-accs">${arch.map(row).join("")}</ul></section>` : ""}`;
+      ${shIcon("next")}</button></li>`;
+  pane.innerHTML = `<section class="card"><div class="card-h"><h2>${act.length ? "Mes comptes" : "Ajouter un compte"}</h2>
+      ${act.length ? `<button class="btn secondary small" type="button" id="ac_new" aria-expanded="false" aria-controls="ac_add">${shIcon("plus")}<span>Ajouter</span></button>` : ""}</div>
+      <div id="ac_add" ${act.length ? "hidden" : ""}>${cdAddForm(T)}</div>
+      ${act.length ? `<ul class="list cd-accs">${act.map(row).join("")}</ul>` : ""}
+      ${arch.length ? rgMore("Comptes archivés", `<ul class="list cd-accs">${arch.map(row).join("")}</ul>`) : ""}</section>
+    <section class="card"><ul class="rg-l">${rgLink("banque", "bank", rgBank(h), !h.bank_check && h.banks.length === 1)}</ul></section>`;
+  const nw = pane.querySelector("#ac_new"), box = pane.querySelector("#ac_add");
+  if (nw) nw.addEventListener("click", () => { box.hidden = !box.hidden; nw.setAttribute("aria-expanded", String(!box.hidden)); if (!box.hidden) box.querySelector("input").focus(); });
   pane.querySelector("#ac_f").addEventListener("submit", async (e) => {
     e.preventDefault();
     try { await cdAddSubmit(e.target); toast("Compte ajouté."); setAccounts(pane); } catch (err) { toast(err.message); }
   });
   pane.querySelectorAll("[data-open]").forEach((b) => b.addEventListener("click", () => cdAccount(b.dataset.open, () => setAccounts(pane))));
-  if (typeof bk2Section === "function") bk2Section(pane.querySelector("#bk2_box"), null);
 }
 
 /* Fiche d'un compte : nouveau solde, historique, modification, archivage, suppression */

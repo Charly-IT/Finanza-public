@@ -85,3 +85,5 @@ ia.py | ¤ Opération :
 # erreur interne et en-tête d'une requête
 logos.py | CoinGecko indisponible
 pays.py | User-Agent
+# rangement interne des sources : jamais affiché
+sources.js | Blockchain

@@ -6,13 +6,13 @@ const ouDay = (d) => new Date(`${d}T12:00:00`).toLocaleDateString("fr-FR", { day
 const ouIn = (n) => (n === 0 ? "aujourd'hui" : n === 1 ? "demain" : n < 0 ? "passé" : n < 60 ? `dans ${n} jours` : `dans ${Math.round(n / 30.4)} mois`);
 const ouFact = (k, v, cls = "") => `<div><span>${k}</span><b class="${cls}">${v}</b></div>`;
 const ouTitle = (t) => { $("#sh-title").textContent = t; document.title = `${t} · Finanza`; };
-const ouErr = (el, e) => { el.innerHTML = `<div class="cd-empty"><p>${esc(e.message)}</p>${/installée/.test(e.message) ? `<a class="btn secondary small" href="#/reglages/sources">Voir les sources</a>` : ""}</div>`; };
+const ouErr = (el, e) => { el.innerHTML = `<div class="cd-empty"><p>${esc(e.message)}</p>${/désactivée/.test(e.message) ? `<a class="btn secondary small" href="#/reglages/sources">Voir les sources</a>` : ""}</div>`; };
 const ouGrid = (app) => { if (typeof fzgApply === "function") fzgApply(app); };
 const ouTxt = (s) => esc(s).replace(/§([\d.]+)§/g, (_m, v) => cdMoney(+v, { dec: 0 }));       // montants du serveur, dans la devise affichée
 const ouV = (f, n) => f.querySelector(`[name=${n}]`).value;
 
-/* Champ « titre » avec propositions : renvoie le symbole choisi dans data-sym */
-function ouPick(input, kind = "") {
+/* Champ « titre » avec propositions : renvoie le symbole choisi dans data-sym. kind() dit s'il faut chercher parmi les cryptos */
+function ouPick(input, kind = () => "") {
   const wrap = input.closest(".ou-pick"), box = document.createElement("ul");
   box.className = "an-sugg"; box.hidden = true; wrap.appendChild(box);
   let t = 0, seq = 0;
@@ -21,19 +21,28 @@ function ouPick(input, kind = "") {
     const v = input.value.trim();
     if (v.length < 2) { box.hidden = true; return; }
     t = setTimeout(async () => {
-      const my = ++seq;
+      const my = ++seq, k = kind();
       let r;
-      try { r = await api(`/sources/search?q=${encodeURIComponent(v)}`); } catch (e) { r = []; toast(e.message); }
+      try { r = await api(`/sources/search?kind=${k}&q=${encodeURIComponent(v)}`); } catch (e) { r = []; toast(e.message); }
       if (my !== seq) return;
-      box.innerHTML = r.map((x) => `<li><a href="#" data-s="${esc(x.symbol)}" data-n="${esc(x.name)}">${lgIcon("stock", x.symbol, x.name)}<span class="an-sn">${esc(x.name)}</span><small>${esc(x.symbol)}</small></a></li>`).join("") || `<li class="muted small">Aucun résultat.</li>`;
+      box.innerHTML = r.map((x) => `<li><a href="#" data-s="${esc(x.symbol)}" data-n="${esc(x.name)}">${lgIcon(k === "crypto" ? k : "stock", x.symbol, x.name)}<span class="an-sn">${esc(x.name)}</span><small>${esc(x.symbol)}</small></a></li>`).join("") || `<li class="muted small">Aucun résultat.</li>`;
       box.hidden = false;
     }, 250);
   });
+  const pick = (a) => { input.value = a.dataset.n; input.dataset.sym = a.dataset.s; input.dataset.name = a.dataset.n; box.hidden = true; };
   box.addEventListener("click", (e) => {
     const a = e.target.closest("[data-s]");
     if (!a) return;
+    e.preventDefault(); e.stopPropagation(); pick(a);
+  });
+  input.addEventListener("keydown", (e) => {                 // flèches pour choisir, Entrée pour valider, Échap pour fermer
+    const l = [...box.querySelectorAll("[data-s]")], i = l.findIndex((a) => a.classList.contains("on")), way = { ArrowDown: 1, ArrowUp: -1 }[e.key];
+    if (box.hidden || !l.length) return;
+    if (way) { const n = i < 0 ? (way > 0 ? 0 : l.length - 1) : (i + way + l.length) % l.length; l.forEach((a, k) => a.classList.toggle("on", k === n)); l[n].scrollIntoView({ block: "nearest" }); }
+    else if (e.key === "Enter") pick(l[Math.max(i, 0)]);
+    else if (e.key === "Escape") box.hidden = true;
+    else return;
     e.preventDefault(); e.stopPropagation();
-    input.value = a.dataset.n; input.dataset.sym = a.dataset.s; input.dataset.name = a.dataset.n; box.hidden = true;
   });
   input.addEventListener("blur", () => setTimeout(() => { box.hidden = true; }, 200));
 }
@@ -182,14 +191,11 @@ async function ouPay(app, _r, data) {
   if (!app.isConnected) return;
   app.innerHTML = `<div class="topline"><h1>Paie</h1><span class="spacer"></span><label class="btn bk-file">${shIcon("up")}<span>Ajouter une fiche de paye</span><input type="file" id="ou_pf" accept=".pdf,application/pdf" multiple hidden></label></div>
     <div id="ou_pform"></div><div class="dash" id="ou_grid">
-    <section class="card" data-k="ou-net" data-w="8"><div class="card-h"><h2>Salaire net</h2>${l ? `<span class="more">${esc(ouMonth(l.month))}</span>` : ""}</div>
+    <section class="card" data-k="ou-net" data-w="12"><div class="card-h"><h2>Salaire net</h2>${l ? `<span class="more">${esc(ouMonth(l.month))}</span>` : ""}</div>
       ${l ? `<div class="ou-hero"><b class="cd-big">${cdMoney(l.paid)}</b>${s.change_1y != null ? `<span class="${s.change_1y >= 0 ? "pos" : "neg"} small">${anPct(s.change_1y)} sur un an</span>` : ""}</div>
         ${s.series.length > 1 ? `<div id="ou_pc"></div>` : ""}<div class="dm-facts">${ouFact("Brut", cdMoney(l.gross || null))}${ouFact("Impôt retenu", cdMoney(l.tax || null))}${ouFact("Net sur brut", l.gross ? `${anNum((l.paid / l.gross) * 100, 0)} %` : "—")}</div>`
         : `<div class="cd-empty"><p>Ajoute une fiche de paye en PDF : Finanza y lit le brut, l'impôt retenu et le net versé. Le fichier est lu sur ce PC et n'est pas gardé.</p><button class="btn secondary small" type="button" id="ou_man">Saisir à la main</button></div>`}</section>
-    <section class="card" data-k="ou-auto" data-w="4"><div class="card-h"><h2>Lecture automatique</h2></div>
-      <label class="al-sw"><input type="checkbox" id="ou_pw" ${s.watch.on ? "checked" : ""}> Lire les nouvelles fiches de mon dossier</label>
-      <p class="muted small">Finanza regarde les PDF qui arrivent dans ce dossier et n'ajoute que les fiches de paye. Les autres sont ignorés : rien n'en est gardé.</p>
-      <form class="cd-form" id="ou_pd"><label>Dossier<input name="f" value="${esc(s.watch.folder)}" spellcheck="false" required></label><button class="btn secondary" type="submit">Enregistrer</button></form></section>
+    <section class="card" data-k="ou-auto" data-w="12"><ul class="rg-l">${rgLink("imports", "inbox", [s.watch.on ? "Activés" : "Désactivés"])}</ul></section>
     ${s.years.length ? `<section class="card" data-k="ou-years" data-w="12"><div class="card-h"><h2>Par année</h2></div><div class="ou-tw"><table class="ou-tab"><thead><tr><th>Année</th><th>Mois</th><th>Brut</th><th>Impôt retenu</th><th>Net versé</th></tr></thead>
       <tbody>${s.years.map((y) => `<tr><td>${y.year}</td><td>${y.months}</td><td>${cdMoney(y.gross || null, { dec: 0 })}</td><td>${cdMoney(y.tax || null, { dec: 0 })}</td><td><b>${cdMoney(y.paid, { dec: 0 })}</b></td></tr>`).join("")}</tbody></table></div></section>
     <section class="card" data-k="ou-slips" data-w="12"><div class="card-h"><h2>Fiches</h2><span class="more">${s.slips.length}</span></div><ul class="list">${s.slips.map((x) => `<li><span class="t">${esc(ouMonth(x.month))}<small>${x.employer ? `${esc(x.employer)} · ` : ""}${x.gross ? `brut ${cdMoney(x.gross)}` : "brut non noté"}${x.auto ? " · lue toute seule" : ""}</small></span>
@@ -226,9 +232,6 @@ async function ouPay(app, _r, data) {
   app.querySelectorAll("#ou_man").forEach((b) => b.addEventListener("click", async () => { const d = await form({}); if (d) ouPay(app, _r, d); }));
   app.querySelectorAll("[data-e]").forEach((b) => b.addEventListener("click", async () => { const d = await form(s.slips.find((x) => x.id === b.dataset.e), b.dataset.e); if (d) ouPay(app, _r, d); }));
   app.querySelectorAll("[data-d]").forEach((b) => bkConfirm(b, "Supprimer ?", async () => ouPay(app, _r, await api(`/paie/${b.dataset.d}`, { method: "DELETE" }))));
-  const watch = async (body) => { try { ouPay(app, _r, await send("/paie/dossier", "PUT", body)); toast("Enregistré."); } catch (e) { toast(e.message); } };
-  $("#ou_pw").addEventListener("change", (e) => watch({ on: e.target.checked }));
-  $("#ou_pd").addEventListener("submit", (e) => { e.preventDefault(); watch({ folder: ouV(e.target, "f") }); });
   ouGrid(app);
 }
 CD_CATALOG.paie = { title: "Salaire net", desc: "Ton dernier salaire et son évolution, d'après tes fiches de paye.", icon: "brief", w: 4 };
@@ -237,6 +240,16 @@ CD_DRAW.paie = async (b) => {
   if (!s.last) { b.innerHTML = `<div class="cd-empty"><p>Ajoute une fiche de paye pour suivre ton salaire.</p><a class="btn secondary small" href="#/paie">Ajouter une fiche de paye</a></div>`; return; }
   b.innerHTML = `<div class="cd-big">${cdMoney(s.last.paid)}</div><p class="cd-sub">${esc(ouMonth(s.last.month))}${s.change_1y != null ? ` · <span class="${s.change_1y >= 0 ? "pos" : "neg"}">${anPct(s.change_1y)}</span> sur un an` : ""}</p>${s.series.length > 2 ? anSpark(s.series.map((x) => x.paid), true) : ""}`;
 };
+/* Réglages › Imports automatiques : le dossier où arrivent les fiches de paye */
+function ouPayWatch(box, w) {
+  box.innerHTML = `<div class="card-h"><h2>Fiches de paye</h2></div>
+    <p class="muted small">Les fiches de paye en PDF qui arrivent dans le dossier s'ajoutent toutes seules. Rien n'est gardé des autres fichiers.</p>
+    <ul class="rg-l"><li>${rgSwitch('id="ou_pw"', "Ajouter les nouvelles fiches", w.on)}</li></ul>
+    ${rgMore("Dossier", `<form class="rg-f" id="ou_pd"><label>Emplacement<input name="f" value="${esc(w.folder)}" spellcheck="false" required></label><button class="btn secondary" type="submit">Enregistrer</button></form>`, esc(rgDir(w.folder)))}`;
+  const save = async (body) => ouPayWatch(box, (await send("/paie/dossier", "PUT", body)).watch);
+  rgSave($("#ou_pw"), (on) => save({ on }));
+  $("#ou_pd").addEventListener("submit", async (e) => { e.preventDefault(); try { await save({ folder: ouV(e.target, "f") }); toast("Enregistré."); } catch (err) { toast(err.message); } });
+}
 TOOLS.paie = { title: "Paie", icon: "brief", render: ouPay };
 
 /* ================= Veille ================= */
@@ -364,48 +377,48 @@ function ouAiWire(el, redraw) {
 }
 async function setAI(pane) {
   let s;
-  try { s = await api("/ia"); } catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  try { s = await api("/ia"); } catch (e) { rgFail(pane, e); return; }
   if (!pane.isConnected) return;
-  pane.innerHTML = `<section class="card" id="ou_ia"><div class="card-h"><h2>IA locale</h2></div>
-      <p class="muted small bu-intro">Une petite IA gratuite (Ollama) qui tourne sur ce PC : tes données ne partent nulle part. Une fois installée, elle travaille seule : elle classe les opérations que tes règles ne reconnaissent pas et résume la veille chaque matin.</p>
+  pane.innerHTML = `<section class="card" id="ou_ia"><p>Une petite IA gratuite qui tourne sur ce PC. Elle classe les opérations que tes règles ne reconnaissent pas et résume la veille chaque matin. Tes données ne partent nulle part.</p>
       <div data-st>${ouAiBox(s)}</div>
-      ${s.ready ? `<label class="al-sw"><input type="checkbox" id="ou_ion" ${s.enabled ? "checked" : ""}> Travailler en arrière-plan</label>
-        <div class="actions"><button class="btn secondary small" type="button" id="ou_ic">Classer les opérations maintenant</button></div>` : ""}</section>
-    <section class="card"><div class="card-h"><h2>Modèle</h2></div><label class="ou-sel">Modèle utilisé<select id="ou_im" class="bu-sel">${s.choices.map((m) => `<option value="${m}" ${m === (s.model || s.recommended) ? "selected" : ""}>${m}${m === s.recommended ? " (conseillé pour ce PC)" : ""}</option>`).join("")}</select></label>
-      <p class="muted small">Un modèle plus gros comprend mieux mais demande plus de mémoire. Il se télécharge s'il manque.</p></section>`;
+      ${s.ready ? `<ul class="rg-l rg-sep"><li>${rgSwitch('id="ou_ion"', "Travailler en arrière-plan", s.enabled)}</li></ul>
+        <div class="actions"><button class="btn secondary small" type="button" id="ou_ic">Classer les opérations maintenant</button></div>` : ""}
+      ${s.ready || s.running ? rgMore("Changer de modèle", `<label class="ou-sel">Modèle utilisé<select id="ou_im">${s.choices.map((m) => `<option value="${m}" ${m === (s.model || s.recommended) ? "selected" : ""}>${m}${m === s.recommended ? " (conseillé pour ce PC)" : ""}</option>`).join("")}</select></label>
+        <p class="muted small">Un modèle plus gros comprend mieux mais demande plus de mémoire. Il se télécharge s'il manque.</p>`) : ""}</section>`;
   ouAiWire(pane, () => setAI(pane));
-  if ($("#ou_ion")) $("#ou_ion").addEventListener("change", async (e) => { try { await send("/ia", "PUT", { enabled: e.target.checked }); } catch (err) { toast(err.message); } });
+  if ($("#ou_ion")) rgSave($("#ou_ion"), (on) => send("/ia", "PUT", { enabled: on }));
   if ($("#ou_ic")) $("#ou_ic").addEventListener("click", async (e) => {
     const b = e.currentTarget; b.disabled = true; b.textContent = "Classement en cours…";
     try { const r = await send("/ia/classer", "POST"); toast(r.done ? `${r.done} opération${r.done > 1 ? "s" : ""} classée${r.done > 1 ? "s" : ""}.` : "Rien de plus à classer."); } catch (err) { toast(err.message); }
     setAI(pane);
   });
-  $("#ou_im").addEventListener("change", async (e) => { try { await send("/ia", "PUT", { model: e.target.value }); await send("/ia/installer", "POST"); setAI(pane); } catch (err) { toast(err.message); } });
+  if ($("#ou_im")) $("#ou_im").addEventListener("change", async (e) => { try { await send("/ia", "PUT", { model: e.target.value }); await send("/ia/installer", "POST"); setAI(pane); } catch (err) { toast(err.message); } });
   if (OU_JOB[s.job.state]) setTimeout(() => { if (pane.isConnected && $("#ou_ia")) setAI(pane); }, 2000);
 }
 
-/* ================= Réglages › Appareils : téléphone et autres PC ================= */
+/* ================= Réglages › Téléphone et autres PC ================= */
 async function setDevices(pane) {
   let s;
-  try { s = await api("/synchro"); } catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  try { s = await api("/synchro"); } catch (e) { rgFail(pane, e); return; }
   if (!pane.isConnected) return;
   const https = location.protocol === "https:", port = location.port || 8780;
-  pane.innerHTML = `<section class="card" id="ou_sy"><div class="card-h"><h2>Autres PC</h2>${s.on ? `<span class="pill ${s.error ? "gd-sk" : "gd-ok"}">${s.error ? "À vérifier" : "Synchronisé"}</span>` : ""}</div>
-      ${s.on ? `<p class="muted small">Dossier : <code>${esc(s.folder)}</code><br>${s.at ? `Dernier passage : ${new Date(s.at * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}. ` : ""}Finanza synchronise toutes les 2 minutes.</p>
-          ${s.error ? `<p class="neg small">${esc(s.error)}</p>` : ""}
-          <ul class="list"><li><span class="t">${esc(s.device)}<small>Ce PC</small></span></li>${s.peers.map((p) => `<li><span class="t">${esc(p.name)}<small>Vu le ${new Date(p.at * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</small></span></li>`).join("")}</ul>
-          <div class="actions"><button class="btn secondary small" type="button" id="ou_sn">${shIcon("sync")}Synchroniser maintenant</button><button class="btn secondary small" type="button" id="ou_so">Arrêter</button></div>`
-        : `<p class="muted small bu-intro">Garde les mêmes données sur plusieurs PC, sans compte ni serveur. Choisis un dossier déjà partagé entre eux (Syncthing, Google Drive, Dropbox, réseau…) et la même phrase secrète partout : Finanza y dépose un fichier chiffré que le service de partage ne peut pas lire.</p>
-          <form class="cd-form ou-sf" id="ou_sf" autocomplete="off"><label>Dossier partagé<input name="f" placeholder="C:\\Users\\…\\Partage" spellcheck="false" required></label>
-            <label>Phrase secrète (12 caractères au moins)<input name="p" type="password" minlength="12" autocomplete="new-password" required></label><button class="btn" type="submit">Activer</button></form><div id="ou_sm"></div>
-          <p class="muted small">Garde cette phrase : sans elle, le fichier est illisible. Le code, les clés de banque et de plateformes ne sont jamais copiés.</p>`}</section>
-    <section class="card"><div class="card-h"><h2>Téléphone et tablette</h2>${https ? `<span class="pill gd-ok">Adresse sécurisée</span>` : ""}</div>
+  pane.innerHTML = `<section class="card"><div class="card-h"><h2>Téléphone et tablette</h2>${https ? `<span class="pill gd-ok">Adresse sécurisée</span>` : ""}</div>
       ${https ? `<p>Tu utilises déjà l'adresse sécurisée <b>${esc(location.host)}</b>. Ajoute Finanza à l'écran d'accueil (Partager › Sur l'écran d'accueil), puis active ses notifications dans <a href="#/reglages/alertes">Alertes</a>.</p>`
-        : `<p class="muted small">Le téléphone affiche le Finanza de ce PC : rien à synchroniser, tout est à jour en direct. Le PC doit rester allumé.</p>
-          <ol class="ou-ol"><li>Installe <a href="https://tailscale.com/download" target="_blank" rel="noopener">Tailscale</a> (gratuit) sur ce PC et sur ton téléphone, avec le même compte.</li>
-            <li>Sur ce PC, ouvre un terminal et lance : <code>tailscale serve --bg ${esc(port)}</code> <button class="btn secondary small" type="button" id="ou_cp">Copier</button></li>
-            <li>Ouvre sur le téléphone l'adresse en <b>.ts.net</b> qui s'affiche, puis ajoute-la à l'écran d'accueil.</li></ol>
-          <p class="muted small">Seuls tes propres appareils peuvent ouvrir cette adresse, et ton code reste demandé.</p>`}</section>`;
+        : `<p>Le téléphone affiche le Finanza de ce PC, qui doit rester allumé.</p>
+          <ol class="rg-steps"><li><b>Installe Tailscale sur ce PC et sur ton téléphone</b><p>C'est gratuit. Utilise le même compte sur les deux.</p>
+              <a class="btn secondary small" href="https://tailscale.com/download" target="_blank" rel="noopener">Ouvrir Tailscale</a></li>
+            <li><b>Lance cette commande dans un terminal du PC</b><span class="rg-copy"><code>tailscale serve --bg ${esc(port)}</code><button class="btn secondary small" type="button" id="ou_cp">Copier</button></span></li>
+            <li><b>Ouvre sur le téléphone l'adresse en .ts.net qui s'affiche</b><p>Ajoute-la à l'écran d'accueil. Seuls tes appareils peuvent l'ouvrir, et ton code reste demandé.</p></li></ol>`}</section>
+    <section class="card" id="ou_sy"><div class="card-h"><h2>Autres PC</h2>${s.on ? `<span class="pill ${s.error ? "gd-sk" : "gd-ok"}">${s.error ? "À vérifier" : "Synchronisé"}</span>` : ""}</div>
+      ${s.on ? `${s.error ? `<p class="neg small">${esc(s.error)}</p>` : ""}
+          <ul class="rg-l"><li><div class="rg-r">${shIcon("pc")}<span class="t"><span translate="no">${esc(s.device)}</span></span><span class="rg-v">Ce PC</span></div></li>${s.peers.map((p) => `<li><div class="rg-r">${shIcon("pc")}<span class="t"><span translate="no">${esc(p.name)}</span><small>Vu le ${new Date(p.at * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}</small></span></div></li>`).join("")}</ul>
+          <p class="muted small">Dossier : <code>${esc(s.folder)}</code><br>${s.at ? `Dernier passage : ${new Date(s.at * 1000).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" })}. ` : ""}Finanza synchronise toutes les 2 minutes.</p>
+          <div class="actions"><button class="btn secondary small" type="button" id="ou_sn">${shIcon("sync")}Synchroniser maintenant</button><button class="btn secondary small" type="button" id="ou_so">Arrêter</button></div>`
+        : `<p>Garde les mêmes données sur plusieurs PC, sans compte ni serveur.</p>
+          ${rgMore("Synchroniser un autre PC", `<p class="muted small">Choisis un dossier déjà partagé entre tes PC (Syncthing, Google Drive, Dropbox, réseau…) et la même phrase secrète partout. Le fichier déposé est chiffré : le service de partage ne peut pas le lire.</p>
+          <form class="rg-f" id="ou_sf" autocomplete="off"><label class="wide">Dossier partagé<input name="f" placeholder="C:\\Users\\…\\Partage" spellcheck="false" required></label>
+            <label class="wide">Phrase secrète (12 caractères au moins)<input name="p" type="password" minlength="12" autocomplete="new-password" required></label><button class="btn" type="submit">Activer</button></form><div id="ou_sm"></div>
+          <p class="muted small">Garde cette phrase : sans elle, le fichier est illisible. Le code, les clés de banque et de plateformes ne sont jamais copiés.</p>`)}`}</section>`;
   const cp = $("#ou_cp");
   if (cp) cp.addEventListener("click", async () => { try { await navigator.clipboard.writeText(`tailscale serve --bg ${port}`); toast("Copié."); } catch { toast("Copie impossible : sélectionne le texte."); } });
   if (s.on) {
@@ -433,15 +446,11 @@ async function ouPhone(box) {
   let m;
   try { m = await api("/mobile"); } catch { box.remove(); return; }
   const can = "serviceWorker" in navigator && "PushManager" in window && location.protocol === "https:";
-  box.innerHTML = `<div class="card-h"><h2>Sur le téléphone</h2></div>
-    <p class="muted small bu-intro">Facultatif. Reçois les mêmes alertes sur ton téléphone.</p>
-    <h3 class="cd-h3">Dans l'app Finanza</h3>
-    ${m.devices.length ? `<ul class="list">${m.devices.map((d) => `<li><span class="t">${esc(d.name)}<small>Ajouté le ${new Date(d.at * 1000).toLocaleDateString("fr-FR")}</small></span><button class="icon-btn" type="button" data-f="${d.id}" aria-label="Retirer">${shIcon("trash")}</button></li>`).join("")}</ul>` : ""}
-    ${can ? `<button class="btn secondary small" type="button" id="ou_ps2">Activer sur cet appareil</button>` : `<p class="muted small">Ouvre Finanza depuis ton téléphone à son adresse sécurisée (<a href="#/reglages/appareils">Appareils</a>), puis reviens ici pour l'activer.</p>`}
-    <h3 class="cd-h3">Avec l'app ntfy</h3>
-    <label class="al-sw"><input type="checkbox" id="ou_nt" ${m.ntfy ? "checked" : ""}> Envoyer aussi par ntfy</label>
-    ${m.ntfy ? `<p class="small">Dans l'app gratuite <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a>, abonne-toi au canal <code>${esc(m.ntfy)}</code></p>
-      <label class="al-sw"><input type="checkbox" id="ou_nh" ${m.hide ? "checked" : ""}> Masquer les montants</label>` : `<p class="muted small">Sans adresse sécurisée ni compte. Les messages passent par le serveur ntfy.sh, montants masqués.</p>`}
+  box.innerHTML = `${m.devices.length ? `<ul class="rg-l">${m.devices.map((d) => `<li><div class="rg-r">${shIcon("device")}<span class="t"><span translate="no">${esc(d.name)}</span><small>Ajouté le ${new Date(d.at * 1000).toLocaleDateString("fr-FR")}</small></span><button class="icon-btn" type="button" data-f="${d.id}" aria-label="Retirer">${shIcon("trash")}</button></div></li>`).join("")}</ul>` : ""}
+    ${can ? `<button class="btn secondary small" type="button" id="ou_ps2">Activer sur cet appareil</button>` : `<p class="muted small">Ouvre Finanza depuis ton téléphone à son adresse sécurisée (<a href="#/reglages/appareils">Téléphone et autres PC</a>), puis reviens ici pour l'activer.</p>`}
+    <ul class="rg-l rg-sep"><li>${rgSwitch('id="ou_nt"', "Passer par l'app ntfy", !!m.ntfy, "Sans adresse sécurisée ni compte. Les messages passent par le serveur ntfy.sh, montants masqués.")}</li>
+      ${m.ntfy ? `<li>${rgSwitch('id="ou_nh"', "Masquer les montants", m.hide)}</li>` : ""}</ul>
+    ${m.ntfy ? `<p class="small">Dans l'app gratuite <a href="https://ntfy.sh" target="_blank" rel="noopener">ntfy</a>, abonne-toi au canal <code>${esc(m.ntfy)}</code></p>` : ""}
     ${m.ntfy || m.devices.length ? `<div class="actions"><button class="btn secondary small" type="button" id="ou_pt">Envoyer un essai</button></div>` : ""}`;
   const save = async (b) => { try { await send("/mobile", "PUT", b); ouPhone(box); } catch (e) { toast(e.message); } };
   $("#ou_nt", box).addEventListener("change", (e) => save({ ntfy: e.target.checked }));
@@ -462,17 +471,12 @@ async function ouPhone(box) {
   });
 }
 
-/* ================= Réglages › Pages : outils du menu ================= */
+/* ================= Réglages › Pages et menu : les outils ================= */
 const ouShown = (k) => (state.tools || {})[k] ?? !TOOLS[k].optional;
 function ouTools(pane) {
-  const box = document.createElement("section");
-  box.className = "card";
-  box.innerHTML = `<div class="card-h"><h2>Outils du menu</h2></div><ul class="list ou-tl">${Object.entries(TOOLS).map(([k, t]) => `<li><span class="gd-pi">${shIcon(t.icon)}</span><span class="t">${esc(t.title)}${t.desc ? `<small>${esc(t.desc)}</small>` : ""}</span>
-    <label class="al-sw"><input type="checkbox" data-tool="${k}" ${ouShown(k) ? "checked" : ""} aria-label="Afficher ${esc(t.title)}"></label></li>`).join("")}</ul>`;
-  pane.appendChild(box);
-  box.querySelectorAll("[data-tool]").forEach((c) => c.addEventListener("change", async () => {
-    try { state.tools = await send("/outils", "PUT", { [c.dataset.tool]: c.checked }); shBuild(); shHighlight("settings"); } catch (e) { toast(e.message); }
-  }));
+  pane.insertAdjacentHTML("beforeend", `<section class="card"><div class="card-h"><h2>Outils du menu</h2></div><ul class="rg-l">${Object.entries(TOOLS).map(([k, t]) =>
+    `<li>${rgSwitch(`data-tool="${k}"`, esc(t.title), ouShown(k), esc(t.desc || "")).replace(`<span class="t">`, `${shIcon(t.icon)}<span class="t">`)}</li>`).join("")}</ul></section>`);
+  pane.querySelectorAll("[data-tool]").forEach((c) => rgSave(c, async (on) => { state.tools = await send("/outils", "PUT", { [c.dataset.tool]: on }); shBuild(); shHighlight("settings"); }));
 }
 
 /* ================= Mise en route › Automatisations ================= */
@@ -480,9 +484,9 @@ const OU_GD = {
   async draw(p) {
     const [pay, u, ia] = await Promise.all([api("/paie"), api("/update").catch(() => ({ auto: true })), api("/ia")]);
     p.innerHTML = `<p class="gd-lead">Finanza travaille seul : soldes, classement, plan du mois, rappels d'impôts et sauvegardes sont déjà automatiques. Choisis le reste.</p>
-      <ul class="gd-checks ou-auto"><li><label class="al-sw"><input type="checkbox" id="oa_p" checked></label><span><b>Lire mes fiches de paye</b><small title="${esc(pay.watch.folder)}">Dès qu'un PDF arrive dans le dossier ${esc(pay.watch.folder.split(/[\\/]/).filter(Boolean).pop().replace(/^Downloads$/, "Téléchargements"))}. Les autres fichiers sont ignorés.</small></span></li>
-        <li><label class="al-sw"><input type="checkbox" id="oa_u" ${u.auto !== false ? "checked" : ""}></label><span><b>Installer les mises à jour</b><small>En arrière-plan, quand tu n'utilises pas Finanza.</small></span></li>
-        <li><label class="al-sw"><input type="checkbox" id="oa_i" ${ia.ready ? "checked disabled" : ""}></label><span><b>IA locale</b><small>${ia.ready ? "Déjà installée." : `Classe tes opérations et résume l'actualité, sur ce PC. Environ ${anNum(2 + ia.size_gb, 0)} Go à télécharger, en arrière-plan.`}</small></span></li></ul>`;
+      <ul class="gd-checks ou-auto"><li><span><b><label for="oa_p">Lire mes fiches de paye</label></b><small title="${esc(pay.watch.folder)}">Dès qu'un PDF arrive dans le dossier ${esc(rgDir(pay.watch.folder))}. Les autres fichiers sont ignorés.</small></span><input type="checkbox" role="switch" class="sw" id="oa_p" checked></li>
+        <li><span><b><label for="oa_u">Installer les mises à jour</label></b><small>En arrière-plan, quand tu n'utilises pas Finanza.</small></span><input type="checkbox" role="switch" class="sw" id="oa_u" ${u.auto !== false ? "checked" : ""}></li>
+        <li><span><b><label for="oa_i">IA locale</label></b><small>${ia.ready ? "Déjà installée." : `Classe tes opérations et résume l'actualité, sur ce PC. Environ ${anNum(2 + ia.size_gb, 0)} Go à télécharger, en arrière-plan.`}</small></span><input type="checkbox" role="switch" class="sw" id="oa_i" ${ia.ready ? "checked disabled" : ""}></li></ul>`;
   },
   async save(p) {
     await send("/paie/dossier", "PUT", { on: p.querySelector("#oa_p").checked });

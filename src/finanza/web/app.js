@@ -46,6 +46,17 @@ Object.assign(SH_ICONS, {
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   up: '<path d="M12 19V5M6 11l6-6 6 6"/>',
   down: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+  pc: '<path d="M3 5h18v11H3zM8.5 20h7M12 16v4"/>',
+  clock: '<path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-13.5V12l3 2"/>',
+  next: '<path d="m9 5 7 7-7 7"/>',
+  back: '<path d="m15 5-7 7 7 7"/>',
+  bank: '<path d="M3 9 12 4l9 5M4 10h16M5 10v9m4-9v9m6-9v9m4-9v9M3 20h18"/>',
+  user: '<path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8Zm-8 8a8 8 0 0 1 16 0"/>',
+  flag: '<path d="M6 21V4m0 1h12l-2.5 4L18 13H6"/>',
+  lang: '<path d="M3.5 5.5h9M8 3.5v2m2.8 0c-.6 4-3 6.8-6.8 8.5m1.8-5.5c1 2.4 3 4.4 5.7 5.5M12 20.5l4.3-10.5 4.2 10.5M13.6 17h5.4"/>',
+  box: '<path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6"/>',
+  chip: '<path d="M8 8h8v8H8zM10 3v5m4-5v5m-4 8v5m4-5v5M3 10h5m-5 4h5m8-4h5m-5 4h5"/>',
+  inbox: '<path d="M12 3v9.5M8.5 9l3.5 3.5L15.5 9M4 13.5h4a4 4 0 0 0 8 0h4V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/>',
 });
 const shIcon = (n) => `<svg class="fzi" viewBox="0 0 24 24" aria-hidden="true">${SH_ICONS[n] || ""}</svg>`;
 
@@ -102,7 +113,7 @@ function shSetTheme(id) {
 /* ---------- navigation : construite à partir des pages de l'utilisateur ---------- */
 function route() {
   const [a, b] = location.hash.replace(/^#\/?/, "").split("/");
-  if (a === "reglages") return { name: "settings", tab: b || "pages" };
+  if (a === "reglages") return { name: "settings", tab: b || "" };
   if (TOOLS[a]) return { name: `t-${a}`, tool: a, tab: b || "" };
   const pid = a === "p" && b ? b : (state.pages[0] || {}).id;
   return { name: `p-${pid}`, pid };
@@ -161,154 +172,6 @@ function renderPage(app, r) {
   cdRenderPage(app, p).catch((e) => { app.querySelector("#pg_grid").innerHTML = `<p class="empty">${esc(e.message)}</p>`; });
 }
 
-/* ---------- réglages ---------- */
-const SET_TABS = [["guide", "Mise en route"], ["pages", "Pages"], ["comptes", "Comptes"], ["sources", "Sources"], ["alertes", "Alertes"], ["ia", "IA locale"], ["appareils", "Appareils"], ["apparence", "Apparence"], ["profil", "Profil"], ["moncompte", "Mon compte"], ["securite", "Sécurité"], ["sauvegarde", "Sauvegarde"], ["maj", "Mises à jour"], ["aide", "Aide"]];
-async function renderSettings(app, r) {
-  $("#sh-title").textContent = "Réglages";
-  document.title = "Réglages · Finanza";
-  app.innerHTML = `<div class="topline"><h1>Réglages</h1></div>
-    <nav class="seg" role="tablist">${SET_TABS.filter(([k]) => k !== "moncompte" || state.comptes).map(([k, l]) => `<a href="#/reglages/${k}" role="tab" aria-selected="${k === r.tab}">${l}</a>`).join("")}</nav>
-    <div id="set_pane" class="set-pane"></div>`;
-  const pane = $("#set_pane"), cur = app.querySelector('.seg [aria-selected="true"]');
-  if (cur) cur.parentElement.scrollLeft = cur.offsetLeft - (cur.parentElement.clientWidth - cur.offsetWidth) / 2;       // onglet actif visible sur téléphone
-  if (r.tab === "apparence") return setTheme(pane);
-  if (r.tab === "profil") return setProfile(pane);
-  if (r.tab === "securite") return setSecurity(pane);
-  if (r.tab === "maj") return setUpdate(pane);
-  if (r.tab === "guide") return setGuide(pane);
-  if (r.tab === "comptes") return setAccounts(pane);
-  if (r.tab === "sources") return setSources(pane);
-  if (r.tab === "alertes") return setAlerts(pane);
-  if (r.tab === "aide") return setHelp(pane);
-  if (r.tab === "moncompte") return setMyAccount(pane);
-  if (r.tab === "ia") return setAI(pane);
-  if (r.tab === "appareils") return setDevices(pane);
-  if (r.tab === "sauvegarde") return setBackup(pane);
-  return setPages(pane);
-}
-
-const ICONS = { home: "Maison", wallet: "Portefeuille", trend: "Courbe", pie: "Répartition", coins: "Pièces", target: "Objectif",
-  cal: "Calendrier", list: "Liste", globe: "Monde", grid: "Grille", shield: "Bouclier", book: "Livre" };
-function setPages(pane) {
-  const ps = state.pages;
-  pane.innerHTML = `<section class="card"><div class="card-h"><h2>Pages</h2><span class="more">${ps.length}</span></div>
-    <ul class="list set-pages">${ps.map((p, i) => `<li data-id="${esc(p.id)}">
-      <select class="pg-icon" aria-label="Icône de ${esc(p.name)}">${Object.entries(ICONS).map(([ic, l]) => `<option value="${ic}"${ic === p.icon ? " selected" : ""}>${l}</option>`).join("")}</select>
-      <input class="pg-name" value="${esc(tr(p.name))}" maxlength="40" aria-label="Nom de la page">
-      <span class="pg-act"><button class="icon-btn" data-mv="-1" aria-label="Monter"${i === 0 ? " disabled" : ""}>${shIcon("up")}</button>
-      <button class="icon-btn" data-mv="1" aria-label="Descendre"${i === ps.length - 1 ? " disabled" : ""}>${shIcon("down")}</button>
-      <button class="icon-btn" data-del aria-label="Supprimer"${ps.length < 2 ? " disabled" : ""}>${shIcon("trash")}</button></span></li>`).join("")}</ul>
-    <form class="actions" id="pg_add"><input id="pg_new" maxlength="40" placeholder="Nom de la nouvelle page" aria-label="Nom de la nouvelle page">
-      <button class="btn" type="submit">${shIcon("plus")} Ajouter</button></form></section>
-    <section class="card" id="pg_def" hidden><div class="card-h"><h2>Tableaux de bord par défaut</h2></div>
-      <p class="muted">Accueil, Dépenses, Épargne, Placements et Patrimoine, avec leurs cartes. Seules les pages qui manquent sont ajoutées ;
-        une page du même nom restée vide reçoit ses cartes.</p>
-      <div class="actions"><button class="btn" type="button" id="pg_def_go">${shIcon("plus")} <span></span></button></div></section>`;
-  ouTools(pane);
-  api("/pages/defaults", { fresh: true }).then((d) => {
-    const box = pane.querySelector("#pg_def");
-    if (!box || !d.missing) return;
-    box.hidden = false;
-    box.querySelector("#pg_def_go span").textContent = d.missing > 1 ? `Ajouter les ${d.missing} tableaux de bord` : "Ajouter le tableau de bord";
-    box.querySelector("#pg_def_go").addEventListener("click", act(async () => {
-      const r = await send("/pages/defaults", "POST", {});
-      const n = r.added + r.filled;
-      toast(n > 1 ? `${n} tableaux de bord ajoutés.` : "Tableau de bord ajouté.");
-    }));
-  }).catch(() => {});
-  const reload = async () => { state.pages = await api("/pages"); shBuild(); setPages(pane); shHighlight("settings"); };
-  const act = (fn) => async (e) => { try { await fn(e); await reload(); } catch (err) { toast(err.message); } };
-  pane.querySelectorAll("li[data-id]").forEach((li) => {
-    const id = li.dataset.id;
-    li.querySelector(".pg-name").addEventListener("change", act((e) => send(`/pages/${id}`, "PUT", { name: e.target.value })));
-    li.querySelector(".pg-icon").addEventListener("change", act((e) => send(`/pages/${id}`, "PUT", { icon: e.target.value })));
-    li.querySelectorAll("[data-mv]").forEach((b) => b.addEventListener("click", act(() => {
-      const ids = ps.map((p) => p.id), i = ids.indexOf(id), j = i + +b.dataset.mv;
-      [ids[i], ids[j]] = [ids[j], ids[i]];
-      return send("/pages/order", "PUT", { ids });
-    })));
-    li.querySelector("[data-del]").addEventListener("click", act(() => {
-      const p = ps.find((x) => x.id === id);
-      if (!confirm(tr(`Supprimer la page « ${p.name} » et sa disposition ?`))) throw new Error("Rien n'a été supprimé.");
-      return api(`/pages/${id}`, { method: "DELETE" });
-    }));
-  });
-  $("#pg_add").addEventListener("submit", act(async (e) => {
-    e.preventDefault();
-    await send("/pages", "POST", { name: $("#pg_new").value, icon: "grid" });
-  }));
-}
-
-function setTheme(pane) {
-  const cur = shTheme();
-  pane.innerHTML = `<section class="card"><div class="card-h"><h2>Thème</h2><span class="src none">gardé sur cet appareil</span></div>
-    <div class="th-grid">${SH_THEMES.map((t) => `<button type="button" class="th-card" data-theme-pick="${t.id}" aria-pressed="${t.id === cur}">
-      <span class="th-prev" style="background:${t.sw[0]}"><i style="background:${t.sw[1]}"></i><i style="background:${t.sw[1]}"></i><b style="background:${t.sw[2]}"></b></span>
-      <span class="th-name">${esc(t.name)}</span></button>`).join("")}</div></section>`;
-  pane.querySelectorAll("[data-theme-pick]").forEach((b) => b.addEventListener("click", () => shSetTheme(b.dataset.themePick)));
-}
-
-async function setProfile(pane) {
-  const p = state.profile = await api("/profile"), pays = await api("/pays");
-  if (!pane.isConnected) return;
-  pane.innerHTML = `<section class="card"><div class="card-h"><h2>Profil</h2></div>
-    <form class="set-form" id="pf"><label for="pf_n">Prénom</label><input id="pf_n" maxlength="30" value="${esc(p.name)}">
-      <label for="pf_p">Pays</label><select id="pf_p" class="bu-sel">${pays.map((c) => `<option value="${c.code}" ${c.code === p.country ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
-      <label for="pf_c">Devise</label><input id="pf_c" maxlength="3" value="${esc(p.currency)}">
-      <label for="pf_l">Langue</label><select id="pf_l" class="bu-sel">${Object.entries(I18N_NAMES).map(([k, n]) => `<option value="${k}" ${p.lang === k ? "selected" : ""}>${n}</option>`).join("")}</select>
-      <div class="actions"><button class="btn" type="submit">Enregistrer</button></div></form></section>`;
-  $("#pf_p").addEventListener("change", async () => { const c = (await api("/pays")).find((x) => x.code === $("#pf_p").value); if (c) $("#pf_c").value = c.currency; });
-  $("#pf").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    try { state.profile = await send("/profile", "PUT", { name: $("#pf_n").value, country: $("#pf_p").value, currency: $("#pf_c").value, lang: $("#pf_l").value });
-      if (state.profile.lang !== (localStorage.getItem("fzLang") || "fr")) { localStorage.setItem("fzLang", state.profile.lang); location.reload(); return; }
-      toast("Profil enregistré."); }
-    catch (err) { toast(err.message); }
-  });
-}
-
-async function setSecurity(pane) {
-  let s;
-  try { s = await api("/sec"); } catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
-  if (!pane.isConnected) return;
-  const when = (t) => (t ? new Date(typeof t === "number" ? t * 1000 : t).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" }) : "");
-  pane.innerHTML = `<section class="card"><div class="card-h"><h2>Changer le code</h2></div>
-      <form class="set-form" id="sc_pin"><label for="sc_cur">Code actuel</label><input id="sc_cur" type="password" inputmode="numeric" maxlength="6" autocomplete="current-password">
-        <label for="sc_new">Nouveau code (6 chiffres)</label><input id="sc_new" type="password" inputmode="numeric" maxlength="6" autocomplete="new-password">
-        <div class="actions"><button class="btn" type="submit">Changer</button><button class="btn secondary" type="button" id="sc_lost">Code oublié ?</button></div></form></section>
-    <section class="card"><div class="card-h"><h2>Face ID / Windows Hello</h2></div>
-      <ul class="list">${s.passkeys.map((k) => `<li><span class="t">${esc(k.name)}<small>${esc(k.rp_id)} · ${when(k.created)}</small></span>
-        <span class="r"><button class="btn secondary" data-pk="${esc(k.id)}">Retirer</button></span></li>`).join("")}</ul>
-      ${s.passkey_ok ? `<div class="actions"><button class="btn" id="sc_pk">Ajouter cet appareil</button></div>` : `<p class="muted small">Disponible avec une adresse nommée (https).</p>`}</section>
-    <section class="card"><div class="card-h"><h2>Appareils connectés</h2></div>
-      <ul class="list">${s.sessions.map((x) => `<li><span class="t">${esc(x.device || x.ua || "Appareil")}${x.current ? " · cet appareil" : ""}<small>${when(x.active || x.created)}</small></span>
-        <span class="r">${x.current ? "" : `<button class="btn secondary" data-ss="${esc(x.id)}">Déconnecter</button>`}</span></li>`).join("")}</ul>
-      ${s.sessions.length ? "" : `<p class="muted small">Aucun appareil connecté pour l'instant.</p>`}</section>
-    <section class="card"><div class="card-h"><h2>Journal des connexions</h2></div>
-      <ul class="list sc-log">${s.log.map((l) => `<li><span class="t">${esc(l.kind)}<small>${when(l.t)} · ${esc(l.device || "")}</small></span>
-        <span class="r ${l.ok ? "pos" : "neg"}">${l.ok ? "réussie" : "refusée"}</span></li>`).join("")}</ul>
-      ${s.log.length ? "" : `<p class="muted small">Aucune connexion enregistrée.</p>`}</section>`;
-  $("#sc_pin").addEventListener("submit", async (e) => {
-    e.preventDefault();
-    try { await send("/sec/pin", "PUT", { current: $("#sc_cur").value, pin: $("#sc_new").value }); toast("Code changé."); e.target.reset(); }
-    catch (err) { toast(err.message); }
-  });
-  $("#sc_lost").addEventListener("click", () => { LK.lost = true; lkLockNow(); });
-  pane.querySelectorAll("[data-pk]").forEach((b) => b.addEventListener("click", async () => {
-    try { await api(`/sec/passkey/${encodeURIComponent(b.dataset.pk)}`, { method: "DELETE" }); setSecurity(pane); } catch (e) { toast(e.message); }
-  }));
-  pane.querySelectorAll("[data-ss]").forEach((b) => b.addEventListener("click", async () => {
-    try { await api(`/sec/session/${encodeURIComponent(b.dataset.ss)}`, { method: "DELETE" }); setSecurity(pane); } catch (e) { toast(e.message); }
-  }));
-  const pk = $("#sc_pk");
-  if (pk) pk.addEventListener("click", async () => {
-    try {
-      await send("/sec/passkey", "POST", await lkCreate(await send("/sec/passkey/options", "POST")));
-      toast("Appareil ajouté."); setSecurity(pane);
-    } catch (e) { toast(e.message); }
-  });
-}
-
 /* ---------- mises à jour ---------- */
 /* Installation demandée par l'utilisateur : la page suit l'avancement, puis se recharge dès que la nouvelle version répond (verSeen) */
 async function updInstall(btn) {
@@ -333,27 +196,6 @@ async function updBanner() {
   if (!b) return;
   b.hidden = !u.available || u.quiet;
   if (u.available) { b.title = `Version ${u.latest} disponible`; b.setAttribute("aria-label", b.title); }
-}
-async function setUpdate(pane, force = false) {
-  pane.innerHTML = `<section class="card"><div class="card-h"><h2>Mises à jour</h2></div><p class="muted">Vérification…</p></section>`;
-  let u;
-  try { u = await api(`/update${force ? "?force=true" : ""}`); } catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
-  if (!pane.isConnected) return;
-  pane.innerHTML = `<section class="card"><div class="card-h"><h2>Mises à jour</h2><span class="more">version ${esc(u.current)}</span></div>
-    <p>${u.available ? (u.quiet ? `La version ${esc(u.latest)} s'installera quand tu n'utiliseras pas Finanza.` : `Version ${esc(u.latest)} disponible.`)
-      : u.error ? esc(u.error) : "Tu as la dernière version."}</p>
-    ${u.available && u.notes ? `<pre class="upd-notes">${esc(u.notes)}</pre>` : ""}
-    <div class="actions">${u.available ? (u.can_install ? `<button class="btn" id="um_go">Mettre à jour</button>`
-      : `<a class="btn" href="${esc(u.url)}" target="_blank" rel="noopener noreferrer">Télécharger</a>`) : ""}
-      <button class="btn secondary" id="um_chk">Vérifier maintenant</button>
-      ${nvSince("").length ? `<button class="btn secondary" id="um_nv">Voir les nouveautés</button>` : ""}</div>
-    <label class="al-sw"><input type="checkbox" id="um_auto" ${u.auto === false ? "" : "checked"}> Installer automatiquement</label>
-    <p class="muted small">Les nouvelles versions s'installent en arrière-plan, quand tu n'utilises pas Finanza, après vérification de leur empreinte.</p></section>`;
-  $("#um_auto").addEventListener("change", async (e) => { try { await send("/update", "PUT", { auto: e.target.checked }); } catch (err) { toast(err.message); } });
-  const go = $("#um_go");
-  if (go) go.addEventListener("click", () => updInstall(go));
-  $("#um_chk").addEventListener("click", () => setUpdate(pane, true));
-  if ($("#um_nv")) $("#um_nv").addEventListener("click", () => nvOpen(nvSince("").slice(0, 1)));
 }
 setInterval(updBanner, 6 * 3600 * 1000);
 

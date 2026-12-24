@@ -1,7 +1,7 @@
-"""Sources de données : un catalogue d'API gratuites, sans clé, que l'utilisateur installe s'il le souhaite.
+"""Sources de données : un catalogue d'API gratuites, sans clé, que l'utilisateur active ou coupe à son gré.
 
-Rien n'est contacté tant qu'une source n'est pas installée. Chaque source dit ce qu'elle apporte et ce qui part de
-l'ordinateur (jamais de montant ni de nom). Installer une source fait un premier appel pour vérifier qu'elle répond ;
+Rien n'est contacté tant qu'une source n'est pas activée. Chaque source dit ce qu'elle apporte et ce qui part de
+l'ordinateur (jamais de montant ni de nom). Activer une source fait un premier appel pour vérifier qu'elle répond ;
 le suivi (dernier appel réussi, dernière erreur, nombre d'appels) est gardé pour chacune.
 
 Les comptes peuvent être reliés à une source : positions (titre ou crypto + quantité) ou adresse publique suivie en
@@ -189,7 +189,7 @@ class Sources:
 
     def _call(self, sid: str, url: str, cache_s: float, body: Optional[dict] = None, text: bool = False):
         if not self.installed(sid):
-            raise SourceError(f"La source {self._meta(sid)['name']} n'est pas installée.")
+            raise SourceError(f"La source {self._meta(sid)['name']} est désactivée.")
         key = f"src:{url}" + (f"#{json.dumps(body, sort_keys=True)}" if body is not None else "")
         hit = self.db.cache_get(key, cache_s)
         if hit is not None:
@@ -450,7 +450,7 @@ class Sources:
         if frm == to:
             return amount
         if not self.installed("frankfurter"):
-            raise SourceError(f"Cours en {frm} : installe la source Frankfurter pour le convertir en {to}.")
+            raise SourceError(f"Cours en {frm} : active la source Frankfurter pour le convertir en {to}.")
         if frm in EXOTIC:
             amount, frm = amount / self.per_eur(frm), "EUR"
             if to == "EUR":

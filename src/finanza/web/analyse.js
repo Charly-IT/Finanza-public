@@ -166,7 +166,7 @@ async function anStock(app, ticker) {
   catch (e) {
     if (!app.isConnected) return;
     $("#an_hd").innerHTML = `<div class="an-hd-in"><h1>${esc(ticker)}</h1></div>`;
-    $("#an_avis").innerHTML = `<div class="cd-empty"><p>${esc(e.message)}</p>${/installée/.test(e.message) ? `<a class="btn secondary small" href="#/reglages/sources">Installer Yahoo Finance</a>` : ""}</div>`;
+    $("#an_avis").innerHTML = `<div class="cd-empty"><p>${esc(e.message)}</p>${/désactivée/.test(e.message) ? `<a class="btn secondary small" href="#/reglages/sources">Activer Yahoo Finance</a>` : ""}</div>`;
     $("#an_figs").innerHTML = $("#an_cons").innerHTML = `<p class="muted small">Indisponible.</p>`;
     return;
   }

@@ -4,8 +4,11 @@ Les installateurs de chaque version sont sur la page [Releases](https://github.c
 
 ## 1.16.0
 
-Relevés de banque en CSV, Excel, OFX ou QIF.
+Réglages sur une seule page, relevés de banque en CSV, Excel, OFX ou QIF.
 
+- **Réglages** : tout tient sur une page, en quatre groupes. Prénom, pays, devise, langue et thème s'y changent sur place ; le reste affiche sa valeur du moment et s'ouvre d'un clic. La banque, les imports automatiques et les alertes ont chacun leur écran, et les interrupteurs s'enregistrent tout de suite.
+- **Banque** : la mise en place tient en trois étapes. Le fichier .pem suffit, l'identifiant est lu dans son nom.
+- **Alertes** : le nombre de jours ou la part du budget se change sur la ligne de l'alerte, sans la supprimer.
 - **Relevés de banque** : Finanza reconnaît les relevés de banques de France, de Belgique, de Suisse, d'Allemagne, d'Autriche, d'Espagne, d'Italie, du Portugal, des Pays-Bas, d'Irlande, du Royaume-Uni, des États-Unis et du Canada. Les fichiers Excel (.xlsx et .xls), OFX et QIF se lisent aussi.
 - **Choisir les colonnes** : si ta banque n'est pas reconnue ou si une colonne est mal lue, indique où sont la date, le libellé et le montant. Finanza s'en souvient pour les relevés suivants. Une case inverse le sens des montants, pour les cartes qui écrivent les achats en positif.
 - **Derniers imports** : un import s'annule d'un clic, avec toutes ses opérations.

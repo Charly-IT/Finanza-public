@@ -1,7 +1,7 @@
 """Données d'une société depuis Yahoo Finance, sans bibliothèque : comptes annuels, cours, avis d'analystes.
 
 Gratuit et non officiel : le format peut changer sans préavis. Chaque bloc est facultatif ; ce qui manque est
-simplement absent de l'analyse. Les appels passent par la source « yahoo » (installée, mise en cache)."""
+simplement absent de l'analyse. Les appels passent par la source « yahoo » (activée, mise en cache)."""
 from __future__ import annotations
 
 import datetime as dt
@@ -108,7 +108,7 @@ class Yahoo:
 
     def _call(self, url: str, cache_s: float, crumb: bool = False):
         if not self.src.installed("yahoo"):
-            raise SourceError("La source Yahoo Finance n'est pas installée.")
+            raise SourceError("La source Yahoo Finance est désactivée.")
         hit = self.src.db.cache_get("an:" + url, cache_s)
         if hit is not None:
             return hit

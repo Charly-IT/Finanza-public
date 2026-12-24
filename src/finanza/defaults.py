@@ -11,7 +11,7 @@ from . import __version__
 from .budget import SUGGESTED, norm
 from .db import Database
 
-# Sources gratuites, sans compte ni clé : branchées d'office (désinstallables dans Réglages › Sources)
+# Sources gratuites, sans compte ni clé : activées d'office (à couper dans Réglages › Sources de données)
 SOURCES = ("yahoo", "coingecko", "frankfurter", "mempool", "blockscout", "solana", "evm", "litecoinspace", "koios", "logos", "feargreed", "eurostat", "bce", "news")
 
 # Mots des libellés bancaires → catégorie. La première règle qui correspond l'emporte : les plus précises d'abord.

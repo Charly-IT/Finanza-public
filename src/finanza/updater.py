@@ -101,6 +101,11 @@ class Updater:
             self.db.kv_set("update_auto", bool(on))
         return bool(self.db.kv_get("update_auto", True))
 
+    def known(self) -> str:
+        """La nouvelle version déjà repérée, sans rien demander à Internet."""
+        v = (self.db.cache_get("update:latest", 10 ** 9) or {}).get("version") or ""
+        return v if newer(v) else ""
+
     def status(self, force: bool = False) -> dict:
         info = self.db.cache_get("update:latest", 0 if force else CHECK_EVERY_S)
         err = None

@@ -86,7 +86,7 @@ async function pjRender(app, r, years) {
           <option value="aucune" ${s.inflation.mode === "aucune" ? "selected" : ""}>Ne pas en tenir compte</option></select></label>
         <label>Taux choisi<span class="pj-in"><input id="pj_iv" inputmode="decimal" value="${pjNum(s.inflation.value)}"><em>% / an</em></span></label></div>
     </section>
-    <section class="card" data-k="pj-pays" data-w="12" data-h="4"><div class="card-h"><h2>Fiscalité</h2><a class="more" href="#/reglages/profil">${esc(s.country.name)}</a></div>
+    <section class="card" data-k="pj-pays" data-w="12" data-h="4"><div class="card-h"><h2>Fiscalité</h2><a class="more" href="#/reglages">${esc(s.country.name)}</a></div>
       ${s.country.detailed || s.country.regulated.length ? `<ul class="list pj-tax">${s.country.regulated.map((r) => `<li><span class="t">${esc(r.name)}<small>depuis le ${new Date(r.since + "T12:00:00").toLocaleDateString("fr-FR")}</small></span><span class="r"><b>${pjNum(r.rate)} %</b></span></li>`).join("")}
       ${p.types.filter((t) => (s.country.taxes || {})[t.id]).map((t) => { const x = s.country.taxes[t.id];
         return `<li><span class="t">${esc(t.label)}<small>${esc(x.note || "")}</small></span><span class="r"><b>${x.rate == null ? "—" : `${x.from ? "dès " : ""}${pjNum(x.rate)} %`}</b></span></li>`; }).join("")}</ul>

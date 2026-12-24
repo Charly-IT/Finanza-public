@@ -493,7 +493,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
         if not EXCHANGES[ex]["check"] and not body.get("readonly"):
             raise HTTPException(422, "Confirme que la clé n'a que le droit de consulter.")
         if not src.installed("coingecko"):
-            raise HTTPException(422, "Installe d'abord la source CoinGecko (cours des cryptos).")
+            raise HTTPException(422, "Active d'abord la source CoinGecko (cours des cryptos).")
         try:
             src.exchanges.balances(ex, creds)
         except SourceError as e:
@@ -654,6 +654,19 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     @app.put("/api/profile")
     def profile_save(body: dict):
         return guard(ws.profile_save, body)
+
+    # --- accueil des Réglages ------------------------------------------------------------------
+    @app.get("/api/reglages")
+    def settings_home():
+        """Où en est chaque réglage, en une seule lecture et sans rien demander à Internet."""
+        b, sy, copies, steps = bank.state(), sync.state(), bk.list()["items"], onb.status()
+        return {"accounts": len(acc.list()), "banks": [s["bank"] for s in b["sessions"]],
+                "bank_check": bool(b["lost"] or b["error"] or b["same"] or any(s["ended"] for s in b["sessions"])),
+                "imports": bool(watch.state()["rules"]) or paie.state()["watch"]["on"],
+                "alerts": any(r["on"] for r in alerts.state()["rules"]), "sources": sum(1 for s in src.list() if s["installed"]),
+                "passkeys": len(guard_.passkeys()), "backup": copies[0]["at"] if copies else None,
+                "sync": sy["on"], "sync_check": bool(sy.get("error")), "account": (compte.state()["account"] or {}).get("pseudo"),
+                "update": upd.known(), "guide": {k: steps[k] for k in ("done", "total", "finished")}}
 
     # --- mise en route -------------------------------------------------------------------------
     @app.get("/api/onboarding")

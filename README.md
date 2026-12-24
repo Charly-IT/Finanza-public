@@ -49,13 +49,13 @@ Pour enlever Finanza : **Désinstaller Finanza**, dans son dossier, ou la liste 
 | --- | --- |
 | ![Budget](docs/budget.png) | ![Projection](docs/projection.png) |
 
-| Sources de données | Sur téléphone |
+| Réglages | Sur téléphone |
 | --- | --- |
-| ![Sources](docs/sources.png) | <img src="docs/mobile.png" alt="Sur téléphone" width="260"> |
+| ![Réglages](docs/reglages.png) | <img src="docs/mobile.png" alt="Sur téléphone" width="260"> |
 
 ### Sources de données
 
-Toutes gratuites et sans compte, branchées d'office et désinstallables dans Réglages › Sources : Yahoo Finance (bourse), CoinGecko (crypto), Frankfurter (taux de change),
+Toutes gratuites et sans compte, activées d'office, à couper une par une dans Réglages › Sources de données : Yahoo Finance (bourse), CoinGecko (crypto), Frankfurter (taux de change),
 mempool.space, Blockscout et Solana (adresses publiques), Alternative.me (sentiment crypto), Eurostat (inflation), BCE (taux directeurs), Google Actualités (veille).
 Tes montants ne sont jamais envoyés.
 

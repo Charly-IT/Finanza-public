@@ -87,18 +87,34 @@ class Alerts:
         self._save(st)
         return self.state()
 
+    @staticmethod
+    def _limit(kind: str, body: dict) -> dict:
+        """Le seuil d'une alerte : nombre de jours, ou part du budget."""
+        if kind == "soldes":
+            days = int(_amount(body.get("days") or 31))
+            if not 1 <= days <= 365:
+                raise ValueError("Entre 1 et 365 jours.")
+            return {"days": days}
+        if kind == "fiscal":
+            days = int(_amount(body.get("days") or 7))
+            if not 1 <= days <= 60:
+                raise ValueError("Entre 1 et 60 jours.")
+            return {"days": days}
+        if kind == "budget":
+            pct = int(_amount(body.get("pct") or 100))
+            if not 10 <= pct <= 300:
+                raise ValueError("Entre 10 % et 300 %.")
+            return {"pct": pct}
+        return {}
+
     @atomic
     def add(self, body: dict) -> dict:
         kind = body.get("kind")
         if kind not in KINDS:
             raise ValueError("Type d'alerte inconnu.")
         r = {"id": "l" + secrets.token_hex(4), "kind": kind, "on": True}
-        if kind == "soldes":
-            days = int(_amount(body.get("days") or 31))
-            if not 1 <= days <= 365:
-                raise ValueError("Entre 1 et 365 jours.")
-            r["days"] = days
-        elif kind == "cours":
+        r.update(self._limit(kind, body))
+        if kind == "cours":
             from .sources import COIN_RE, SYMBOL_RE
             src_kind = body.get("source") if body.get("source") in ("bourse", "crypto") else "bourse"
             sym = str(body.get("symbol") or "").strip()
@@ -113,16 +129,6 @@ class Alerts:
             r.update({"source": src_kind, "symbol": sym, "dir": body["dir"], "price": price, "armed": True})
         elif kind == "objectif":
             r["done"] = [g["id"] for g in self.goals.list() if g["reached"]]        # déjà atteints : pas d'alerte
-        elif kind == "budget":
-            pct = int(_amount(body.get("pct") or 100))
-            if not 10 <= pct <= 300:
-                raise ValueError("Entre 10 % et 300 %.")
-            r["pct"] = pct
-        elif kind == "fiscal":
-            days = int(_amount(body.get("days") or 7))
-            if not 1 <= days <= 60:
-                raise ValueError("Entre 1 et 60 jours.")
-            r["days"] = days
         st = self._st()
         if len(st["rules"]) >= 50:
             raise ValueError("50 alertes au plus.")
@@ -139,6 +145,8 @@ class Alerts:
             if r["id"] == rid:
                 if "on" in body:
                     r["on"] = bool(body["on"])
+                if "days" in body or "pct" in body:
+                    r.update(self._limit(r["kind"], body))
                 self._save(st)
                 return self.state()
         raise KeyError(rid)
@@ -220,7 +228,7 @@ class Alerts:
                         if (s["ended"] or left <= 10) and k not in done:
                             when = "aujourd'hui" if left == 0 else "demain" if left == 1 else f"dans {left} jours"
                             fire(f"Accord de {s['bank']} à renouveler", "Il a pris fin : tes comptes ne se mettent plus à jour." if s["ended"]
-                                 else f"Il prend fin {when}. Renouvelle-le pour que tes comptes restent à jour.", "#/reglages/comptes")
+                                 else f"Il prend fin {when}. Renouvelle-le pour que tes comptes restent à jour.", "#/reglages/banque")
                             done.append(k)
                     r["done"] = done[-50:]
                     old = [a for a in self.acc.list() if not a.get("linked") and a["age_days"] is not None and a["age_days"] > r["days"]]

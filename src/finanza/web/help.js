@@ -4,26 +4,26 @@ const HP = [
   ["Premiers pas", `<p>La <a href="#/reglages/guide">mise en route</a> te guide en quatre étapes : ton profil, la sécurité, tes comptes et les automatisations.
     Tu peux la reprendre quand tu veux.</p>
     <p>Chaque page est une grille de cartes. <b>Ajouter une carte</b> ouvre le catalogue ; <b>Disposition</b> (en bas de la page) permet de déplacer,
-    redimensionner ou retirer les cartes. Les pages se créent, se renomment et se rangent dans <a href="#/reglages/pages">Réglages › Pages</a>.</p>`],
+    redimensionner ou retirer les cartes. Les pages se créent, se renomment et se rangent dans <a href="#/reglages/pages">Réglages › Pages et menu</a>.</p>`],
   ["Comptes et soldes", `<p>Dans <a href="#/reglages/comptes">Réglages › Comptes</a>, ajoute chaque compte avec son solde. Chaque nouveau solde est gardé : c'est ce qui trace
     l'évolution de ton patrimoine. Un emprunt compte en moins.</p>
     <p>Un PEA, un compte-titres ou un portefeuille crypto peut être <b>relié</b> : indique tes titres et leur quantité (ou une adresse publique) et le solde
     se calcule tout seul. Note le prix de revient de chaque ligne pour voir tes plus-values.</p>
     <p>Pour aller plus vite :</p>
     <ul>
-      <li><b>Connexion bancaire</b> (Réglages › Comptes) : tes comptes courants et livrets se mettent à jour seuls par Enable Banking,
+      <li><b>Banque</b> (<a href="#/reglages/banque">Réglages › Banque</a>) : tes comptes courants et livrets se mettent à jour seuls par Enable Banking,
         un service agréé gratuit pour relier tes propres comptes. L'accord se donne sur le site de ta banque et se renouvelle tous les 3 à 6 mois, selon la banque. Finanza prévient avant la fin.</li>
       <li><b>Export du courtier</b> (fiche d'un PEA ou compte-titres) : importe le fichier « portefeuille » de ton espace client, les lignes et
         le prix de revient sont repris.</li>
       <li><b>Plateforme crypto</b> (fiche d'un compte crypto) : Binance, Coinbase, Kraken, Bitpanda, OKX, KuCoin ou Bitstamp, avec une clé d'API en lecture seule.
         Une clé qui permet d'acheter ou de retirer est refusée quand la plateforme permet de le vérifier.</li>
     </ul>`],
-  ["Sources de données", `<p><a href="#/reglages/sources">Réglages › Sources</a> liste des services gratuits, sans compte : cours de bourse et de crypto, taux de change,
-    adresses publiques, inflation, taux de la BCE. Elles sont branchées d'office ; tu peux désinstaller celles dont tu ne veux pas. Tes montants ne sont jamais envoyés.</p>`],
+  ["Sources de données", `<p><a href="#/reglages/sources">Réglages › Sources de données</a> liste des services gratuits, sans compte : cours de bourse et de crypto, taux de change,
+    adresses publiques, inflation, taux de la BCE. Elles sont activées d'office ; tu peux couper celles dont tu ne veux pas. Tes montants ne sont jamais envoyés.</p>`],
   ["Budget", `<p>Dans l'espace client de ta banque, télécharge tes opérations au format <b>CSV, Excel, OFX ou QIF</b>, puis
     <a href="#/budget/importer">Budget › Importer</a>. Les colonnes sont reconnues toutes seules et une opération n'est jamais importée deux fois.
     Si une colonne est mal lue, « Choisir les colonnes » la corrige, et Finanza s'en souvient. Un import s'annule dans « Derniers imports ».
-    Avec l'<b>import automatique</b>, Finanza surveille ton dossier Téléchargements et importe chaque nouveau relevé tout seul.</p>
+    Avec <a href="#/reglages/imports">Réglages › Imports automatiques</a>, Finanza surveille ton dossier Téléchargements et importe chaque nouveau relevé tout seul.</p>
     <p>Classe une opération à la main : Finanza propose d'en faire une règle pour les suivantes. Un virement vers ton épargne se range dans une catégorie
     « mouvement interne » : il ne compte ni en dépense ni en revenu.</p>`],
   ["Objectifs et projection", `<p>Un <a href="#/objectifs">objectif</a> est un montant, avec une date si tu veux, relié aux comptes qui y servent. Finanza calcule l'effort
@@ -37,7 +37,7 @@ const HP = [
     <p><a href="#/paie">Paie</a> lit tes fiches de paye en PDF, de France et de la plupart des pays proposés. Vérifie toujours les montants lus : la mise en page change d'un logiciel de paie à l'autre.</p>`],
   ["IA locale", `<p><a href="#/reglages/ia">Réglages › IA locale</a> installe Ollama et le modèle adapté à ton PC. Elle classe les opérations inconnues et résume la veille. Elle peut se tromper :
     corrige une catégorie d'un clic dans Budget.</p>`],
-  ["Téléphone et plusieurs PC", `<p><a href="#/reglages/appareils">Réglages › Appareils</a> explique comment ouvrir Finanza depuis ton téléphone, et synchronise plusieurs PC par un dossier partagé et chiffré.</p>`],
+  ["Téléphone et plusieurs PC", `<p><a href="#/reglages/appareils">Réglages › Téléphone et autres PC</a> explique comment ouvrir Finanza depuis ton téléphone, et synchronise plusieurs PC par un dossier partagé et chiffré.</p>`],
   ["Ce que Finanza fait seul", `<ul><li>Soldes des comptes reliés, opérations de la banque, relevés et fiches de paye qui arrivent dans tes dossiers.</li><li>Classement des opérations, plan du mois, avis sur les actions suivies, achats réguliers.</li>
     <li>Rappels, règles fiscales de ton pays, sauvegarde chaque jour, synchronisation et mises à jour.</li></ul><p>Il ne fait jamais de virement ni d'ordre de bourse : ça, c'est toi. Il travaille tant qu'il est ouvert ou lancé au démarrage de Windows.</p>`],
   ["Alertes", `<p><a href="#/reglages/alertes">Réglages › Alertes</a> : soldes à mettre à jour, cours qui franchit un prix, budget atteint, objectif atteint, impôts, achats réguliers, changement d'avis.
@@ -46,7 +46,7 @@ const HP = [
   ["Sauvegarde et changement de PC", `<p>Une copie est faite chaque jour ; les 30 dernières sont gardées. Pour changer de PC : <a href="#/reglages/sauvegarde">Réglages › Sauvegarde</a>,
     <b>Exporter mes données</b>, puis <b>Importer un export</b> sur l'autre PC. Ton code et tes appareils de déverrouillage restent propres à chaque PC.</p>`],
   ["Confidentialité et sécurité", `<p>Tout reste sur ton ordinateur, dans le dossier de données indiqué plus bas. Finanza n'a ni publicité, ni mesure d'audience.
-    Les seules connexions sont celles des sources de données (désinstallables), de tes comptes reliés, et la vérification des mises à jour sur GitHub.</p>
+    Les seules connexions sont celles des sources de données (que tu peux couper), de tes comptes reliés, et la vérification des mises à jour sur GitHub.</p>
     <p data-comptes>Le <a href="#/reglages/moncompte">compte Finanza</a> est facultatif. Il garde ton pseudo, ton e-mail si tu le donnes, ta langue, ton pays, ta version, ton système
     et ton dernier jour d'activité, jamais tes finances. Sans compte, rien de tout cela n'est envoyé.</p>
     <p>Finanza ne demande jamais tes identifiants de banque, et refuse les phrases de récupération et les clés privées des portefeuilles crypto.
@@ -61,9 +61,9 @@ async function setHelp(pane) {
   setTimeout(() => { if (!state.comptes) pane.querySelectorAll("[data-comptes]").forEach((x) => x.remove()); });
   let folder = "";
   try { folder = (await api("/backups")).folder.replace(/[\\/]sauvegardes$/, ""); } catch { /* verrouillé */ }
-  pane.innerHTML = `<section class="card hp">${HP.map(([t, body], i) => `<details ${i === 0 ? "open" : ""}><summary>${esc(t)}</summary><div class="hp-b">${body}</div></details>`).join("")}</section>
-    <section class="card"><div class="card-h"><h2>Support</h2></div><p class="muted small">Un bug, un chiffre faux, une idée ? Le rapport ne contient ni montant ni nom, et tu le relis avant de l'envoyer.</p>
-      <div class="actions"><button class="btn" type="button" data-support>${shIcon("help")}<span>Signaler un problème</span></button></div></section>
+  pane.innerHTML = `<section class="card"><ul class="rg-l">${rgLink("guide", "compass")}
+      <li><a class="rg-r" href="#" role="button" data-support>${shIcon("help")}<span class="t">Signaler un problème<small>Un bug, un chiffre faux, une idée ? Le rapport ne contient ni montant ni nom, et tu le relis avant de l'envoyer.</small></span>${shIcon("next")}</a></li></ul></section>
+    <section class="card hp">${HP.map(([t, body]) => rgMore(esc(t), `<div class="hp-b">${body}</div>`)).join("")}</section>
     <section class="card"><div class="card-h"><h2>À propos</h2></div>
       <p class="muted small hp-about">Finanza ${esc(state.version)} · logiciel libre et gratuit (licence MIT).<br>
         Dossier des données : <code>${esc(folder)}</code><br>

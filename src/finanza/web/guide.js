@@ -1,7 +1,7 @@
 /* Finanza : mise en route guidée.
    - un assistant pas à pas, ouvert tout seul au premier lancement ;
    - une carte « Mise en route » sur la première page tant que tout n'est pas fait ;
-   - l'onglet Réglages › Mise en route : chaque étape, son état, sa date, et le suivi.
+   - l'écran Réglages › Mise en route : chaque étape, son état, sa date, et le suivi.
    L'état est gardé par le serveur (/api/onboarding) : on reprend là où on s'est arrêté, sur n'importe quel appareil. */
 
 const GD = { st: null, cur: null, el: null };
@@ -57,8 +57,8 @@ function gdDraw() {
     box.innerHTML = `${gdRail()}<section class="gd-main"><div class="gd-body gd-end">
         <span class="gd-big">${shIcon("check")}</span>
         <h2 id="gd_t">${s.finished ? "Tout est prêt" : "C'est noté"}</h2>
-        <p class="muted">${s.finished ? "Finanza est configuré. Tu retrouves ce guide dans Réglages › Mise en route."
-          : `Il reste ${s.total - s.done} étape${s.total - s.done > 1 ? "s" : ""} à faire. Tu les retrouves sur la première page et dans Réglages › Mise en route.`}</p>
+        <p class="muted">${s.finished ? "Finanza est configuré. Tu retrouves ce guide dans Réglages › Aide."
+          : `Il reste ${s.total - s.done} étape${s.total - s.done > 1 ? "s" : ""} à faire. Tu les retrouves sur la première page et dans Réglages.`}</p>
       </div><footer class="gd-foot"><span class="spacer"></span><button class="btn" type="button" id="gd_end">Commencer</button></footer></section>`;
     box.querySelector("#gd_end").addEventListener("click", gdClose);
     gdWireRail(box);
@@ -168,7 +168,7 @@ GD_STEPS.comptes = {
     p.innerHTML = `<p class="gd-lead">Tout le reste est déjà réglé : il ne manque que tes comptes. Relie ta banque pour que soldes et opérations
         arrivent tout seuls, ou ajoute un compte avec son solde du jour. Pour un PEA ou un compte crypto, ouvre sa fiche ensuite pour importer
         l'export du courtier ou relier la plateforme.</p>
-      <details class="gd-bank"><summary>Relier ma banque</summary><div id="gc_bank"></div></details>
+      <div class="gd-bank">${rgMore("Relier ma banque", `<div id="gc_bank"></div>`)}</div>
       ${accs.length ? `<ul class="list gd-accs">${accs.map((a) => `<li><span class="t">${esc(a.name)}<small>${esc(a.type_label)}</small></span>
         <span class="r"><b>${a.balance == null ? "—" : cdMoney(a.group === "dettes" ? -a.balance : a.balance)}</b></span></li>`).join("")}</ul>` : ""}
       ${cdAddForm(T, "gc")}`;
@@ -204,7 +204,7 @@ async function gdCard(app) {
   top ? top.after(c) : app.prepend(c);
   c.querySelector("#gd_go").addEventListener("click", () => gdOpen());
   c.querySelector("#gd_hide").addEventListener("click", async () => {
-    try { await send("/onboarding/hidden", "PUT", { hidden: true }); c.remove(); toast("Masquée. Tu la retrouves dans Réglages › Mise en route."); }
+    try { await send("/onboarding/hidden", "PUT", { hidden: true }); c.remove(); toast("Masquée. Tu la retrouves dans Réglages."); }
     catch (e) { toast(e.message); }
   });
 }
@@ -212,22 +212,19 @@ async function gdCard(app) {
 /* ---------- Réglages › Mise en route ---------- */
 async function setGuide(pane) {
   let s;
-  try { s = await gdLoad(); } catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  try { s = await gdLoad(); } catch (e) { rgFail(pane, e); return; }
   if (!pane.isConnected) return;
   const chip = (x) => x.state === "done" ? `<span class="pill gd-ok">${shIcon("check")}Fait le ${gdWhen(x.at)}</span>`
     : x.state === "skipped" ? `<span class="pill gd-sk">Passée</span>` : `<span class="pill gd-td">À faire</span>`;
-  pane.innerHTML = `<section class="card"><div class="card-h"><h2>Progression</h2><span class="more">${s.done} sur ${s.total}</span></div>
+  pane.innerHTML = `<section class="card"><div class="card-h"><h2>${s.done} sur ${s.total} étapes terminées</h2></div>
       <div class="gd-prog" aria-hidden="true"><i style="width:${Math.round((s.done / s.total) * 100)}%"></i></div>
-      <p class="muted small gd-sum">${s.finished ? `Terminée le ${gdWhenFull(s.finished_at)}.` : `Prochaine étape : ${esc(gdTitle(s.next))}.`}</p>
-      <div class="actions">${s.finished ? "" : `<button class="btn" type="button" id="gs_go">${s.started ? "Continuer" : "Commencer"}</button>`}
-        ${!s.finished && s.hidden ? `<button class="btn secondary" type="button" id="gs_show">Afficher sur l'accueil</button>` : ""}</div></section>
-    <section class="card"><div class="card-h"><h2>Étapes</h2></div>
       <ul class="list gd-list">${s.steps.map((x, i) => `<li><span class="gd-n">${i + 1}</span>
         <span class="t">${esc(x.title)}<small>${esc(x.desc)}</small></span>
-        <span class="r">${chip(x)}<button class="btn secondary small" type="button" data-gs="${x.id}">${x.state === "done" ? "Revoir" : "Ouvrir"}</button></span></li>`).join("")}</ul></section>
-    <section class="card"><div class="card-h"><h2>Suivi</h2></div>
-      ${s.journal.length ? `<ul class="list gd-log">${s.journal.map((j) => `<li><span class="t">${esc(j.step ? `${gdTitle(j.step)} : ${GD_ACTIONS[j.action] || j.action}` : GD_ACTIONS[j.action] || j.action)}</span>
-        <span class="r muted small">${gdWhenFull(j.t)}</span></li>`).join("")}</ul>` : `<p class="empty">Rien pour l'instant.</p>`}</section>`;
+        <span class="r">${chip(x)}<button class="btn secondary small" type="button" data-gs="${x.id}">${x.state === "done" ? "Revoir" : "Ouvrir"}</button></span></li>`).join("")}</ul>
+      ${s.finished ? "" : `<div class="actions"><button class="btn" type="button" id="gs_go">${s.started ? "Continuer" : "Commencer"}</button>
+        ${s.hidden ? `<button class="btn secondary" type="button" id="gs_show">Afficher sur l'accueil</button>` : ""}</div>`}
+      ${s.journal.length ? rgMore("Historique", `<ul class="list gd-log">${s.journal.map((j) => `<li><span class="t">${esc(j.step ? `${gdTitle(j.step)} : ${GD_ACTIONS[j.action] || j.action}` : GD_ACTIONS[j.action] || j.action)}</span>
+        <span class="r muted small">${gdWhenFull(j.t)}</span></li>`).join("")}</ul>`) : ""}</section>`;
   const go = pane.querySelector("#gs_go");
   if (go) go.addEventListener("click", () => gdOpen());
   const show = pane.querySelector("#gs_show");

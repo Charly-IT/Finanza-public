@@ -18,21 +18,18 @@ function bkConfirm(btn, label, act) {
 
 async function setBackup(pane) {
   let b;
-  try { b = await api("/backups"); } catch (e) { pane.innerHTML = `<p class="empty">${esc(e.message)}</p>`; return; }
+  try { b = await api("/backups"); } catch (e) { rgFail(pane, e); return; }
   if (!pane.isConnected) return;
-  const last = b.items.find((x) => x.kind === "Automatique");
-  pane.innerHTML = `<section class="card"><div class="card-h"><h2>Sauvegardes</h2><span class="more">${b.items.length}</span></div>
-      <p class="muted small bk-intro">Une copie automatique chaque jour ; les ${b.keep} dernières sont gardées.${last ? ` Dernière : ${bkWhen(last.at)}.` : ""}<br>
-        Dossier : <code>${esc(b.folder)}</code></p>
-      <div class="actions"><button class="btn" type="button" id="bk_now">${shIcon("plus")}<span>Sauvegarder maintenant</span></button></div>
-      ${b.items.length ? `<ul class="list bk-list">${b.items.map((x) => `<li><span class="t">${bkWhen(x.at)}<small>${esc(x.kind)} · ${bkSize(x.size)}</small></span>
+  const last = b.items[0];
+  pane.innerHTML = `<section class="card"><div class="rg-st">${shIcon(last ? "check" : "alert")}<div><b>${last ? `Dernière sauvegarde : ${bkWhen(last.at)}` : "Aucune sauvegarde pour l'instant."}</b>
+        <p class="muted small">Une copie automatique chaque jour ; les ${b.keep} dernières sont gardées.</p></div></div>
+      <div class="actions"><button class="btn secondary" type="button" id="bk_now">Sauvegarder maintenant</button></div>
+      ${b.items.length ? rgMore("Restaurer une sauvegarde", `<ul class="list bk-list">${b.items.map((x) => `<li><span class="t">${bkWhen(x.at)}<small>${esc(x.kind)} · ${bkSize(x.size)}</small></span>
         <span class="r"><button class="btn secondary small" type="button" data-restore="${esc(x.name)}">Restaurer</button>
-        <button class="icon-btn" type="button" data-rm="${esc(x.name)}" aria-label="Supprimer la sauvegarde du ${bkWhen(x.at)}">${shIcon("trash")}</button></span></li>`).join("")}</ul>`
-        : `<p class="empty">Aucune sauvegarde pour l'instant.</p>`}
-    </section>
+        <button class="icon-btn" type="button" data-rm="${esc(x.name)}" aria-label="Supprimer la sauvegarde du ${bkWhen(x.at)}">${shIcon("trash")}</button></span></li>`).join("")}</ul>
+        <p class="muted small">Dossier : <code>${esc(b.folder)}</code></p>`) : ""}</section>
     <section class="card"><div class="card-h"><h2>Changer de PC</h2></div>
-      <p class="muted small bk-intro">L'export réunit tes pages, comptes, soldes, sources et réglages dans un seul fichier. Importe-le dans Finanza sur l'autre PC.
-        Ton code et tes appareils de déverrouillage restent propres à chaque PC.</p>
+      <p class="muted small">L'export réunit toutes tes données et tes réglages dans un seul fichier. Importe-le dans Finanza sur l'autre PC. Ton code reste propre à chaque PC.</p>
       <div class="actions"><a class="btn secondary" href="api/export" download>${shIcon("down")}<span>Exporter mes données</span></a>
         <label class="btn secondary bk-file">${shIcon("up")}<span>Importer un export</span><input type="file" id="bk_in" accept=".json,application/json" hidden></label></div>
       <p class="muted small" id="bk_msg" hidden></p>

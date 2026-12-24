@@ -30,7 +30,7 @@
     return;
   }
   const m = document.getElementById("m");
-  m.innerHTML = "<p>Copie l'adresse de cette page et colle-la dans Finanza (Réglages › Comptes › Connexion bancaire).</p><code></code><button type=button>Copier</button>";
+  m.innerHTML = "<p>Copie l'adresse de cette page et colle-la dans Finanza (Réglages › Banque).</p><code></code><button type=button>Copier</button>";
   m.querySelector("code").textContent = location.href;
   m.querySelector("button").onclick = () => navigator.clipboard.writeText(location.href).then(() => { m.querySelector("button").textContent = "Copié"; });
 })();

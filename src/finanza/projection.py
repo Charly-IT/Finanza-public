@@ -2,7 +2,7 @@
 
 Règles (modifiables) : un rendement annuel par type de compte, remplaçable compte par compte ; un versement mensuel
 par compte (pour un emprunt : la mensualité, qui fait baisser la dette) ; l'inflation, lue chez Eurostat si la source
-est installée, sinon un taux choisi. La projection donne, année après année, le patrimoine en euros courants et en
+est activée, sinon un taux choisi. La projection donne, année après année, le patrimoine en euros courants et en
 euros d'aujourd'hui (corrigé de l'inflation), ce qui a été versé, et trois scénarios : prudent, central, favorable."""
 from __future__ import annotations
 
