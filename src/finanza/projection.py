@@ -59,6 +59,20 @@ class Projection:
                 "inflation": s.get("inflation") or {"mode": "auto", "value": DEFAULT_INFLATION}, "years": int(s.get("years") or 20),
                 "until": s["until"] if (s.get("until") or "") > dt.date.today().strftime("%Y-%m") else None, "follow": s.get("follow"), "growth": float(s.get("growth") or 0)}
 
+    def rate_of(self, a: dict, s: dict) -> float:
+        """Le rendement d'un compte : le sien, sinon celui du produit réglementé qui porte son nom (LEP, LDDS…), sinon celui de son type."""
+        own = (s["accounts"].get(a["id"]) or {}).get("rate")
+        if own is not None:
+            return own
+        if a["type"] == "livret" and "livret" not in s["own_rates"]:
+            for r in s["country"].get("regulated") or []:
+                if re.search(rf"\b{re.escape(r['name'])}\b", a["name"], re.I):
+                    return r["rate"]
+        return s["rates"].get(a["type"], 0.0)
+
+    def taxed(self, kind: str) -> Optional[float]:
+        return pays.tax_rate(self.country(), kind)
+
     def country(self) -> str:
         return (self.db.kv_get("profile", None) or {}).get("country") or "FR"
 
@@ -154,7 +168,7 @@ class Projection:
             fed = flows is not None and (a["id"] in flows["parts"] or a["id"] in flows["livrets"])
             if a["balance"] is None and not o.get("monthly") and not fed:
                 continue
-            r = o.get("rate") if o.get("rate") is not None else s["rates"].get(a["type"], 0.0)
+            r = self.rate_of(a, s)
             if rate is not None and a["type"] in INVESTED:
                 r = rate
             rows.append({"id": a["id"], "name": a["name"], "type": a["type"], "type_label": a["type_label"], "group": a["group"], "debt": a["group"] == "dettes",

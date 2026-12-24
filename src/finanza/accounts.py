@@ -630,7 +630,8 @@ class Accounts:
 
 
 # --- cartes posées sur les pages ---------------------------------------------------------------
-CARD_TYPES = ("vue", "a-venir", "h-placements", "h-epargne", "lignes", "mois", "s-plusvalue", "s-investi", "s-crypto", "s-lignes", "s-coussin", "s-effort", "s-epargne-mois", "s-revenus", "s-depense", "s-reste", "s-noncl", "d-placements", "d-epargne", "d-crypto", "d-banque", "patrimoine", "repartition", "evolution", "comptes", "a-jour", "marches", "cryptos", "devises", "inflation", "bce", "sentiment", "budget-mois", "budget-categories", "budget-evolution", "operations", "objectifs", "projection", "performance", "suivi", "etf-monde", "plan", "impots", "paie", "veille", "dca", "plaisir", "planifiees", "abonnements")
+CARD_TYPES = ("vue", "a-venir", "h-placements", "h-epargne", "lignes", "mois", "s-plusvalue", "s-investi", "s-crypto", "s-lignes", "s-coussin", "s-effort", "s-epargne-mois", "s-revenus", "s-depense", "s-reste", "s-noncl", "d-placements", "d-epargne", "d-crypto", "d-banque", "patrimoine", "repartition", "evolution", "comptes", "a-jour", "marches", "cryptos", "devises", "inflation", "bce", "sentiment", "budget-mois", "budget-categories", "budget-evolution", "operations", "objectifs", "projection", "performance", "suivi", "etf-monde", "plan", "impots", "paie", "veille", "dca", "plaisir", "planifiees", "abonnements",
+              "idees", "peur", "agenda", "mouvements", "rendement", "afaire", "charges", "achats", "fin-mois", "s-reserve", "s-plaisir")
 MAX_CARDS = 24
 
 

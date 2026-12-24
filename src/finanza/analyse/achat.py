@@ -246,6 +246,15 @@ class BuyPlan:
         held = [x for x in lines if is_core(x, "")]
         return held[0]["ticker"] if held else CORES.get(country, CORE_DEFAULT)
 
+    def share(self) -> Optional[dict]:
+        """La part d'ETF Monde de l'enveloppe principale, et celle que vise le plan d'achat."""
+        s, accs = self.settings(), self.acc.list()
+        pea, cto = self._wallets(accs, s)
+        lines = self.ana.held([x for x in (pea or cto,) if x])
+        core = self._core(lines, s, self.ws.profile()["country"])
+        total, mine = sum(x["value"] for x in lines), sum(x["value"] for x in lines if is_core(x, core))
+        return {"pct": round(mine / total * 100, 1), "target": s["core_pct"]} if total > 0 and mine > 0 else None
+
     def month_amount(self) -> tuple[float, Optional[str]]:
         """Ce que le plan du mois envoie en bourse, et le mois concerné."""
         p = self.plan.compute()

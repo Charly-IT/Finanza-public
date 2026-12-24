@@ -462,7 +462,7 @@ class Plan:
                 return True
         if aid and sum(v for d, v in flows.get(aid, []) if near(d)) >= a * OK_SHARE:
             return True
-        return any(near(t["date"]) and t["amount"] < 0 and t.get("cat") in self._moves and abs(-t["amount"] - a) <= max(1.0, a * 0.02) for t in txs)
+        return any(near(t["date"]) and t["amount"] < 0 and t.get("account") != aid and t.get("cat") in self._moves and abs(-t["amount"] - a) <= max(1.0, a * 0.02) for t in txs)
 
     def _qty(self) -> dict:
         out: dict = {}

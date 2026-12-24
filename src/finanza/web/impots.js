@@ -139,7 +139,7 @@ async function imWraps(pane) {
 
 CD_CATALOG.impots = { title: "Calendrier fiscal", desc: "Les prochaines dates d'impôts de ton pays, à cocher.", icon: "cal", w: 6 };
 CD_DRAW.impots = async (b, _c, data) => {
-  const c = data || await api("/impots"), l = c.items.filter((x) => !x.done && x.days >= 0).slice(0, 5);
+  const c = data || await api("/impots"), l = c.items.filter((x) => x.mine && !x.done && x.days >= 0).slice(0, 5);
   b.innerHTML = l.length ? `<ul class="list ou-steps">${l.map(imRow).join("")}</ul>` : `<p class="empty">Aucune échéance à venir.</p>`;
   b.querySelectorAll("[data-k2]").forEach((x) => x.addEventListener("click", async () => { try { CD_DRAW.impots(b, _c, await send("/impots", "PUT", { key: x.dataset.k2, done: true })); } catch (e) { toast(e.message); } }));
   b.querySelectorAll("[data-rm]").forEach((x) => x.remove());

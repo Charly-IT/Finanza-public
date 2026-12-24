@@ -78,7 +78,9 @@ async function rgHome(pane) {
       field("coins", "Devise", "rg_c", pick("rg_c", curs, p.currency, true)),
       field("lang", "Langue", "rg_la", pick("rg_la", Object.entries(I18N_NAMES), p.lang, true)),
       `<li><div class="rg-r">${shIcon("palette")}<span class="t">Thème</span><span class="rg-th" role="group" aria-label="Thème">${SH_THEMES.map((t) =>
-        `<button type="button" data-theme-pick="${t.id}" aria-pressed="${t.id === th}" title="${t.name}" aria-label="${t.name}" style="background:${t.sw[0]}"><i style="background:${t.sw[2]}"></i></button>`).join("")}</span></div></li>`])}
+        `<button type="button" data-theme-pick="${t.id}" aria-pressed="${t.id === th}" title="${t.name}" aria-label="${t.name}" style="background:${t.sw[0]}"><i style="background:${t.sw[2]}"></i></button>`).join("")}</span></div></li>`,
+      `<li class="rg-fd"><div class="rg-r">${shIcon("image")}<span class="t">Photo de fond</span><input type="file" id="rg_fi" accept="image/jpeg,image/png,image/webp" hidden>
+        <button type="button" class="btn secondary small" id="rg_fd">${state.fond ? "Changer" : "Choisir"}</button><button type="button" class="icon-btn" id="rg_fx" title="Retirer la photo" aria-label="Retirer la photo" ${state.fond ? "" : "hidden"}>${shIcon("trash")}</button></div></li>`])}
     ${card("Finances", [
       rgLink("comptes", "wallet", many(s.accounts, "compte", "comptes")),
       rgLink("banque", "bank", rgBank(s), !s.bank_check && s.banks.length === 1),
@@ -121,11 +123,46 @@ async function rgHome(pane) {
     location.reload();
   });
   pane.querySelectorAll("[data-theme-pick]").forEach((b) => b.addEventListener("click", () => { shSetTheme(b.dataset.themePick); save({ theme: b.dataset.themePick }); }));
+  const fond = async (go) => {
+    $("#rg_fd").disabled = $("#rg_fx").disabled = true;
+    try { shFond(await go()); } catch (e) { toast(e.message); }
+    if (!$("#rg_fd")) return;
+    $("#rg_fd").disabled = $("#rg_fx").disabled = false; $("#rg_fi").value = "";
+    $("#rg_fd").textContent = state.fond ? "Changer" : "Choisir"; $("#rg_fx").hidden = !state.fond;
+  };
+  $("#rg_fd").addEventListener("click", () => $("#rg_fi").click());
+  $("#rg_fi").addEventListener("change", (e) => { const f = e.target.files[0]; if (f) fond(async () => send("/fond", "PUT", await rgPhoto(f))); });
+  $("#rg_fx").addEventListener("click", () => fond(async () => { await send("/fond", "DELETE"); return null; }));
   if ($("#rg_go")) $("#rg_go").addEventListener("click", () => gdOpen());
   api("/ia").then((i) => {                                   // demande à Ollama : la page ne l'attend pas
     const v = pane.querySelector('[data-rg="ia"]');
     if (v) v.textContent = OU_JOB[i.job.state] ? "Installation…" : !i.ready ? "Non installée" : i.enabled ? "Activée" : "Désactivée";
   }).catch(() => {});
+}
+
+/* Photo de fond : réduite ici avant l'enregistrement. Plus elle est claire, plus elle est assombrie, pour que le texte reste lisible. */
+async function rgPhoto(file) {
+  let im;
+  try { im = await createImageBitmap(file, { imageOrientation: "from-image" }); } catch { throw new Error("Image illisible. Choisis une photo JPG, PNG ou WebP."); }
+  const draw = (from, w, h) => {
+    const c = document.createElement("canvas"), g = c.getContext("2d");
+    c.width = Math.max(1, Math.round(w)); c.height = Math.max(1, Math.round(h));
+    g.imageSmoothingQuality = "high"; g.drawImage(from, 0, 0, c.width, c.height);
+    return c;
+  };
+  const k = Math.min(1, 2400 / Math.max(im.width, im.height)), big = draw(im, im.width * k, im.height * k);
+  const px = draw(draw(big, 256, 256), 32, 32).getContext("2d").getImageData(0, 0, 32, 32).data, lum = [];
+  for (let i = 0; i < px.length; i += 4) lum.push(.2126 * px[i] + .7152 * px[i + 1] + .0722 * px[i + 2]);
+  const top = lum.sort((a, b) => a - b)[Math.floor(lum.length * .9)], dim = Math.round(Math.min(.85, Math.max(0, (top - 52) / Math.max(1, top - 10))) * 100);
+  const blob = (type, q) => new Promise((ok) => big.toBlob(ok, type, q));
+  let out = null;
+  for (const q of [.82, .65, .45]) {
+    out = await blob("image/webp", q);
+    if (!out || out.type !== "image/webp") out = await blob("image/jpeg", q);      // Safari n'écrit pas le WebP
+    if (out.size < 1200000) break;
+  }
+  const data = await new Promise((ok, ko) => { const r = new FileReader(); r.onload = () => ok(r.result.split(",")[1]); r.onerror = ko; r.readAsDataURL(out); });
+  return { data, dim };
 }
 
 /* ---------- Banque, et imports automatiques ---------- */

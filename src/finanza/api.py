@@ -26,9 +26,10 @@ from .onboarding import Onboarding
 from .sources import Sources, SourceError
 from .backups import Backups
 from .budget import Budget, KINDS as BUDGET_KINDS
-from .goals import Goals
+from .goals import Goals, Todo
 from .projection import Projection
 from .expat import Expat
+from .epargne import Savings
 from .alerts import Alerts
 from .langue import tr
 from .watch import Watch
@@ -75,6 +76,8 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     from . import defaults
     fresh = defaults_on and defaults.is_fresh(db)
     ws = Workspace(db)
+    from .fond import Backdrop
+    backdrop = Backdrop(db)
     guard_ = sec.Guard(db)
     upd = Updater(db, busy=lambda: ai.job["state"] in ("download", "verify", "setup", "model"))      # jamais pendant l'installation de l'IA
     acc = Accounts(db)
@@ -124,7 +127,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     plan = Plan(db, acc, bud, goals, proj, paie)
     planned = plan.planned
     proj.plan, proj.goals, proj.ages, proj.due = plan, goals, taxes.ages, taxes.due
-    expat = Expat(db, src, proj)
+    expat, savings, todo = Expat(db, src, proj), Savings(db, acc, bud, proj), Todo(db)
     acc.after.append(plan.note)                             # ce que l'on détient avant la paye : de quoi repérer ensuite les achats faits
     news = News(db, src, ws, acc, ana, ai)
     markets = Markets(db, src, ana, acc, ws)
@@ -136,6 +139,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     finary.fresh = lambda: donnees.run(True)
     aids = Aids(db, ws, paie)
     alerts.taxes, alerts.dca, alerts.ana, alerts.mobile, alerts.bank, alerts.plan = taxes, dca, ana, mobile, bank, plan
+    alerts.links = (("Finary", finary.state), ("Interactive Brokers", ibkr.state))
     if defaults_on:
         defaults.upgrade_alerts(db, alerts)
     tasks: list = []                                      # tâches de fond : (fonction, toutes les n secondes), lancées aussi au démarrage
@@ -265,7 +269,8 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
             if request.method != "GET" and resp.status_code < 400 and not path.startswith(("/api/auth", "/api/sec")):
                 ws.bump_rev()
             resp.headers["X-Fz-Rev"], resp.headers["X-Fz-V"] = str(ws.data_rev()), __version__
-            resp.headers["Cache-Control"] = "no-store"
+            if path != "/api/fond" or resp.status_code != 200:       # la photo de fond change d'adresse à chaque fois : elle peut rester dans le navigateur
+                resp.headers["Cache-Control"] = "no-store"
         elif "cache-control" not in resp.headers:
             resp.headers["Cache-Control"] = "no-cache"
         for k, v in SEC_HEADERS.items():
@@ -304,7 +309,8 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     @app.get("/api/health")
     def health():
         p = ws.profile()
-        return {"ok": True, "version": __version__, "comptes": bool(serveur_comptes()), "lang": p["lang"], "theme": p["theme"]}
+        return {"ok": True, "version": __version__, "comptes": bool(serveur_comptes()), "lang": p["lang"], "theme": p["theme"],
+                "fond": backdrop.info()}
 
     @app.get("/api/auth/status")
     def auth_status(request: Request):
@@ -640,9 +646,9 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
         return src_guard(ana.watch_remove, ticker)
 
     @app.get("/api/titres")
-    def titres_list():
+    def titres_list(cours: bool = True):
         _auto_soon()
-        return src_guard(ana.mine, acc.list())
+        return src_guard(ana.mine, acc.list(), cours)
 
     @app.get("/api/idees")
     def ideas_get():
@@ -727,7 +733,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     @app.get("/api/comparaison")
     def comparaison():
         _auto_soon()
-        return src_guard(ana.compare, acc.list())
+        return {**src_guard(ana.compare, acc.list()), "core": buys.share()}
 
     @app.post("/api/versements/{aid}")
     def versement_add(aid: str, body: dict):
@@ -779,6 +785,21 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     @app.put("/api/profile")
     def profile_save(body: dict):
         return guard(ws.profile_save, body)
+
+    # --- photo de fond du thème Verre ------------------------------------------------------------
+    @app.get("/api/fond")
+    def backdrop_get():
+        raw, kind = guard(backdrop.get)
+        return Response(content=raw, media_type=kind, headers={"Cache-Control": "private, max-age=31536000, immutable"})
+
+    @app.put("/api/fond")
+    def backdrop_save(body: dict):
+        return guard(backdrop.save, body)
+
+    @app.delete("/api/fond")
+    def backdrop_delete():
+        backdrop.delete()
+        return {"ok": True}
 
     # --- accueil des Réglages ------------------------------------------------------------------
     @app.get("/api/reglages")
@@ -992,6 +1013,35 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     @app.delete("/api/prevues/{pid}")
     def planned_delete(pid: str):
         return guard(planned.delete, pid)
+
+    # --- épargne : mouvements et rendement ; liste à faire ------------------------------------------------
+    @app.get("/api/epargne/mouvements")
+    def savings_moves():
+        return savings.moves()
+
+    @app.post("/api/epargne/mouvements")
+    def savings_note(body: dict):
+        return guard(savings.note, body)
+
+    @app.get("/api/epargne/rendement")
+    def savings_yields():
+        return savings.yields()
+
+    @app.get("/api/afaire")
+    def todo_list():
+        return todo.list()
+
+    @app.post("/api/afaire")
+    def todo_add(body: dict):
+        return guard(todo.add, body)
+
+    @app.put("/api/afaire/{tid}")
+    def todo_update(tid: str, body: dict):
+        return guard(todo.update, tid, body)
+
+    @app.delete("/api/afaire/{tid}")
+    def todo_delete(tid: str):
+        return guard(todo.delete, tid)
 
     @app.get("/api/expatriation")
     def expat_state():

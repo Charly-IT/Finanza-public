@@ -32,10 +32,12 @@ from .accounts import _amount
 from .db import Database, atomic
 from .langue import tr
 
-KINDS = {"paye": "Paye du mois", "semaine": "Bilan de la semaine", "soldes": "Soldes à mettre à jour", "cours": "Cours", "budget": "Budget",
+KINDS = {"paye": "Paye du mois", "semaine": "Bilan de la semaine", "soldes": "Comptes", "cours": "Cours", "budget": "Budget",
          "objectif": "Objectif atteint", "fiscal": "Impôts", "dca": "Achat régulier", "avis": "Changement d'avis"}
 SINGLE = ("paye", "semaine", "soldes", "budget", "objectif", "fiscal", "dca", "avis")          # une seule règle de ce genre
 LOG_MAX = 60
+BROKEN_S = 6 * 3600                    # une liaison en panne plus longtemps que cela est signalée
+MOVED = 2.0                            # valeur, au moins, d'une entrée ou d'une sortie de portefeuille
 TOAST_PS = r"""
 $ErrorActionPreference = 'Stop'
 [Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime] | Out-Null
@@ -67,6 +69,7 @@ class Alerts:
         self.db, self.acc, self.src, self.bud, self.goals, self.ws = db, accounts, sources, budget, goals, ws
         self.notify = notify or windows_toast
         self.taxes = self.dca = self.ana = self.mobile = self.bank = self.plan = None          # branchés par api.py
+        self.links: tuple = ()                               # (nom, état) des liaisons qui se relisent seules
         self._busy = threading.Lock()
 
     # --- réglages et journal ------------------------------------------------------------------------
@@ -189,7 +192,7 @@ class Alerts:
         st = self._st()
         for x in st["rules"]:
             if x["id"] == r["id"]:
-                for k in ("last", "armed", "last_price", "done", "error"):
+                for k in ("last", "armed", "last_price", "done", "error", "down", "qty"):
                     if k in r:
                         x[k] = r[k]
                     else:
@@ -200,6 +203,39 @@ class Alerts:
     def test(self) -> dict:
         ok = self.notify("Finanza", tr("Les notifications fonctionnent.", self.ws.profile()["lang"]))
         return {"ok": ok}
+
+    # --- comptes reliés -------------------------------------------------------------------------------
+    def _broken(self, r: dict, now: int, fire) -> None:
+        """Les liaisons en panne depuis plusieurs heures : une alerte par panne, jusqu'à ce qu'elle soit rétablie."""
+        bad = {n: (st["error"], "#/reglages/banque") for n, st in ((n, state()) for n, state in self.links) if st["on"] and st["error"]}
+        bad.update({a["name"]: (a["auto"]["error"], "#/reglages/comptes") for a in self.acc.list() if (a.get("auto") or {}).get("error")})
+        down = {n: d for n, d in (r.get("down") or {}).items() if n in bad}
+        for n, (why, link) in bad.items():
+            d = down.setdefault(n, {"at": now})
+            if now - d["at"] >= BROKEN_S and not d.get("told"):
+                d["told"] = True
+                fire(f"Liaison à vérifier : {n}", why, link)
+        r["down"] = down
+
+    def _moved(self, r: dict, money, fire) -> None:
+        """Ce qui entre ou sort d'un portefeuille suivi par son adresse. Les récompenses de quelques centimes ne comptent pas."""
+        was, now = r.get("qty") or {}, {}
+        for a in self.acc.list():
+            auto = a.get("auto") or {}
+            if not a.get("address") or auto.get("error") or not auto.get("at"):
+                if a["id"] in was:
+                    now[a["id"]] = was[a["id"]]
+                continue
+            cur = {x["symbol"]: [x["qty"], (x["value"] or 0) / x["qty"], x.get("name") or x["symbol"]] for x in auto.get("lines") or [] if x.get("qty")}
+            old = was.get(a["id"])
+            for k in {**(old or {}), **cur} if old is not None else ():
+                q0, p0, name = old.get(k) or [0.0, 0.0, cur.get(k, [0, 0, k])[2]]
+                q1, p1, name = cur.get(k) or [0.0, p0, name]
+                diff = q1 - q0
+                if abs(diff) * (p1 or p0) >= MOVED and abs(diff) >= max(q0, q1) / 1000:
+                    fire("Cryptos reçues" if diff > 0 else "Cryptos sorties", f"{a['name']} : {name}, {money(abs(diff) * (p1 or p0))}.", f"#/crypto/{k}")
+            now[a["id"]] = cur
+        r["qty"] = now
 
     # --- surveillance (toutes les 15 minutes, en tâche de fond) -----------------------------------------
     def check(self) -> int:
@@ -244,6 +280,8 @@ class Alerts:
                         names = ", ".join(a["name"] for a in old[:3]) + (f" et {len(old) - 3} autre(s)" if len(old) > 3 else "")
                         fire("Soldes à mettre à jour", f"{names} : pas de nouveau solde depuis plus de {r['days']} jours.", "#/reglages/comptes")
                         r["last"] = now
+                    self._broken(r, now, fire)
+                    self._moved(r, money, fire)
                 elif r["kind"] == "cours":
                     if r["source"] == "crypto":
                         p = self.src.coins([r["symbol"]], cur).get(r["symbol"], {}).get("price")
@@ -303,7 +341,7 @@ class Alerts:
                 elif r["kind"] == "fiscal" and self.taxes is not None:
                     done = r.setdefault("done", [])
                     for x in self.taxes.calendar()["items"]:
-                        if 0 <= x["days"] <= r["days"] and not x["done"] and x["key"] not in done:
+                        if x["mine"] and 0 <= x["days"] <= r["days"] and not x["done"] and x["key"] not in done:
                             when = "aujourd'hui" if x["days"] == 0 else "demain" if x["days"] == 1 else f"dans {x['days']} jours"
                             fire(f"Impôts : {when}", x["text"] + (" (date estimée)" if x["estimated"] else "") + ".", "#/impots")
                             done.append(x["key"])
@@ -319,7 +357,7 @@ class Alerts:
                     r["done"] = done[-200:]
                 elif r["kind"] == "avis" and self.ana is not None:
                     last = r.setdefault("last", {})
-                    for w in self.ana._watch():
+                    for w in {x["ticker"]: x for x in [*self.ana.held(self.acc.list()), *self.ana._watch()]}.values():          # détenus ou suivis
                         a = self.ana.brief(w["ticker"])
                         if not a or a["decision"] == "Pas assez de données":
                             continue

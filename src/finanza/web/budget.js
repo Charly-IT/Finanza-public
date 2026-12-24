@@ -335,8 +335,9 @@ Object.assign(CD_DRAW, {
   },
   async "budget-evolution"(b) {
     const s = await buCardData(b); if (!s) return;
-    const max = Math.max(...s.history.flatMap((h) => [h.income, h.spent]), 1);
-    b.innerHTML = `<div class="bu-hist">${s.history.map((h) => `<div class="bu-hc" title="${esc(buMonthName(h.month))} : revenus ${cdMoney(h.income)}, dépenses ${cdMoney(h.spent)}">
+    const from = s.history.findIndex((h) => h.income || h.spent), H = s.history.slice(Math.min(Math.max(0, from), s.history.length - 3));      // pas de mois vides avant le premier relevé
+    const max = Math.max(...H.flatMap((h) => [h.income, h.spent]), 1);
+    b.innerHTML = `<div class="bu-hist bu-fill">${H.map((h) => `<div class="bu-hc" title="${esc(buMonthName(h.month))} : revenus ${cdMoney(h.income)}, dépenses ${cdMoney(h.spent)}">
         <div class="bu-hb"><i class="in" style="height:${(h.income / max) * 100}%"></i><i class="out" style="height:${(h.spent / max) * 100}%"></i></div>
         <small>${new Date(`${h.month}-15T12:00:00`).toLocaleDateString("fr-FR", { month: "short" })}</small></div>`).join("")}</div>
       <div class="bu-leg"><span><i class="in"></i>Revenus</span><span><i class="out"></i>Dépenses</span></div>`;

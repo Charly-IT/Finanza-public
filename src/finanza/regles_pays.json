@@ -88,6 +88,7 @@
     },
     {
      "id": "tf",
+     "for": ["immobilier"],
      "md": "10-15",
      "text": "Taxe foncière : date limite de paiement",
      "est": true,
@@ -95,6 +96,7 @@
     },
     {
      "id": "per",
+     "for": ["retraite"],
      "md": "12-31",
      "text": "Dernier jour pour un versement déductible sur un PER"
     }
@@ -189,6 +191,7 @@
     },
     {
      "id": "pension",
+     "for": ["retraite"],
      "md": "12-31",
      "text": "Dernier jour pour l'épargne-pension de l'année"
     }
@@ -243,12 +246,14 @@
     },
     {
      "id": "verlust",
+     "for": ["bourse", "crypto"],
      "md": "12-15",
      "text": "Demander l'attestation de pertes (Verlustbescheinigung) à la banque",
      "note": "Utile pour compenser entre deux banques."
     },
     {
      "id": "pausch",
+     "for": ["bourse", "crypto"],
      "md": "12-31",
      "text": "Fin de l'exonération annuelle de 1 000 € (Sparer-Pauschbetrag)",
      "note": "La part non utilisée est perdue."
@@ -609,6 +614,7 @@
     },
     {
      "id": "3a",
+     "for": ["retraite"],
      "md": "12-31",
      "text": "Dernier jour pour verser sur le pilier 3a",
      "note": "Prévois quelques jours de marge pour le virement."
@@ -739,6 +745,7 @@
     },
     {
      "id": "k401",
+     "for": ["retraite"],
      "md": "12-31",
      "text": "Dernier jour pour les versements 401(k) de l'année"
     }
@@ -787,6 +794,7 @@
     },
     {
      "id": "reer",
+     "for": ["retraite"],
      "md": "03-01",
      "text": "REER : dernier jour pour une cotisation déductible de l'année précédente",
      "est": true

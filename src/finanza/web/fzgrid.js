@@ -178,7 +178,8 @@ function fzgBar() {
     b = document.createElement("div");
     b.id = "fzg-bar";
   }
-  if (b.parentElement !== document.getElementById("app")) document.getElementById("app").appendChild(b);   // en bas de page, jamais par-dessus une carte
+  const app = document.getElementById("app"), head = !FZG.edit && window.innerWidth >= 1024 ? app.querySelector(":scope > .topline") : null;      // sur PC, avec le titre ; sinon en bas de page
+  if (b.parentElement !== (head || app)) { if (head) (head.querySelector(":scope > .spacer") || head.querySelector(":scope > h1")).after(b); else app.appendChild(b); }
   const html = FZG.edit
     ? `<span class="fzg-hint">${fzgWide(document.querySelector("#app .fzg")) ? "Glisse les cartes par leur poignée, redimensionne-les par le coin" : "Glisse les cartes pour changer l'ordre"}</span>
        <button class="btn secondary small" type="button" data-fzg="reset">Réinitialiser la page</button><button class="btn small" type="button" data-fzg="done">Terminé</button>`

@@ -105,7 +105,7 @@ async function boFear(b) {
   b.innerHTML = `<div class="cd-big" data-pub>${d.value}<small class="muted"> / 100</small></div><p class="cd-sub ${BO_FEAR(d.value)}">${esc(d.label)}</p>
     <div class="sr-gauge" aria-hidden="true"><i style="left:${d.value}%"></i></div><div class="sr-gauge-l muted small"><span>Peur</span><span>Avidité</span></div>
     <div class="dm-facts bo-ago" data-pub>${row("Hier", d.day)}${row("7 jours", d.week)}${row("1 mois", d.month)}${row("1 an", d.year)}</div>
-    <details class="bo-set"${window.innerWidth > 1100 ? " open" : ""}><summary>Détail</summary><ul class="cy-bars bo-parts">${d.parts.map((p) => `<li><span>${esc(p.name)}</span><span class="cy-tr"><i style="width:${p.value}%"></i></span><b>${p.value}</b></li>`).join("")}</ul>
+    <details class="bo-set"${window.innerWidth > 1100 && !b.closest(".cd-card") ? " open" : ""}><summary>Détail</summary><ul class="cy-bars bo-parts">${d.parts.map((p) => `<li><span>${esc(p.name)}</span><span class="cy-tr"><i style="width:${p.value}%"></i></span><b>${p.value}</b></li>`).join("")}</ul>
       <p class="muted small">Calculé par Finanza d'après la bourse américaine, chaque mesure étant située dans ses douze derniers mois.</p></details>`;
 }
 /* Crypto : la jauge du tableau de bord, puis le dernier mois jour par jour */

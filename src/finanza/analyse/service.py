@@ -233,14 +233,20 @@ class Analyse:
             r["gain_pct"] = round(r["gain"] / r["cost"] * 100, 1) if r["cost"] else None
         return rows
 
-    def mine(self, accounts: list[dict]) -> list[dict]:
+    def _next(self, ticker: str) -> Optional[str]:
+        """La date des prochains résultats, telle que lue avec le dernier avis."""
+        return (((self._cached(ticker) or {}).get("events") or {}).get("next") or {}).get("date")
+
+    def mine(self, accounts: list[dict], prices: bool = True) -> list[dict]:
         """Mes titres, avec la courbe du mois et l'avis de Finanza."""
         rows = self.held(accounts)[:MAX_WATCH]
+        if not prices:
+            return [{**r, "next_results": self._next(r["ticker"])} for r in rows]
         try:
             q = {x["symbol"]: x for x in self.src.quotes([r["ticker"] for r in rows])} if rows else {}
         except (SourceError, ValueError, KeyError):
             q = {}
-        return [{**r, "spark": (q.get(r["ticker"]) or {}).get("spark"), "avis": self.brief(r["ticker"])} for r in rows]
+        return [{**r, "spark": (q.get(r["ticker"]) or {}).get("spark"), "avis": self.brief(r["ticker"]), "next_results": self._next(r["ticker"])} for r in rows]
 
     # --- liste de suivi -----------------------------------------------------------------------------
     def _watch(self) -> list[dict]:
@@ -262,7 +268,7 @@ class Analyse:
             q = quotes.get(w["ticker"]) or {}
             out.append({**w, "price": q.get("price"), "currency": q.get("currency"), "change_pct": q.get("change_pct"),
                         "spark": q.get("spark"), "avis": self.brief(w["ticker"]),
-                        "next_results": ((((self._cached(w["ticker"]) or {}).get("events") or {}).get("next") or {}).get("date"))})
+                        "next_results": self._next(w["ticker"])})
         return out
 
     def watch_add(self, ticker: str, name: str = "") -> list[dict]:

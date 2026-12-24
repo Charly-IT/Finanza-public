@@ -16,7 +16,7 @@ CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS cache (key TEXT PRIMARY KEY, value TEXT NOT NULL, stored_at REAL NOT NULL);
 """
 PRIVATE = ("sec_", "sync_", "watch_paie", "ia_tried", "auto_refresh_at", "backup_")              # jamais exportés ni écrasés par une restauration
-LOCAL = PRIVATE + ("watch", "data_rev", "sources", "alerts", "onboarding", "update_", "coin_ids", "bank", "ia", "veille_", "simu_", "idees", "plan_base")   # réglages et suivi propres à ce PC
+LOCAL = PRIVATE + ("watch", "data_rev", "sources", "alerts", "onboarding", "update_", "coin_ids", "bank", "ia", "veille_", "simu_", "idees", "plan_base", "fond")   # réglages et suivi propres à ce PC
 
 
 def atomic(fn):

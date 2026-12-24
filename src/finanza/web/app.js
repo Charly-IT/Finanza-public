@@ -7,6 +7,7 @@ const SH_ICONS = {
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   coin: '<circle cx="12" cy="12" r="9"/><path d="M9.5 7.5h3.8a2.2 2.2 0 0 1 0 4.4H9.5zm0 4.4h4.3a2.3 2.3 0 0 1 0 4.6H9.5zM11 6v1.5M11 16.5V18M13.4 6v1.5M13.4 16.5V18"/>',
   bars: '<path d="M5 20V11M10 20V5M15 20v-7M20 20V8"/>',
+  image: '<rect x="3.5" y="5" width="17" height="14" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17.2l4.6-4.4 3.6 3.2 3-2.6 5 4.2"/>',
   palette: '<path d="M12 3a9 9 0 1 0 0 18c1.1 0 1.6-.9 1.2-1.8-.5-1-.1-2.2 1.2-2.2H17a4 4 0 0 0 4-4c0-5.5-4-10-9-10z"/><circle cx="7.5" cy="11" r="1.2"/><circle cx="10" cy="7" r="1.2"/><circle cx="15" cy="7.5" r="1.2"/>',
   mark: '<polyline points="3 16 9 10 13 14 21 6"/><polyline points="15 6 21 6 21 12"/>',
   home: '<path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/>',
@@ -112,6 +113,17 @@ function shSetTheme(id) {
   const meta = document.querySelector('meta[name="theme-color"]');
   if (meta) meta.content = th.bg;
   document.querySelectorAll("[data-theme-pick]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.themePick === th.id)));
+}
+
+/* Photo de fond du thème Verre (Réglages) : f = { v: son numéro, d: part de noir en %, pour que le texte reste lisible } */
+function shFond(f) {
+  let el = document.getElementById("fond");
+  state.fond = f || null;
+  if (!f) { if (el) el.remove(); return; }
+  if (!el) { el = document.createElement("div"); el.id = "fond"; el.setAttribute("aria-hidden", "true"); document.body.prepend(el); }
+  const url = `/api/fond?v=${Number(f.v)}`, im = new Image();
+  im.onload = () => { el.style.setProperty("--fd", Number(f.d) / 100); el.style.setProperty("--fi", `url("${url}")`); el.classList.add("on"); };
+  im.src = url;
 }
 
 /* ---------- navigation : construite à partir des pages de l'utilisateur ---------- */
@@ -322,6 +334,7 @@ function shLang(l) {
   verSeen(h.version, true);
   if (VER.busy || shLang(h.lang)) return;
   if (typeof lkBoot === "function") await lkBoot();
+  shFond(h.fond);
   await render();
   if (!premier && !h.theme && shTheme() !== "dark") send("/profile", "PUT", { theme: shTheme() }).catch(() => {});      // choisi avant que le thème ne suive les données
   if (typeof gdBoot === "function") await gdBoot();

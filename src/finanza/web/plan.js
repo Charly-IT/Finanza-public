@@ -39,16 +39,16 @@ function plWire(el, redraw) {
   }));
 }
 /* Les achats du mois demandent des cours : ils arrivent après le reste */
-async function plOrders(box, p) {
+async function plOrders(box, p, title = true) {
   if (!box || !p.steps.some((s) => s.link === "#/analyse/plan")) return;
   let d;
   try { d = await api("/plan/achats"); } catch { return; }
   if (!box.isConnected || (!d.orders.length && !d.note)) return;
-  box.innerHTML = `<h3 class="cd-h3">Achats du mois</h3>${(d.moves || []).length ? `<p class="muted small">À virer : ${d.moves.map((m) => `${esc(m.name)} ${cdMoney(m.amount)}`).join(" · ")}</p>` : ""}
+  box.innerHTML = `${title ? `<h3 class="cd-h3">Achats du mois</h3>` : ""}${(d.moves || []).length ? `<p class="muted small">À virer : ${d.moves.map((m) => `${esc(m.name)} ${cdMoney(m.amount)}`).join(" · ")}</p>` : ""}
     <ul class="list ou-steps">${d.orders.map((o) => `<li class="${o.done ? "ok" : ""}">${plCheck(o, o.name)}
     <span class="t pl-o">${lgIcon("stock", o.ticker, o.name)}<span><a href="#/analyse/plan">${esc(o.name)}</a><small>${o.auto ? "Achat repéré dans tes comptes" : `${anNum(o.qty, o.qty % 1 ? 4 : 0)} × · ${esc(o.where)}`}</small></span></span><b class="r">${cdMoney(o.amount)}</b></li>`).join("")}</ul>
     ${d.orders.length ? "" : `<p class="muted small">${esc(d.note)}</p>`}`;
-  plWire(box, () => plOrders(box, p));
+  plWire(box, () => plOrders(box, p, title));
   ouGrid(box.closest("main") || document);
 }
 const plMix = (p) => {
@@ -59,7 +59,7 @@ const plMix = (p) => {
 };
 function plFun(f, full) {
   const pct = f.budget ? Math.max(0, Math.round((f.left / f.budget) * 100)) : 0, over = f.left < 0;
-  return `<div class="pl-funs${full ? " full" : ""}"><div class="dm-ring ${over ? "pl-over" : ""}">${dmRing(over ? 100 : pct)}<span>${over ? "0" : pct} %</span>
+  return `<div class="pl-funs${full ? " full" : ""}"><div class="dm-ring ${over ? "pl-over" : ""}">${dmRing(over ? 100 : pct)}<span>${over ? (f.budget ? Math.round((f.spent / f.budget) * 100) : 100) : pct} %</span>
       <div><small class="muted">${over ? "Dépassé de" : "Il reste"}</small><b>${cdMoney(Math.abs(f.left), { dec: 0 })}</b><small class="muted">${over ? `sur ${cdMoney(f.budget, { dec: 0 })}` : `${cdMoney(f.per_day)} par jour pendant ${f.days} jour${f.days > 1 ? "s" : ""}`}</small></div></div>
     ${full && f.items.length ? `<ul class="list pl-fun">${f.items.slice(0, 4).map((x) => `<li><span class="t"><span translate="no">${esc(x.name)}</span><small>${esc(plDay(x.date))}</small></span><span class="r">${buSigned(x.amount)}</span></li>`).join("")}</ul>` : ""}</div>`;
 }
@@ -199,13 +199,15 @@ async function plSettings(pane) {
 CD_CATALOG.plan = { title: "Plan du mois", desc: "Combien mettre de côté à chaque paye et où, coché tout seul au fil de tes virements.", icon: "check", w: 6 };
 CD_DRAW.plan = async (b, _c, data) => {
   const p = data || await api("/plan");
-  b.innerHTML = `${p.capacity ? `<div class="ou-row"><b class="cd-big">${cdMoney(p.capacity, { dec: 0 })}</b><span class="muted small">${p.pay.known && !p.pay.arrived ? `${esc(plName(p))}, ${ouIn(p.pay.days)}` : `${cdMoney(p.done, { dec: 0 })} fait`}</span></div>` : ""}${plSteps(p)}`;
+  const y = p.pay, prov = (p.split.find((x) => x.id === "planifiees") || {}).amount, k = (n, v) => (v >= .5 ? ouFact(n, cdMoney(v, { dec: 0 })) : "");
+  b.innerHTML = `${p.capacity ? `<div class="ou-row"><b class="cd-big">${cdMoney(p.capacity, { dec: 0 })}</b><span class="muted small">${p.pay.known && !p.pay.arrived ? `${esc(plName(p))}, ${ouIn(p.pay.days)}` : `${cdMoney(p.done, { dec: 0 })} fait`}</span></div>` : ""}${plSteps(p)}
+    ${p.capacity && y.net ? `<div class="dm-facts pl-f">${k("Paye", y.net + y.bonus)}${k("À garder pour vivre", y.keep)}${k("Dépenses planifiées", prov)}${y.helped >= .5 ? ouFact(p.settings.helper ? `Payé par <span translate="no">${esc(p.settings.helper)}</span>` : "Payé par un proche", cdMoney(y.helped, { dec: 0 })) : ""}</div>` : ""}`;
   plWire(b, (d) => CD_DRAW.plan(b, _c, d));
 };
 CD_CATALOG.plaisir = { title: "Budget plaisir", desc: "Ce qu'il te reste ce mois-ci pour te faire plaisir, et par jour.", icon: "sun", w: 4 };
 CD_DRAW.plaisir = async (b) => {
   const p = await api("/plan");
-  b.innerHTML = p.fun ? plFun(p.fun, false) : `<div class="cd-empty"><p>Donne un budget à une catégorie de loisirs : Finanza calcule ce qu'il te reste par jour.</p><a class="btn secondary small" href="#/budget/categories">Choisir un budget</a></div>`;
+  b.innerHTML = p.fun ? plFun(p.fun, true) : `<div class="cd-empty"><p>Donne un budget à une catégorie de loisirs : Finanza calcule ce qu'il te reste par jour.</p><a class="btn secondary small" href="#/budget/categories">Choisir un budget</a></div>`;
 };
 CD_CATALOG.planifiees = { title: "Dépenses planifiées", desc: "Anniversaires, vacances, assurance : ce qui arrive et ce qui est déjà de côté.", icon: "cal", w: 4 };
 CD_DRAW.planifiees = async (b) => {
@@ -214,5 +216,26 @@ CD_DRAW.planifiees = async (b) => {
       <span class="r"><b>${cdMoney(o.amount, { dec: 0 })}</b><small class="${o.left ? "muted" : "pos"}">${o.left ? `reste ${cdMoney(o.left, { dec: 0 })}` : "de côté"}</small></span></a></li>`).join("")}</ul>`
     : `<div class="cd-empty"><p>Note une dépense à venir : chaque paye met de côté ce qu'il faut.</p><a class="btn secondary small" href="#/plan/planifiees">Ajouter une dépense</a></div>`;
 };
-CD_ORDER.push("plan", "planifiees", "plaisir");
+CD_CATALOG["s-plaisir"] = { title: "Budget plaisir (chiffre)", desc: "Chiffre clé : ce qu'il te reste ce mois-ci pour te faire plaisir.", icon: "sun", w: 4, own: true };
+CD_DRAW["s-plaisir"] = async (b) => {
+  const f = (await api("/plan")).fun;
+  if (!f) return dmStat(b, "Budget plaisir", "—", "choisis un budget", "", "#/budget/categories");
+  dmStat(b, "Budget plaisir", cdMoney(f.left, { dec: 0 }), f.left < 0 ? `dépassé, sur ${cdMoney(f.budget, { dec: 0 })}` : `restants sur ${cdMoney(f.budget, { dec: 0 })} · ${f.days} jour${f.days > 1 ? "s" : ""}`, f.left < 0 ? "neg" : "", "#/plan");
+};
+CD_CATALOG.charges = { title: "Charges fixes", desc: "Ce que tu paies chaque mois, et ce que quelqu'un prend en charge.", icon: "receipt", w: 4 };
+CD_DRAW.charges = async (b) => {
+  const p = await api("/plan"), l = p.fixed || [], tot = l.reduce((s, x) => s + x.amount, 0), help = l.filter((x) => x.helped).reduce((s, x) => s + x.amount, 0);
+  b.innerHTML = l.length ? `<div class="ou-row"><b class="cd-big">${cdMoney(tot - help, { dec: 0 })}</b><span class="muted small">par mois${help ? ` · ${cdMoney(tot, { dec: 0 })} au total` : ""}</span></div>
+      <ul class="list">${l.map((x) => `<li><span class="t"><span translate="no">${esc(x.name)}</span>${x.helped ? `<small>${p.settings.helper ? `payé par <span translate="no">${esc(p.settings.helper)}</span>` : "payé par quelqu'un d'autre"}</small>` : ""}</span><b class="r ${x.helped ? "muted" : ""}">${cdMoney(x.amount, { dec: 0 })}</b></li>`).join("")}</ul>`
+    : `<div class="cd-empty"><p>Note tes charges fixes : loyer, assurance, téléphone.</p><a class="btn secondary small" href="#/plan/revenus">Ajouter mes charges</a></div>`;
+};
+CD_CATALOG.achats = { title: "Achats du mois", desc: "Ce que ton plan d'achat prévoit ce mois-ci, coché tout seul quand l'achat est fait.", icon: "trend", w: 6 };
+CD_DRAW.achats = async (b) => {
+  const p = await api("/plan"), x = p.steps.find((s) => s.link === "#/analyse/plan");
+  b.innerHTML = x ? `<div class="pl-ords"></div>` : "";
+  if (x) await plOrders(b.firstElementChild, p, false);
+  if (b.textContent.trim()) return;
+  b.innerHTML = `<div class="cd-empty"><p>${p.full && p.cushion < p.cushion_target ? "Rien à acheter ce mois-ci : la paye remplit d'abord ton coussin de sécurité." : "Rien à acheter ce mois-ci."}</p><a class="btn secondary small" href="#/analyse/plan">Voir le plan d'achat</a></div>`;
+};
+CD_ORDER.push("plan", "planifiees", "charges", "plaisir", "s-plaisir", "achats");
 TOOLS.plan = { title: "Plan du mois", icon: "check", render: plRender };

@@ -110,7 +110,7 @@ async function cdTypes() { if (!CD.types) CD.types = await api("/accounts/types"
 /* Ce que plusieurs cartes d'une page lisent en commun */
 async function cdCtx(p, list) {
   const need = new Set(list.map((c) => c.type));
-  DM.perf = null;
+  DM.perf = DM.vs = null;
   const [w, accs] = await Promise.all([
     ["patrimoine", "repartition", "evolution", "vue"].some((t) => need.has(t)) ? api("/wealth") : null,
     [...need].some((t) => ["comptes", "a-jour", "a-venir"].includes(t) || t.startsWith("d-")) ? api("/accounts") : null,

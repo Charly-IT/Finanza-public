@@ -148,3 +148,53 @@ class Goals:
         goals.sort(key=lambda g: pos.get(g["id"], 999))
         self.db.kv_set("goals", goals)
         return self.list()
+
+
+class Todo:
+    """À faire : une liste libre, cochée à la main."""
+    MAX = 60
+
+    def __init__(self, db: Database):
+        self.db = db
+
+    def list(self) -> dict:
+        l = self.db.kv_get("afaire", None) or []
+        return {"items": sorted(l, key=lambda x: bool(x.get("done"))), "done": sum(1 for x in l if x.get("done"))}
+
+    @staticmethod
+    def _text(v) -> str:
+        s = " ".join(str(v or "").split())[:160]
+        if not s:
+            raise ValueError("Écris ce qu'il y a à faire.")
+        return s
+
+    @atomic
+    def add(self, body: dict) -> dict:
+        l = self.db.kv_get("afaire", None) or []
+        if len(l) >= self.MAX:
+            raise ValueError(f"{self.MAX} lignes au plus : supprime celles qui sont faites.")
+        l.append({"id": "a" + secrets.token_hex(4), "text": self._text(body.get("text")), "note": " ".join(str(body.get("note") or "").split())[:200],
+                  "done": dt.date.today().isoformat() if body.get("done") else None})
+        self.db.kv_set("afaire", l)
+        return self.list()
+
+    @atomic
+    def update(self, tid: str, body: dict) -> dict:
+        l = self.db.kv_get("afaire", None) or []
+        x = next((x for x in l if x["id"] == tid), None)
+        if x is None:
+            raise KeyError(tid)
+        if "text" in body:
+            x["text"] = self._text(body["text"])
+        if "done" in body:
+            x["done"] = dt.date.today().isoformat() if body["done"] else None
+        self.db.kv_set("afaire", l)
+        return self.list()
+
+    @atomic
+    def delete(self, tid: str) -> dict:
+        l = self.db.kv_get("afaire", None) or []
+        if all(x["id"] != tid for x in l):
+            raise KeyError(tid)
+        self.db.kv_set("afaire", [x for x in l if x["id"] != tid])
+        return self.list()

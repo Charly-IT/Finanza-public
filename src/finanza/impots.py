@@ -117,13 +117,13 @@ class Taxes:
         today = today or dt.date.today()
         s, code = self._st(), self.ws.profile()["country"]
         c = pays.country(code)
-        rows = []
+        rows, kinds = [], {a["type"] for a in self.acc.list()}
 
-        def put(rid, d, text, est=False, note="", custom=False, far=False):
+        def put(rid, d, text, est=False, note="", custom=False, far=False, only=()):      # only : comptes sans lesquels la date ne concerne pas l'utilisateur
             if today - dt.timedelta(days=20) <= d and (far or d <= today + dt.timedelta(days=400)):
                 key = rid if custom else f"{d.year}:{rid}"
                 rows.append({"key": key, "date": d.isoformat(), "days": (d - today).days, "text": text, "note": note, "estimated": est,
-                             "done": bool(s["done"].get(key)), "custom": custom})
+                             "done": bool(s["done"].get(key)), "custom": custom, "mine": not only or bool(kinds & set(only))})
 
         stock, coins = self.decl.abroad() if self.decl and code == "FR" else ([], [])
         for y in range(today.year - 1, today.year + 3):
@@ -145,7 +145,7 @@ class Taxes:
                 if r.get("year") and r["year"] > y:
                     continue
                 d = dt.date(y, *map(int, r["md"].split("-")))
-                put(r["id"], _roll(d) if r.get("roll") else d, r["text"], bool(r.get("est")) or bool(r.get("year") and r["year"] != y), r.get("note", ""))
+                put(r["id"], _roll(d) if r.get("roll") else d, r["text"], bool(r.get("est")) or bool(r.get("year") and r["year"] != y), r.get("note", ""), only=r.get("for") or ())
         for u in c["upcoming"]:
             put("loi", dt.date.fromisoformat(u["date"]), u["text"])
         for a in self._ages(today) if code == "FR" else ():
@@ -156,7 +156,7 @@ class Taxes:
         rows.sort(key=lambda r: (r["date"], r["key"]))
         rows = [r for r in rows if r["days"] >= 0 or not (r["done"] or r["key"].endswith((":loi", ":fr-open")))]
         return {"country": {"code": code, "name": c["name"]}, "items": rows, "dep": s["dep"], "taxes": c["taxes"], "source": c["tax_source"],
-                "rules_version": c["rules_version"], "next": next((r for r in rows if not r["done"] and r["days"] >= 0), None)}
+                "rules_version": c["rules_version"], "next": next((r for r in rows if r["mine"] and not r["done"] and r["days"] >= 0), None)}
 
     @atomic
     def save(self, body: dict) -> dict:
