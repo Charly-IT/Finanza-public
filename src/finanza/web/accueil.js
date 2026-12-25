@@ -135,24 +135,10 @@ function dmChart(b, S, store, key, color = "accent") {
     box.innerHTML = ""; box._fzc = null; draw(cur());
   }).observe(box);
 }
-/* Variations d'une courbe : depuis hier, 30 jours, 1 an (sans doublon) */
-function dmChips(S) {
-  if (!S.length) return [];
-  const last = S[S.length - 1];
-  const day = (n) => new Date(Date.now() - n * 864e5).toISOString().slice(0, 10);
-  const at = (days, slack) => {          // le point de comparaison doit être proche de la date visée, sinon on ne dit rien
-    const old = S.filter((p) => p.date <= day(days));
-    const ref = old[old.length - 1];
-    return ref && ref.date >= day(days + slack) ? last.value - ref.value : null;
-  };
-  const out = [[at(1, 0), "depuis hier"], [at(30, 15), "sur 30 jours"], [at(365, 90), "sur 1 an"]].filter(([v], i, a) => v != null && Math.abs(v) >= 0.5 && !a.slice(0, i).some(([u]) => u === v));
-  if (!out.length && S.length > 1) {
-    const prev = S[S.length - 2], d = last.value - prev.value;
-    if (Math.abs(d) >= 0.5) out.push([d, `depuis le ${new Date(prev.date).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}`]);
-  }
-  return out;
-}
-const dmChipsHtml = (S) => `<div class="dm-chg">${dmChips(S).map(([v, t]) => `<span class="${dmCls(v)}">${cdMoney(v, { sign: true, dec: 0 })} ${t}</span>`).join("")}</div>`;
+/* Variations d'un ensemble de comptes : depuis hier, 30 jours, 1 an, ou depuis le solde précédent */
+const DM_SINCE = { 1: "depuis hier", 30: "sur 30 jours", 365: "sur 1 an" };
+const dmChipsHtml = (moves) => `<div class="dm-chg">${(moves || []).map((m) => `<span class="${dmCls(m.value)}">${cdMoney(m.value, { sign: true, dec: 0 })} ${
+  DM_SINCE[m.days] || `depuis le ${new Date(`${m.since}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}`}</span>`).join("")}</div>`;
 async function dmAccounts(ctx) { return ctx.accs || (ctx.accs = api("/accounts")); }
 
 /* Gain d'un ensemble de comptes, d'après la carte Performance */
@@ -174,7 +160,7 @@ Object.assign(CD_DRAW, {
     b.innerHTML = `<div class="dm-u dm-vue"><div class="dm-u-l">
         <div class="dm-kick">Patrimoine total</div>
         <div class="dm-total">${cdMoney(w.total, { dec: 0 })}</div>
-        ${dmChipsHtml(S)}
+        ${dmChipsHtml(w.moves)}
         <div class="dm-bar" aria-hidden="true">${pos.map((k) => `<i style="width:${(dom[k] / assets) * 100}%;background:${DM_DOM[k].color}"></i>`).join("")}</div>
         <ul class="dm-leg">${keys.map((k) => `<li><a href="${dmHref(k)}"><i style="background:${DM_DOM[k].color}"></i>${DM_DOM[k].label}
           <b>${cdMoney(k === "dettes" ? -dom[k] : dom[k], { dec: 0 })}</b><small>${k === "dettes" ? "" : `${Math.round((dom[k] / assets) * 100)} %`}</small></a></li>`).join("")}</ul>
@@ -321,7 +307,7 @@ Object.assign(CD_DRAW, {
     b.innerHTML = `<div class="dm-u"><div class="dm-u-l">
         <div class="dm-kick">Placements · ${list.map((a) => esc(a.name)).slice(0, 3).join(" + ")}${list.length > 3 ? "…" : ""}</div>
         <div class="dm-total">${cdMoney(tot, { dec: 0 })}</div>
-        ${dmChipsHtml(S)}
+        ${dmChipsHtml((w.moves_by || {}).placements)}
         <div class="dm-facts">
           <div><span>Investi</span><b>${cost ? cdMoney(cost, { dec: 0 }) : "—"}</b></div>
           <div><span>Plus-value</span><b class="${g ? dmCls(g.gain) : ""}">${g ? cdMoney(g.gain, { sign: true, dec: 0 }) : "—"}${g && g.pct != null ? ` <small class="${dmCls(g.gain)}">${dmPct(g.pct)}</small>` : ""}</b></div></div>
@@ -340,7 +326,7 @@ Object.assign(CD_DRAW, {
     b.innerHTML = `<div class="dm-u"><div class="dm-u-l">
         <div class="dm-kick">Épargne · ${list.map((a) => esc(a.name)).slice(0, 3).join(" + ")}${list.length > 3 ? "…" : ""}</div>
         <div class="dm-total">${cdMoney(tot, { dec: 0 })}</div>
-        ${dmChipsHtml(S)}
+        ${dmChipsHtml((w.moves_by || {}).epargne)}
         ${cu ? `<div class="dm-mid">${dmCushionRing(plan, cu)}</div>${dmCushionFacts(plan, cu)}` : months == null ? `<p class="muted small dm-lead">Importe un relevé dans Budget : Finanza calcule combien de mois de dépenses ton épargne couvre.</p>`
           : `<div class="dm-ring">${dmRing(pct)}<span>${dmNum(months)}</span>
             <div><small class="muted">Coussin de sécurité</small><b>${dmNum(months)} mois</b><small class="muted">de dépenses (${cdMoney(avg, { dec: 0 })} / mois) · 3 à 6 conseillés</small></div></div>`}

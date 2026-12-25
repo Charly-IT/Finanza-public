@@ -35,9 +35,7 @@ def text(accounts, plan, money, watched: tuple = (), today: Optional[dt.date] = 
     today, out = today or dt.date.today(), []
     w = accounts.wealth()
     if w["with_balance"]:
-        ref = (today - dt.timedelta(days=7)).isoformat()
-        old = [p["value"] for p in w["series"] if p["date"] <= ref]
-        diff = w["total"] - old[-1] if old else None
+        diff = accounts.since((today - dt.timedelta(days=7)).isoformat())
         move = "" if diff is None else ("+" if diff >= 0 else "−") + money(abs(diff))
         out.append(f"Patrimoine : {money(w['total'])}, {move} en 7 jours." if move else f"Patrimoine : {money(w['total'])}.")
     p = plan.compute(today)

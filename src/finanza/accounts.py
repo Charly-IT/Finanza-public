@@ -39,6 +39,16 @@ def _today() -> str:
     return dt.date.today().isoformat()
 
 
+def _ago(days: int) -> str:
+    return (dt.date.today() - dt.timedelta(days=days)).isoformat()
+
+
+def domain(a: dict) -> str:
+    """Banque, épargne, placements, crypto, biens ou dettes."""
+    g = TYPES.get(a["type"], TYPES["autre"])[1]
+    return "crypto" if a["type"] == "crypto" else "banque" if g == "liquidites" else g
+
+
 def _name(v) -> str:
     s = re.sub(r"[<>\x00-\x1f]", "", str(v or "")).strip()
     return re.sub(r"\s+", " ", s)[:NAME_MAX]
@@ -234,24 +244,62 @@ class Accounts:
                 cur[a["id"]] = self._sign(a) * v
             series.append({"date": d, "value": round(sum(cur.values()), 2)})
         series = self._with_past(series, accs, bal)
-        def dom_of(a):
-            g = TYPES.get(a["type"], TYPES["autre"])[1]
-            return "crypto" if a["type"] == "crypto" else "banque" if g == "liquidites" else g
         series_by, cur_d = {}, {}            # même courbe, domaine par domaine (banque, épargne, placements, crypto, biens, dettes)
         for d in dates:
             for a, v in by_date[d]:
-                cur_d.setdefault(dom_of(a), {})[a["id"]] = v
+                cur_d.setdefault(domain(a), {})[a["id"]] = v
             for k, vals in cur_d.items():
                 series_by.setdefault(k, []).append({"date": d, "value": round(sum(vals.values()), 2)})
-        prev30 = None
-        if series:
-            lim = (dt.date.today() - dt.timedelta(days=30)).isoformat()
-            older = [p for p in series if p["date"] <= lim]
-            prev30 = older[-1]["value"] if older else None
+        past = self.db.kv_get("past", None) or {}
         return {"total": round(total, 2), "assets": round(assets, 2), "debts": round(debts, 2),
                 "groups": [{"id": g, "label": GROUPS[g], "value": round(v, 2)} for g, v in groups.items() if v],
-                "change_30d": round(total - prev30, 2) if prev30 is not None else None,
+                "change_30d": self._move(accs, bal, _ago(30), "", past),
+                "moves": self._moves(accs, bal, series, past),
+                "moves_by": {k: self._moves([a for a in accs if domain(a) == k], bal, s, {}) for k, s in series_by.items()},
                 "series": series, "series_by": series_by, "accounts": len(accs), "with_balance": sum(1 for a in accs if bal.get(a["id"]))}
+
+    def since(self, day: str) -> Optional[float]:
+        """Ce que le patrimoine a gagné ou perdu depuis ce jour."""
+        return self._move([a for a in self._list() if not a.get("archived")], self._bal(), day, "", self.db.kv_get("past", None) or {})
+
+    def _move(self, accs: list[dict], bal: dict, day: str, least: str, past: dict) -> Optional[float]:
+        """L'écart de ces comptes depuis `day`. Un compte ajouté entre-temps n'est pas un gain : il compte à partir de son premier solde connu.
+        Rien si aucun point ne se trouve entre `least` et `day`, ni quand un placement suivi tous les jours y a un trou : son écart ne se date pas."""
+        pts, ids = past.get("points") or {}, set(past.get("ids") or []) if day < (past.get("until") or "") else set()
+        tot, seen, held = 0.0, False, None
+        for a in accs:
+            h = bal.get(a["id"], [])
+            if not h:
+                continue
+            if a["id"] in ids:                                   # le passé de ces comptes n'est connu que tous ensemble
+                held = (held or 0.0) + self._sign(a) * h[-1][1]
+                continue
+            ref = next((p for p in reversed(h) if p[0] <= day), None)
+            if ref and ref[0] >= least:
+                seen = True
+            elif ref and ref[0] != h[-1][0] and domain(a) in ("placements", "crypto") and self._view(a, h)["linked"]:
+                return None
+            tot += self._sign(a) * (h[-1][1] - (ref or h[0])[1])
+        if held is not None:
+            d = max((d for d in pts if d <= day), default="")
+            if not d or d < least:
+                return None
+            tot, seen = tot + held - pts[d], True
+        return round(tot, 2) if seen else None
+
+    def _moves(self, accs: list[dict], bal: dict, series: list[dict], past: dict) -> list[dict]:
+        """Depuis hier, en 30 jours et en un an ; à défaut, depuis le solde précédent."""
+        out: list[dict] = []
+        for n, late in ((1, 0), (30, 15), (365, 90)):
+            v = self._move(accs, bal, _ago(n), _ago(n + late), past)
+            if v is not None and abs(v) >= 0.5 and all(x["value"] != v for x in out):
+                out.append({"days": n, "value": v})
+        if not out and len(series) > 1:
+            d = series[-2]["date"]
+            v = self._move(accs, bal, d, d, past)
+            if v is not None and abs(v) >= 0.5:
+                out.append({"since": d, "value": v})
+        return out
 
     def _with_past(self, series: list[dict], accs: list[dict], bal: dict) -> list[dict]:
         """La courbe d'avant Finanza, telle qu'un service (Finary) l'a gardée pour ses comptes. Les autres comptes s'y ajoutent."""
