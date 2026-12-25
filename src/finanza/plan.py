@@ -431,7 +431,8 @@ class Plan:
         c = next((c for c in cats if c["id"] == s["fun"]), None) or next((c for c in cats if FUN.search(c["name"])), None)
         if not c:
             return None
-        l = [t for t in txs if t.get("cat") == c["id"] and t["date"].startswith(today.strftime("%Y-%m"))]
+        fam = self.bud.family(c["id"])
+        l = [t for t in txs if t.get("cat") in fam and t["date"].startswith(today.strftime("%Y-%m"))]
         spent = round(-sum(t["amount"] for t in l), 2)
         days = (pay_date(today.strftime("%Y-%m"), 31) - today).days + 1
         rest = round(c["budget"] - spent, 2)

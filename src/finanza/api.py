@@ -26,6 +26,8 @@ from .onboarding import Onboarding
 from .sources import Sources, SourceError
 from .backups import Backups
 from .budget import Budget, KINDS as BUDGET_KINDS
+from .classement import FIND
+from .mois import Month
 from .goals import Goals, Todo
 from .projection import Projection
 from .expat import Expat
@@ -34,7 +36,7 @@ from .alerts import Alerts
 from .langue import tr
 from .watch import Watch
 from .bank import Bank
-from .vault import Vault
+from .vault import Vault, session as on_desktop
 from .exchanges import EXCHANGES
 from . import updater
 from .updater import Updater
@@ -142,8 +144,11 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     aids = Aids(db, ws, paie)
     alerts.taxes, alerts.dca, alerts.ana, alerts.mobile, alerts.bank, alerts.plan = taxes, dca, ana, mobile, bank, plan
     alerts.links = (("Finary", finary.state), ("Interactive Brokers", ibkr.state))
+    paie.lang = lambda: ws.profile()["lang"]
+    bud.nets, bud.planned = paie.nets, lambda: [o["name"] for o in plan.planned.rows()]
     if defaults_on:
         defaults.upgrade_alerts(db, alerts)
+        defaults.upgrade_categories(db, bud, bk.create)
     tasks: list = []                                      # tâches de fond : (fonction, toutes les n secondes), lancées aussi au démarrage
     app = FastAPI(title="Finanza", version=__version__)
     app.state.compte, app.state.donnees, app.state.updater = compte, donnees, upd
@@ -162,8 +167,15 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
         _pays.refresh(db)
 
     def fiches_paye():
-        for f in paie.scan():
-            alerts.tell("Fiche de paye ajoutée", f"{f['month'][5:]}/{f['month'][:4]} : lue dans ton dossier.", "#/paie")
+        new, missed = paie.scan(), paie.missed
+        if len(new) > 2:
+            alerts.tell("Fiches de paye ajoutées", f"{len(new)} fiches lues dans ton dossier.", "#/paie")
+        else:
+            for f in new:
+                alerts.tell("Fiche de paye ajoutée", f"{f['month'][5:]}/{f['month'][:4]} : lue dans ton dossier.", "#/paie")
+        if missed:
+            alerts.tell("Fiche de paye à vérifier", "Un fichier de ton dossier n'a pas pu être lu.", "#/paie")
+        return len(new)
 
     def soldes_auto():                                   # positions, portefeuilles et plateformes : à jour même sans ouvrir l'app
         acc.refresh(src, ws.profile()["currency"])
@@ -175,7 +187,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     tasks.append((compte.tick, 3600))                      # ne fait rien sans compte
     tasks.append((donnees.run, 30))                         # donne elle-même le rythme : 90 secondes après un changement, 5 minutes sinon
     tasks.append((simu.tick, 20))                          # ne fait rien sans simulation
-    tasks.append((fiches_paye, 300))
+    tasks.append((fiches_paye, 60))
     tasks.append((soldes_auto, 300))                       # se limite elle-même à une lecture par demi-heure
     tasks.append((dca.record, 3600))
     tasks.append((classement_ia, 900))
@@ -872,7 +884,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
         suit = cf["donnees"]["etat"]
         return {"accounts": len(acc.list()), "banks": [s["bank"] for s in b["sessions"]], "feeds": feeds,
                 "bank_check": bool(b["lost"] or b["error"] or b["same"] or any(s["ended"] for s in b["sessions"])),
-                "imports": bool(watch.state()["rules"]) or paie.state()["watch"]["on"],
+                "imports": bool(watch.state()["rules"]) or paie.box()["ready"] or paie.state()["watch"]["on"],
                 "alerts": any(r["on"] for r in alerts.state()["rules"]), "sources": sum(1 for s in src.list() if s["installed"]),
                 "passkeys": len(guard_.passkeys()) + len(guard_.devices()), "backup": copies[0]["at"] if copies else None,
                 "sync": sy["on"] or suit == "on", "sync_check": bool(sy.get("error")), "account": (cf["account"] or {}).get("pseudo"),
@@ -929,6 +941,10 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     def subs_edit(body: dict):
         return guard(plan.subs.hide, str(body["hide"])) if body.get("hide") else plan.subs.restore()
 
+    @app.get("/api/budget/analyse")
+    def budget_month(month: str = ""):
+        return guard(Month(bud, plan.subs).facts, month)
+
     @app.get("/api/budget/summary")
     def budget_summary(month: str = ""):
         return guard(bud.summary, month)
@@ -974,7 +990,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     @app.get("/api/budget/categories")
     def budget_cats():
-        return {"items": bud.categories(), "suggested": bud.suggested(), "kinds": BUDGET_KINDS}
+        return {"items": bud.categories(), "more": bud.more(), "find": FIND, "suggested": bud.suggested(), "kinds": BUDGET_KINDS}
 
     @app.post("/api/budget/categories")
     def budget_cat_add(body: dict):
@@ -1004,7 +1020,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     @app.post("/api/budget/rules/apply")
     def budget_rules_apply(body: dict):
-        return {"applied": bud.apply_rules(not body.get("all"))}
+        return {"applied": bud.apply_rules(fresh=body.get("all") is True)}
 
     # --- objectifs --------------------------------------------------------------------------------
     @app.get("/api/goals")
@@ -1163,8 +1179,10 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     # --- fiches de paye --------------------------------------------------------------------------------
     @app.get("/api/paie")
-    def paie_get():
-        return paie.state()
+    def paie_get(request: Request):
+        s = paie.state()
+        s["box"]["open"] = is_local(request) and on_desktop()      # le bouton « Ouvrir » n'a de sens que devant ce PC
+        return s
 
     @app.get("/api/paie/aide")
     def paie_aid():
@@ -1176,11 +1194,28 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
 
     @app.post("/api/paie/lire")
     def paie_read(body: dict):
-        return guard(paie.read, (body or {}).get("data"))
+        return guard(paie.read, body or {})
 
     @app.post("/api/paie")
     def paie_add(body: dict):
         return guard(paie.add, body)
+
+    @app.post("/api/paie/dossier")
+    def paie_box():
+        """Crée le dossier où déposer ses fiches de paye."""
+        return guard(paie.open_box)
+
+    @app.post("/api/paie/dossier/lire")
+    def paie_scan():
+        return {"added": fiches_paye()}
+
+    @app.post("/api/paie/dossier/ouvrir")
+    def paie_show(request: Request):
+        box = paie.box()
+        if not is_local(request) or not on_desktop() or not box["ready"]:
+            raise HTTPException(403, "Ouvre ce dossier depuis le PC où tourne Finanza.")
+        os.startfile(box["path"])                               # noqa: S606  un dossier créé par Finanza, jamais un chemin reçu
+        return {"ok": True}
 
     @app.put("/api/paie/dossier")
     def paie_watch(body: dict):
@@ -1220,10 +1255,10 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
         return guard(ai.save, body)
 
     @app.post("/api/ia/installer")
-    def ia_install(request: Request):
+    def ia_install(request: Request, body: Optional[dict] = None):
         if not is_local(request):
             raise HTTPException(403, "L'installation se lance depuis le PC où tourne Finanza.")
-        return ai.install()
+        return guard(ai.install, str((body or {}).get("model") or ""))
 
     @app.post("/api/ia/classer")
     def ia_sort():
@@ -1372,6 +1407,11 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     def bank_forget():
         return bank.forget()
 
+    @app.post("/api/bank/resume")
+    def bank_resume():
+        """Reprend la liaison déjà faite sur ce PC par une autre installation, à la demande de l'utilisateur."""
+        return guard(bank.resume)
+
     @app.get("/api/bank/banks")
     def bank_banks(country: str = "FR"):
         return guard(bank.banks, country)
@@ -1392,6 +1432,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     @app.get("/api/bank/callback")
     def bank_callback(code: str = "", state: str = "", error: str = ""):
         """Retour automatique depuis la banque (via la page du projet). Protégé par l'état à usage unique."""
+        to = bank.origin()
         try:
             if error:
                 raise ValueError("La banque n'a pas donné son accord.")
@@ -1399,14 +1440,15 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
             msg, ok = "Banque reliée. Tu peux fermer cet onglet et revenir dans Finanza.", True
         except ValueError as e:
             msg, ok = str(e), False
-        return _back(msg, ok)
+        return _back(msg, ok, to + "/#/reglages/banque")
 
-    def _back(msg: str, ok: bool) -> Response:
-        """Page de retour d'un service, ouverte dans le navigateur."""
+    def _back(msg: str, ok: bool, to: str) -> Response:
+        """Page de retour d'un service, ouverte dans le navigateur. Dans la fenêtre de l'app Windows, on revient tout de suite à Finanza."""
         lang = ws.profile()["lang"]
         html = (f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Finanza</title>"
                 f"<body style='font:16px system-ui;background:#111;color:#eee;display:grid;place-items:center;height:90vh;text-align:center'>"
-                f"<div><p style='font-size:20px'>{'✓' if ok else '✕'}</p><p>{_html.escape(tr(msg, lang))}</p><p><a style='color:#c9a0e0' href='/#/reglages/comptes'>{tr('Ouvrir Finanza', lang)}</a></p></div>")
+                f"<div><p style='font-size:20px'>{'✓' if ok else '✕'}</p><p>{_html.escape(tr(msg, lang))}</p><p><a style='color:#c9a0e0' href='{_html.escape(to, True)}'>{tr('Ouvrir Finanza', lang)}</a></p></div>"
+                + ("<script>if(window.__TAURI_INTERNALS__||window.__TAURI__)location.replace(document.querySelector('a').href)</script>" if ok else ""))
         return Response(html, media_type="text/html")
 
     @app.post("/api/bank/same")
@@ -1433,13 +1475,14 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     @app.get("/api/finary/callback")
     def finary_callback(code: str = "", state: str = "", error: str = ""):
         """Retour de Finary dans le navigateur. Protégé par l'état à usage unique."""
+        to = finary.origin() + "/#/reglages/finary"
         try:
             if error or not code:
                 raise ValueError("Finary n'a pas donné son accord.")
             finary.finish(code, state)
-            return _back("Finary est relié. Tu peux fermer cet onglet et revenir dans Finanza.", True)
+            return _back("Finary est relié. Tu peux fermer cet onglet et revenir dans Finanza.", True, to)
         except (ValueError, SourceError) as e:
-            return _back(str(e), False)
+            return _back(str(e), False, to)
 
     @app.post("/api/finary/sync")
     def finary_sync():

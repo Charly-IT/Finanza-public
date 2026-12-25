@@ -321,7 +321,7 @@ class Finary:
         origin = str(body.get("origin") or "")
         if not re.fullmatch(r"https?://[A-Za-z0-9.\-\[\]:]{3,120}", origin):
             raise ValueError("Adresse de Finanza inconnue.")
-        origin = re.sub(r"^http://localhost(?=:|$)", "http://127.0.0.1", origin)
+        page, origin = origin, re.sub(r"^http://localhost(?=:|$)", "http://127.0.0.1", origin)
         if origin.startswith("http://") and not re.match(r"http://127\.0\.0\.1(:|$)", origin):
             raise ValueError("Relie Finary depuis le PC où Finanza est installé.")        # Finary n'accepte de revenir que là, ou sur une adresse https
         redirect = origin + "/api/finary/callback"
@@ -330,10 +330,17 @@ class Finary:
         client = client or register(redirect, self.http)
         verifier, challenge = pkce()
         state = secrets.token_urlsafe(24)
-        self.vault.put("finary_pending", {"state": state, "verifier": verifier, "client": client, "redirect": redirect, "at": int(time.time())})
+        self.vault.put("finary_pending", {"state": state, "verifier": verifier, "client": client, "redirect": redirect, "origin": page, "at": int(time.time())})
         q = {"response_type": "code", "client_id": client, "redirect_uri": redirect, "scope": SCOPE, "state": state, "code_challenge": challenge,
              "code_challenge_method": "S256", "resource": MCP, "prompt": "consent"}
         return {"url": f"{AUTH}/oauth/authorize?{urllib.parse.urlencode(q)}"}
+
+    def origin(self) -> str:
+        """L'adresse où l'utilisateur avait ouvert Finanza : c'est là que la page de retour le ramène."""
+        try:
+            return (self.vault.get("finary_pending") or {}).get("origin") or ""
+        except ValueError:
+            return ""
 
     def finish(self, code: str, state: str) -> dict:
         try:

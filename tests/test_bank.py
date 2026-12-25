@@ -127,7 +127,7 @@ def test_parcours(tmp_path):
     out = TestClient(app)                                  # le navigateur du retour n'a pas de session Finanza
     assert "invalide" in out.get("/api/bank/callback", params={"code": "C", "state": "faux"}).text
     page = out.get("/api/bank/callback", params={"code": "C", "state": state}).text
-    assert "Banque reliée" in page
+    assert "Banque reliée" in page and "href='http://127.0.0.1:8780/#/reglages/banque'" in page
     assert "invalide" in out.get("/api/bank/callback", params={"code": "C", "state": state}).text     # à usage unique
     accs = {a["name"]: a for a in c.get("/api/accounts").json()}
     assert accs["Compte chèques"]["balance"] == 1234.56 and accs["Livret A"]["type"] == "livret" and accs["Compte chèques"]["linked"]
@@ -185,6 +185,8 @@ class Banque:
         if f"S{n}" in self.over:
             return 401, {"message": "Session is expired", "error": "EXPIRED_SESSION"}
         a = self.accounts[int(i)]
+        if path.endswith("/details"):
+            return 200, {k: v for k, v in a.items() if k != "bal"}
         if path.endswith("/balances"):
             return 200, {"balances": [{"balance_type": "ITAV", "balance_amount": {"amount": str(a["bal"]), "currency": a["currency"]}}]}
         return 200, {"transactions": self.tx if i == "0" else []}
@@ -218,6 +220,46 @@ def test_adresse_de_retour_deja_enregistree(tmp_path):
     assert "invalide" in out.get("/api/eb/callback", params={"code": "C", "state": "faux"}).text
     assert "Banque reliée" in out.get("/api/eb/callback", params={"code": "C", "state": b.b._st()["pending"]["state"]}).text
     assert len(b.b.state()["sessions"]) == 1
+
+
+def test_reprise_d_une_liaison_deja_faite(tmp_path, monkeypatch):
+    """Une autre installation de ce PC était reliée : un bouton reprend sa clé et son accord, et le compte déjà là garde son nom."""
+    from finanza import bank as mod
+    monkeypatch.setattr(mod, "REPRISE", None)
+    b = Banque(tmp_path)
+    b.c.delete("/api/bank/config")
+    b.n = 1
+    b.tx = [{"booking_date": (JOUR - dt.timedelta(days=i)).isoformat(), "entry_reference": f"R{i}", "transaction_amount": {"amount": f"{10 + i}.50", "currency": "EUR"},
+             "credit_debit_indicator": "DBIT", "creditor": {"name": f"BOUTIQUE {i}"}, "status": "BOOK"} for i in range(1, 15)]
+    ici = b.c.post("/api/accounts", json={"name": "Mon compte", "type": "courant", "balance": 1200}).json()       # le solde a bougé depuis
+    for i in range(1, 14):
+        b.b.bud.add_rows([{"date": (JOUR - dt.timedelta(days=i + i % 2)).isoformat(), "label": f"PAIEMENT CB {i}", "amount": -(10 + i + .5)}], ici["id"])
+    assert b.c.get("/api/bank").json()["resume"] == [] and b.c.post("/api/bank/resume").status_code == 422
+    fin, vieux = (JOUR + dt.timedelta(days=60)).isoformat(), (JOUR - dt.timedelta(days=2)).isoformat()
+    accord = lambda sid, until: {"id": sid, "bank": "Banque Test", "until": until, "accounts": [{"uid": "U1-0", "name": "M. X", "type": "courant"}, {"uid": "U1-1", "type": "livret"}]}
+    monkeypatch.setattr(mod, "REPRISE", lambda: {"app_id": "12345678-aaaa-bbbb", "pem": pem(), "sessions": [accord("S1", fin), accord("S0", vieux)]})
+    s = b.c.get("/api/bank").json()
+    assert s["resume"] == [{"bank": "Banque Test", "until": fin}] and not s["configured"] and "pem" not in json.dumps(s)
+    b.down = True
+    assert b.c.post("/api/bank/resume").status_code == 502 and b.c.get("/api/bank").json()["resume"]                     # hors ligne : on pourra réessayer
+    b.down = False
+    s = b.c.post("/api/bank/resume").json()
+    assert [(x["id"], x["until"], x["accounts"]) for x in s["sessions"]] == [("S1", fin, ["Mon compte", "Livret A"])] and s["resume"] == [] and s["same"] == []
+    c = b.comptes()
+    assert sorted(c) == ["Livret A", "Mon compte"] and c["Mon compte"]["id"] == ici["id"] and c["Mon compte"]["balance"] == 1234.56 and c["Livret A"]["type"] == "livret"
+    tx = b.c.get("/api/budget/tx").json()
+    assert tx["count"] == 14                                                              # les mêmes opérations ne sont pas ajoutées deux fois
+    assert ("POST", "/auth") not in b.asked and "PRIVATE KEY" not in json.dumps(b.c.get("/api/export").json())
+    # l'accord a été retiré à la banque : l'application est reprise, il reste à choisir sa banque
+    (tmp_path / "deux").mkdir()
+    b = Banque(tmp_path / "deux")
+    b.c.delete("/api/bank/config")
+    http = b.b.http
+    b.b.http = lambda m, u, h, d=None: (404, {"error": "SESSION_DOES_NOT_EXIST"}) if "/sessions/" in u else http(m, u, h, d)
+    r = b.c.post("/api/bank/resume")
+    assert r.status_code == 422 and "renouveler" in r.json()["detail"]
+    s = b.c.get("/api/bank").json()
+    assert s["configured"] and s["resume"] == [] and s["sessions"] == []
 
 
 def test_renouvellement_garde_les_memes_comptes(tmp_path):

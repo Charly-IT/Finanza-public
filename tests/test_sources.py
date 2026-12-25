@@ -129,6 +129,39 @@ def test_economie(tmp_path):
     assert b["rate"] == 2.0 and b["next"] == {"date": "2099-12-01", "value": 1.75}
 
 
+def test_taux_bce_sans_son_service(tmp_path):
+    """Le service de données de la BCE se tait : son site dit la même chose. Les deux en panne : le dernier taux connu, sans alerte."""
+    import time
+
+    from finanza.sources import ECB_PAGE, Unreachable
+    page = """<table><tr><td>Deposit facility : autre tableau</td></tr></table><table><thead><tr><th>Date</th><th>Deposit facility</th></tr></thead><tbody>
+      <tr><td class="number"><strong>2099</strong></td><td class="number">1 Dec.</td><td class="number">1.75</td><td>1.90</td></tr>
+      <tr><td class="number"><strong>2026</strong></td><td class="number">18 Sep.<sup>5</sup></td><td class="number">2.00</td><td>2.15</td></tr>
+      <tr><td class="number">&nbsp;</td><td class="number">7 May</td><td class="number">\u22120.50</td><td>0.00</td></tr></tbody></table>"""
+    down, seen = {"data": True, "page": False}, []
+
+    def get(url, body=None, text=False):
+        seen.append(url)
+        if down["page" if url == ECB_PAGE else "data"]:
+            raise Unreachable("Le service n'a pas répondu à temps. Réessaie plus tard.")
+        return page if url == ECB_PAGE else fake(url)
+    app = create_app(tmp_path / "f.db", lock=False, defaults=False)
+    src = app.state.sources
+    src.get, c = get, TestClient(app)
+    c.post("/api/sources/bce")
+    r = src.ecb_rate()
+    assert (r["rate"], r["since"], r["next"]) == (2.0, "2026-09-18", {"date": "2099-12-01", "value": 1.75}) and r["series"][0] == {"date": "2026-05-07", "value": -0.5}
+    bce = lambda: next(s for s in c.get("/api/sources").json() if s["id"] == "bce")
+    assert len(seen) == 2 and not bce()["last_error"]                    # une seule lecture, puis la mémoire
+    with src.db._tx() as t:                                              # huit heures plus tard, les deux sont en panne
+        t.execute("UPDATE cache SET stored_at = stored_at - 28800")
+    src._down.clear(); seen.clear(); down["page"] = True
+    assert src.ecb_rate()["rate"] == 2.0 and seen[0] == ECB_PAGE         # celui qui a répondu la dernière fois est demandé d'abord
+    assert bce()["last_error"] and not bce()["late"]                     # la dernière réponse sert encore : pas d'alerte
+    st = src._st(); st["bce"]["last_ok"] = int(time.time()) - 40 * 86400; src.db.kv_set("sources", st)
+    assert bce()["late"]
+
+
 def test_plus_values(tmp_path):
     c = _c(tmp_path)
     for s in ("yahoo", "frankfurter", "coingecko", "mempool"):

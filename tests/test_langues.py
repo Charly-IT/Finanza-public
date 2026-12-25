@@ -14,6 +14,7 @@ import pytest
 from finanza import langue
 from finanza.analyse import avis, fonds
 from finanza.analyse.models import Fundamentals, Prices, YearData
+from finanza.classement import ITEMS
 
 ROOT = Path(__file__).parents[1] / "src" / "finanza"
 SRC = (ROOT / "web" / "i18n.js").read_text(encoding="utf-8").replace("\r\n", "\n")
@@ -73,7 +74,7 @@ def _server_texts() -> list:
             if isinstance(n, ast.JoinedStr):
                 skip.update(map(id, n.values))
         name = f.relative_to(ROOT).as_posix()
-        if name in ("releves.py", "brokers.py"):          # noms de colonnes des banques et des courtiers, dans toutes les langues : jamais affichés
+        if name in ("releves.py", "brokers.py", "recurrents.py", "commerces.py", "prenoms.py", "classement.py"):      # colonnes et libellés des banques, enseignes, prénoms : jamais affichés
             skip.update(id(x) for n in tree.body if isinstance(n, ast.Assign) for x in ast.walk(n))
         shown = {id(x) for n in ast.walk(tree) if isinstance(n, ast.Raise) for x in ast.walk(n)}       # messages d'erreur : affichés tels quels
         for n in ast.walk(tree):
@@ -81,7 +82,7 @@ def _server_texts() -> list:
                 out.append([name, "".join(v.value if isinstance(v, ast.Constant) else "\x01" for v in n.values), id(n) in shown])
             elif isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in skip and (" " in n.value.strip() or n.value[:1].isupper()):
                 out.append([name, n.value, id(n) in shown or name == "pays.py"])
-    return out
+    return out + [["classement.py", i.name, True] for i in ITEMS.values()]
 
 
 @avec_node

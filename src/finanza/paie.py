@@ -2,8 +2,11 @@
 Pays-Bas, Royaume-Uni, Irlande, États-Unis, Canada) et suivi du salaire.
 
 Le PDF est lu puis gardé sur ce PC, à côté de la base : seuls les montants suivent le compte. Une fiche scannée (image) n'a pas
-de texte : ses montants se saisissent à la main. Dossier surveillé (facultatif) : une fiche qui arrive dans Téléchargements est
-lue toute seule ; les PDF qui ne sont pas des fiches de paye sont ignorés et rien n'en est gardé."""
+de texte : ses montants se saisissent à la main.
+
+Documents › Finanza › Fiches de paye : ce que l'utilisateur y dépose s'ajoute tout seul, et ce qui n'a pas pu être lu est dit sur
+la page Paie. Un autre dossier peut être surveillé aussi (Téléchargements) ; là, les PDF qui ne sont pas des fiches de paye sont
+ignorés et rien n'en est gardé. Finanza ne déplace, ne modifie et ne supprime jamais un fichier."""
 from __future__ import annotations
 
 import base64
@@ -12,19 +15,27 @@ import hashlib
 import io
 import re
 import secrets
+import threading
 import time
 import unicodedata
+from itertools import islice
 from pathlib import Path
 from typing import Optional
 
+from . import __version__
 from .accounts import _amount, _name
 from .db import atomic
+from .langue import tr
+from .watch import _folder, documents, downloads
 
 KEY = "paie"
 MAX_FILE = 8_000_000
 MAX_SLIPS = 1200
 FIELDS = ("gross", "net", "tax", "paid")         # brut, net avant impôt, impôt retenu, net versé
 SOCIAL = "social"                                # France : montant net social, celui que retient la Caf
+TWICE = "Cette fiche est déjà enregistrée."
+TRIES = 3                                        # un fichier encore en cours de copie se lit au passage suivant
+SKIP = (".ini", ".db", ".tmp", ".part", ".crdownload", ".lnk")
 
 # Mots des fiches de paye, sans accents ni majuscules. L'ordre compte : du plus précis au plus vague.
 WORDS = {
@@ -191,6 +202,9 @@ class Payroll:
     def __init__(self, db):
         self.db = db
         self.folder = None if db.path == ":memory:" else Path(db.path).parent / "fiches"
+        self.lang = lambda: "fr"
+        self.missed = 0                                  # fichiers du dossier que le dernier passage a renoncé à lire
+        self._busy = threading.Lock()
 
     def _st(self) -> dict:
         return {"slips": self.db.kv_get(KEY, None) or []}
@@ -207,6 +221,14 @@ class Payroll:
             return None
         return round(sum(x["paid"] for x in s if x["month"] == s[-1]["month"]), 2)
 
+    def nets(self) -> list[tuple[str, float]]:
+        """(mois, net payé) : de quoi reconnaître la paye parmi les virements reçus. Deux fiches le même mois : chacune, et leur somme."""
+        by: dict[str, list[float]] = {}
+        for x in self._st()["slips"]:
+            if x.get("paid"):
+                by.setdefault(x["month"], []).append(x["paid"])
+        return [(m, round(v, 2)) for m, l in by.items() for v in {*l, sum(l)}]
+
     # --- la fiche d'origine, sur ce PC seulement --------------------------------------------------------
     def _file(self, fid: str) -> Optional[Path]:
         return self.folder / f"{fid}.pdf" if self.folder and re.fullmatch(r"f[0-9a-f]{8}", fid or "") else None
@@ -218,7 +240,6 @@ class Payroll:
         return p.read_bytes()
 
     def state(self) -> dict:
-        from .watch import downloads
         kept = {p.stem for p in self.folder.glob("f*.pdf")} if self.folder and self.folder.is_dir() else set()
         slips = sorted(self._st()["slips"], key=lambda x: x["month"], reverse=True)
         months: dict = {}
@@ -241,13 +262,21 @@ class Payroll:
                 change = round((ser[-1]["paid"] / old["paid"] - 1) * 100, 1)
         w = self._watch()
         return {"slips": [{**x, "pdf": x["id"] in kept} for x in slips], "series": ser[-60:], "years": sorted(years.values(), key=lambda y: y["year"], reverse=True),
-                "last": ser[-1] if ser else None, "change_1y": change, "watch": {**w, "folder": w["folder"] or downloads()}}
+                "last": ser[-1] if ser else None, "change_1y": change, "watch": {"on": w["on"], "folder": w["folder"] or downloads()}, "box": self.box()}
 
     def add(self, body: dict, auto: bool = False, raw: bytes = b"") -> dict:
-        raw = raw or (_decode(body["data"]) if body.get("data") else b"")
+        drop = str(body.get("file") or "")
+        raw = raw or (self._raw(drop) if drop else _decode(body["data"]) if body.get("data") else b"")
         if raw and b"%PDF" not in raw[:1024]:
             raise ValueError("Fichier illisible.")
-        f = self._file(self._add(body, auto))
+        try:
+            f = self._file(self._add(body, auto))
+        except ValueError as e:
+            if drop and str(e) == TWICE:                 # rien à ajouter : le fichier n'attend plus
+                self._mark(drop)
+            raise
+        if drop:
+            self._mark(drop)
         if raw and f:
             try:
                 f.parent.mkdir(parents=True, exist_ok=True)
@@ -275,7 +304,7 @@ class Payroll:
             r[SOCIAL] = abs(_amount(body[SOCIAL]))
         s = self._st()
         if any(x["month"] == m and x.get("paid") == r["paid"] and x.get("gross") == r["gross"] for x in s["slips"]):
-            raise ValueError("Cette fiche est déjà enregistrée.")
+            raise ValueError(TWICE)
         if len(s["slips"]) >= MAX_SLIPS:
             raise ValueError("Trop de fiches enregistrées.")
         s["slips"].append(r)
@@ -316,16 +345,120 @@ class Payroll:
         s["slips"] = rest
         self._save(s)
 
-    def read(self, data: str) -> dict:
+    def read(self, body: dict) -> dict:
         """Lit une fiche sans l'enregistrer : l'utilisateur vérifie les montants, puis valide."""
-        return parse(pdf_text(_decode(data)))
+        return parse(pdf_text(self._raw(str(body["file"])) if body.get("file") else _decode(body.get("data"))))
+
+    # --- le dossier des fiches, dans Documents ------------------------------------------------------
+    def box(self) -> dict:
+        """Où déposer ses fiches, s'il existe, et les fichiers que Finanza n'a pas su lire."""
+        kept = self._watch().get("box")
+        p = Path(kept) if kept else documents() / "Finanza" / tr("Fiches de paye", self.lang())
+        wait = (self.db.kv_get("watch_paie_box", None) or {}).get("wait", {})
+        return {"path": str(p), "ready": bool(kept) and p.is_dir(), "wait": [{"id": k, "name": v["name"], "why": v["why"], "pdf": v["name"].lower().endswith(".pdf")} for k, v in wait.items()]}
+
+    def open_box(self) -> dict:
+        p = Path(self.box()["path"])
+        try:
+            p.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            raise ValueError("Le dossier n'a pas pu être créé.")
+        with self.db.lock:
+            self.db.kv_set("watch_paie", {**self._watch(), "box": str(p)})
+        self.scan()
+        return self.state()
+
+    @staticmethod
+    def _drops(box: Path) -> dict[str, Path]:
+        """Ce que contient le dossier, sous-dossiers compris : empreinte → fichier."""
+        out = {}
+        for f in islice(box.rglob("*"), 3000):
+            try:
+                if f.name.startswith((".", "~")) or f.suffix.lower() in SKIP or not f.is_file():
+                    continue
+                st = f.stat()
+            except OSError:
+                continue
+            out[hashlib.sha256(f"{f.relative_to(box)}|{st.st_size}|{int(st.st_mtime)}".encode("utf-8", "replace")).hexdigest()[:24]] = f
+        return out
+
+    def _raw(self, k: str) -> bytes:
+        """Un fichier du dossier, demandé par son empreinte : jamais par un chemin."""
+        box = self.box()
+        f = self._drops(Path(box["path"])).get(k) if box["ready"] else None
+        try:
+            if f and f.stat().st_size <= MAX_FILE:
+                return f.read_bytes()
+        except OSError:
+            pass
+        raise ValueError("Ce fichier n'est plus dans le dossier.")
+
+    @atomic
+    def _mark(self, k: str, wait: Optional[dict] = None, here: Optional[dict] = None) -> None:
+        """Note un fichier traité, ou ce qui l'empêche d'être lu. `here` : le contenu du dossier, pour oublier ce qui n'y est plus."""
+        b = self.db.kv_get("watch_paie_box", None) or {"seen": {}, "wait": {}}
+        if here is not None:
+            b = {x: {i: v for i, v in b[x].items() if i in here} for x in ("seen", "wait")}
+        if k:
+            b["seen"].pop(k, None)
+            b["wait"].pop(k, None)
+            b["wait" if wait else "seen"][k] = wait or int(time.time())
+        self.db.kv_set("watch_paie_box", b)
+
+    def _scan_box(self) -> list[dict]:
+        w, added = self._watch(), []
+        if "box" not in w and self._st()["slips"]:       # il suit déjà sa paye : son dossier l'attend. S'il le supprime, il ne revient pas
+            p = Path(self.box()["path"])
+            try:
+                p.mkdir(parents=True, exist_ok=True)
+            except OSError:
+                return []
+            with self.db.lock:
+                self.db.kv_set("watch_paie", {**self._watch(), "box": str(p)})
+        box = self.box()
+        if not box["ready"]:
+            return []
+        files, st = self._drops(Path(box["path"])), self.db.kv_get("watch_paie_box", None) or {"seen": {}, "wait": {}}
+        if {*st["seen"], *st["wait"]} - {*files}:
+            self._mark("", here=files)
+        for k, f in files.items():
+            old = st["wait"].get(k) or {"n": 0, "v": __version__}
+            if k in st["seen"] or old["n"] >= TRIES and old["v"] == __version__:      # une version plus récente saura peut-être la lire
+                continue
+            if len(added) >= 60:
+                break                                    # la suite au prochain passage
+            try:
+                if f.suffix.lower() != ".pdf":
+                    raise ValueError("Finanza ne lit que les PDF.")
+                if f.stat().st_size > MAX_FILE:
+                    raise ValueError("Fichier trop gros (8 Mo au plus).")
+                raw = f.read_bytes()
+                got = parse(pdf_text(raw))
+                if not got["month"]:
+                    raise ValueError("Le mois n'a pas été trouvé dans cette fiche.")
+                if got.get("doubt"):
+                    raise ValueError("Les montants lus semblent incohérents.")
+                self.add(got, auto=True, raw=raw)
+                added.append(got)
+            except OSError:
+                continue                                 # encore en cours de copie
+            except ValueError as e:
+                if str(e) != TWICE:
+                    n = old["n"] + 1 if old["v"] == __version__ else TRIES
+                    self.missed += n == TRIES and old["v"] == __version__
+                    self._mark(k, {"name": f.name, "why": str(e), "n": n, "v": __version__})
+                    continue
+            self._mark(k)
+        return added
 
     # --- dossier surveillé --------------------------------------------------------------------------
     def watch(self, body: dict) -> dict:
+        if body.get("skip"):
+            self._mark(str(body["skip"])[:24])
+            return self.state()
         with self.db.lock:
             w = self._watch()
             if "folder" in body:
-                from .watch import _folder
                 w["folder"] = str(_folder(body["folder"])) if body["folder"] else ""
             if "on" in body:
                 w["on"] = bool(body["on"])
@@ -335,11 +468,15 @@ class Payroll:
         return self.state()
 
     def scan(self) -> list[dict]:
-        """Tâche de fond : lit les nouvelles fiches du dossier. Renvoie celles qui ont été ajoutées."""
+        """Tâche de fond : lit les nouvelles fiches des dossiers. Renvoie celles qui ont été ajoutées."""
+        with self._busy:                                 # un seul passage à la fois
+            self.missed = 0
+            return self._scan_box() + self._scan_other()
+
+    def _scan_other(self) -> list[dict]:
         w = self._watch()
         if not w["on"]:
             return []
-        from .watch import downloads
         try:
             files = [f for f in Path(w["folder"] or downloads()).iterdir() if f.suffix.lower() == ".pdf" and f.is_file()]
         except OSError:

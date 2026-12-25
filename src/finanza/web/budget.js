@@ -1,27 +1,74 @@
 /* Finanza : Budget (opérations, import de relevés, catégories, règles) et ses cartes. Préfixe bu. */
 
-const BU = { cats: [], kinds: {} };
+const BU = { cats: [], more: [], find: {}, kinds: {}, open: new Set() };       // more : ce que le catalogue peut encore ajouter ; open : les groupes dépliés
 const buMonthName = (m) => { const d = new Date(`${m}-15T12:00:00`); const s = d.toLocaleDateString("fr-FR", { month: "long", year: "numeric" }); return s[0].toUpperCase() + s.slice(1); };
 const buThisMonth = () => new Date().toISOString().slice(0, 7);
 const buSigned = (v) => `<span class="${v > 0 ? "pos" : ""}">${v > 0 ? "+" : "−"}${cdMoney(Math.abs(v)).replace(/^-/, "")}</span>`;
-async function buLoadCats() { const r = await api("/budget/categories"); BU.cats = r.items; BU.kinds = r.kinds; return r; }
-const buCat = (id) => BU.cats.find((c) => c.id === id);
-const buCatSelect = (id, cur, none = "Sans catégorie") => `<select id="${id}" class="bu-sel">${[`<option value="">${none}</option>`,
-  ...Object.entries(BU.kinds).map(([k, l]) => { const cs = BU.cats.filter((c) => c.kind === k); return cs.length ? `<optgroup label="${esc(l)}">${cs.map((c) => `<option value="${c.id}" ${c.id === cur ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</optgroup>` : ""; })].join("")}</select>`;
+async function buLoadCats() { const r = await api("/budget/categories"); Object.assign(BU, { cats: r.items, more: r.more, find: r.find, kinds: r.kinds }); return r; }
+const buIcon = (c) => shIcon(c && SH_ICONS[c.icon] ? c.icon : "list");
+const buCat = (id) => BU.cats.find((c) => c.id === id) || BU.more.find((c) => c.id === id);
+const buAZ = (a, b) => tr(a.name).localeCompare(tr(b.name));
+const buTops = () => BU.cats.filter((c) => !c.parent), buKids = (id) => BU.cats.filter((c) => c.parent === id).sort(buAZ), buMore = (id) => BU.more.filter((c) => c.parent === id).sort(buAZ);
+const buFull = (id) => { const c = buCat(id), up = c && c.parent && buCat(c.parent); return c ? `${up ? `${esc(up.name)} › ` : ""}${esc(c.name)}` : "?"; };
+const buFace = (id, none = "Sans catégorie") => { const c = buCat(id); return `${c ? buIcon(c) : shIcon("plus")}<span>${c ? esc(c.name) : none}</span>`; };
+
+/* Choisir une catégorie : celles de l'utilisateur et tout ce que le catalogue peut y ajouter, par groupe.
+   Rend son identifiant, « » pour aucune, et rien si l'on referme. */
+function buPick(cur, kind = "depense", none = true) {
+  return new Promise((done) => {
+    const plain = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""), back = document.createElement("div");
+    const one = (c, cls) => `<button class="${cls}" type="button" data-c="${c.id}" data-n="${esc(plain(tr(c.name)))}" data-q="${esc(plain([tr(c.name), BU.find[c.key || c.id.slice(2)], BU.find[c.group]].join(" ")))}"${c.id === cur ? ' aria-current="true"' : ""}>${buIcon(c)}<span>${esc(c.name)}</span></button>`;
+    const block = (g, l) => `<li>${g ? one(g, "bu-ph") : `<b class="bu-ph">Autres catégories</b>`}<div class="bu-pk">${l.map((c) => one(c, "bu-po")).join("")}</div></li>`;
+    back.className = "gd-back";
+    back.innerHTML = `<div class="cd-cat bu-pick" role="dialog" aria-modal="true" aria-labelledby="bu_pt"><header class="gd-head"><h2 id="bu_pt">Catégorie</h2>
+        <button class="icon-btn" type="button" data-close aria-label="Fermer">${shIcon("close")}</button></header>
+      <input type="search" class="bu-pq" placeholder="Rechercher" aria-label="Rechercher" maxlength="40" autocomplete="off">
+      <ul class="bu-pl">${[kind, ...Object.keys(BU.kinds).filter((k) => k !== kind)].map((k) => {
+        const lost = BU.more.filter((c) => c.kind === k && !c.parent).sort(buAZ);
+        return buTops().filter((c) => c.kind === k).map((g) => block(g, [...buKids(g.id), ...buMore(g.id)].sort(buAZ))).join("") + (lost.length ? block(null, lost) : "");
+      }).join("")}</ul>
+      <div class="bu-pf"><button class="btn small" type="button" data-new hidden></button>${none && cur ? `<button class="btn secondary small" type="button" data-c="">Sans catégorie</button>` : ""}</div></div>`;
+    document.body.appendChild(back);
+    document.documentElement.classList.add("gd-on");
+    const from = document.activeElement, q = back.querySelector(".bu-pq"), make = back.querySelector("[data-new]");
+    const close = (v) => { back.remove(); document.documentElement.classList.remove("gd-on"); if (from && from.isConnected) from.focus({ preventScroll: true }); done(v); };
+    const word = () => q.value.replace(/\s+/g, " ").trim(), shown = () => [...back.querySelectorAll(".bu-pl [data-c]")].filter((b) => !b.hidden && !b.closest("li").hidden);
+    q.addEventListener("input", () => {
+      const w = plain(word());
+      back.querySelectorAll(".bu-pl li").forEach((li) => {
+        const g = li.querySelector(".bu-ph[data-q]"), all = !w || !!g && g.dataset.q.includes(w), l = [...li.querySelectorAll(".bu-po")];
+        l.forEach((b) => { b.hidden = !all && !b.dataset.q.includes(w); });
+        li.hidden = !all && l.every((b) => b.hidden);
+      });
+      make.hidden = w.length < 2 || [...back.querySelectorAll(".bu-pl [data-n]")].some((b) => b.dataset.n === w);
+      make.textContent = `Créer « ${word()} »`;
+    });
+    back.addEventListener("click", async (e) => {
+      const b = e.target.closest("[data-c]");
+      if (b) close(b.dataset.c);
+      else if (e.target === back || e.target.closest("[data-close]")) close();
+      else if (e.target.closest("[data-new]")) {
+        make.disabled = true;
+        try { BU.cats = await send("/budget/categories", "POST", { name: word(), kind }); close(BU.cats[BU.cats.length - 1].id); } catch (err) { toast(err.message); make.disabled = false; }
+      }
+    });
+    back.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.stopPropagation(); close(); }
+      if (e.key === "Enter" && e.target === q && word()) { e.preventDefault(); const l = shown(), b = l.find((x) => x.dataset.n.startsWith(plain(word()))) || l[0]; if (b) close(b.dataset.c); }
+    });
+    const on = back.querySelector("[aria-current]");
+    if (on) on.scrollIntoView({ block: "center" });
+    if (matchMedia("(hover: hover)").matches) q.focus({ preventScroll: true }); else back.querySelector("[data-close]").focus({ preventScroll: true });      // sur téléphone, le clavier cacherait la liste
+  });
+}
 function buB64(buf) {
   const b = new Uint8Array(buf); let s = "";
   for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode.apply(null, b.subarray(i, i + 0x8000));
   return btoa(s);
 }
-/* mot-clé proposé pour une règle : le mot le plus parlant du libellé */
-function buKeyword(label) {
-  const skip = /^(carte|cb|prlv|sepa|vir|virement|paiement|achat|retrait|recu|emis|de|du|la|le|les|des|par|x\d+|\d+[\/.]\d+.*|\d+)$/i;
-  const w = label.split(/[\s*\/]+/).filter((x) => x.length > 2 && !skip.test(x));
-  return (w[0] || label.split(" ")[0] || "").slice(0, 30);
-}
 
 /* ---------- écran Budget ---------- */
-const BU_TABS = [["operations", "Opérations"], ["abonnements", "Abonnements"], ["importer", "Importer"], ["categories", "Catégories"], ["regles", "Règles"]];
+const BU_TABS = [["operations", "Opérations"], ["analyse", "Analyse du mois"], ["abonnements", "Abonnements"], ["importer", "Importer"], ["categories", "Catégories"], ["regles", "Règles"]];
 async function buRender(app, r) {
   const tab = BU_TABS.some(([k]) => k === r.tab) ? r.tab : "operations";
   $("#sh-title").textContent = "Budget";
@@ -31,11 +78,14 @@ async function buRender(app, r) {
     <div id="bu_pane" class="set-pane"></div>`);
   await buLoadCats();
   if (!pane.isConnected) return;
+  if (tab === "analyse") return buMonth(pane);
   if (tab === "abonnements") return buSubs(pane);
   if (tab === "importer") return buImport(pane);
   if (tab === "categories") return buCategories(pane);
   if (tab === "regles") return buRules(pane);
-  return buOps(pane, r.tab === "a-classer" ? { month: "", cat: "none" } : {});
+  const want = BU.want || {};
+  BU.want = null;
+  return buOps(pane, r.tab === "a-classer" ? { month: "", cat: "none" } : want);
 }
 
 /* Opérations */
@@ -49,18 +99,19 @@ async function buOps(pane, f = {}) {
       <a class="btn" href="#/budget/importer">${shIcon("up")}<span>Importer un relevé</span></a></div></section>`;
     return;
   }
+  const boxes = [["budget-mois", "#bu_side_m"], ["budget-categories", "#bu_side_c"]], was = boxes.map(([, s]) => [...(pane.querySelector(s)?.childNodes || [])]);
   pane.innerHTML = `<div class="dash" id="bu_grid"><section class="card" data-k="bu-ops" data-w="8" data-h="7">
       <div class="card-h"><h2>Opérations</h2></div>
       <div class="bu-filters">
         <select id="bu_m" class="bu-sel"><option value="">Tous les mois</option>${d.months.map((m) => `<option value="${m}" ${m === f.month ? "selected" : ""}>${buMonthName(m)}</option>`).join("")}</select>
         <select id="bu_c" class="bu-sel"><option value="">Toutes les catégories</option><option value="none" ${f.cat === "none" ? "selected" : ""}>Sans catégorie</option>
-          ${BU.cats.map((c) => `<option value="${c.id}" ${c.id === f.cat ? "selected" : ""}>${esc(c.name)}</option>`).join("")}</select>
+          ${buTops().map((g) => [g, ...buKids(g.id)].map((c) => `<option value="${c.id}" ${c.id === f.cat ? "selected" : ""}>${c.parent ? "\u2003" : ""}${esc(c.name)}</option>`).join("")).join("")}</select>
         <input id="bu_q" type="search" placeholder="Rechercher" value="${esc(f.q || "")}">
       </div>
       <p class="muted small bu-count">${d.count} opération${d.count > 1 ? "s" : ""} · solde ${buSigned(d.total)}${d.count > d.items.length ? ` · ${d.items.length} affichées` : ""}</p>
       <ul class="list bu-ops">${d.items.map((t) => `<li data-id="${t.id}">
           <span class="t"><span translate="no" title="${esc(t.label)}">${esc(t.name)}</span><small>${cdDate(t.date)}${t.ia && t.cat ? " · classée par l'IA" : ""}</small></span>
-          <span class="bu-c">${buCatSelect(`bu_s_${t.id}`, t.cat)}</span>
+          <span class="bu-c"><button class="bu-cb${t.cat ? "" : " none"}" type="button" aria-haspopup="dialog">${buFace(t.cat)}</button></span>
           <span class="r">${buSigned(t.amount)}</span>
           <button class="icon-btn" type="button" data-del aria-label="Supprimer l'opération ${esc(t.name)}">${shIcon("trash")}</button>
           <div class="bu-sug" hidden></div></li>`).join("") || `<li class="empty">Aucune opération pour ce filtre.</li>`}</ul>
@@ -72,25 +123,32 @@ async function buOps(pane, f = {}) {
     </section>
     <section class="card" data-k="bu-mois" data-w="4" data-h="3"><div class="card-h"><h2>Budget du mois</h2></div><div class="cd-b" id="bu_side_m"></div></section>
     <section class="card" data-k="bu-cats" data-w="4" data-h="4"><div class="card-h"><h2>Par catégorie</h2></div><div class="cd-b" id="bu_side_c"></div></section></div>`;
-  Promise.resolve(CD_DRAW["budget-mois"](pane.querySelector("#bu_side_m"), {})).catch(() => {});
-  Promise.resolve(CD_DRAW["budget-categories"](pane.querySelector("#bu_side_c"), {})).catch(() => {});
+  boxes.forEach(([, s], i) => pane.querySelector(s).append(...was[i]));       // les deux cartes de droite restent affichées jusqu'à leurs nouveaux chiffres
+  const side = () => boxes.forEach(([k, s]) => Promise.resolve(CD_DRAW[k](pane.querySelector(s), { month: f.month })).catch(() => {}));
+  side();
+  ouGrid(pane);
   const again = (extra = {}) => buOps(pane, { month: pane.querySelector("#bu_m").value, cat: pane.querySelector("#bu_c").value, q: pane.querySelector("#bu_q").value, ...extra });
   pane.querySelector("#bu_m").addEventListener("change", () => again());
   pane.querySelector("#bu_c").addEventListener("change", () => again());
   let t; pane.querySelector("#bu_q").addEventListener("input", () => { clearTimeout(t); t = setTimeout(() => again(), 350); });
   pane.querySelectorAll(".bu-ops li[data-id]").forEach((li) => {
     const tx = d.items.find((x) => x.id === li.dataset.id);
-    li.querySelector("select").addEventListener("change", async (e) => {
-      const cat = e.target.value;
-      try { await send(`/budget/tx/${tx.id}`, "PUT", { cat }); } catch (err) { toast(err.message); return; }
-      const sug = li.querySelector(".bu-sug");
-      const word = buKeyword(tx.label);
-      if (!cat || !word) { sug.hidden = true; return; }
-      sug.hidden = false;
-      sug.innerHTML = `Toujours classer « <b>${esc(word)}</b> » dans ${esc(buCat(cat).name)} ? <button class="btn small" type="button">Créer la règle</button>`;
+    const btn = li.querySelector(".bu-cb"), sug = li.querySelector(".bu-sug");
+    btn.addEventListener("click", async () => {
+      const cat = await buPick(tx.cat, tx.amount < 0 ? "depense" : "revenu");
+      if (cat === undefined || cat === (tx.cat || "")) return;
+      let r;
+      try { r = await send(`/budget/tx/${tx.id}`, "PUT", { cat }); if (cat.startsWith("k:")) await buLoadCats(); } catch (err) { toast(err.message); return; }
+      tx.cat = r.cat;
+      btn.innerHTML = buFace(r.cat);
+      btn.classList.toggle("none", !r.cat);
+      li.querySelector(".t small").textContent = cdDate(tx.date);
+      side();
+      sug.hidden = !r.like;
+      if (!r.like) return;
+      sug.innerHTML = `<span>${r.like > 1 ? `Classer pareil les ${r.like} autres opérations de` : "Classer pareil l'autre opération de"} <b translate="no">${esc(tx.name.split(" · ")[0])}</b> ?</span><button class="btn small" type="button">Oui</button>`;
       sug.querySelector("button").addEventListener("click", async () => {
-        try { const r = await send("/budget/rules", "POST", { contains: word, cat }); toast(r.applied ? `Règle créée, ${r.applied} autre${r.applied > 1 ? "s" : ""} opération${r.applied > 1 ? "s" : ""} classée${r.applied > 1 ? "s" : ""}.` : "Règle créée."); again(); }
-        catch (err) { toast(err.message); }
+        try { await send(`/budget/tx/${tx.id}`, "PUT", { cat: r.cat, all: true }); again(); } catch (err) { toast(err.message); }
       });
     });
     li.querySelector("[data-del]").addEventListener("click", async () => {
@@ -104,8 +162,55 @@ async function buOps(pane, f = {}) {
   });
 }
 
+/* Analyse du mois : le rythme des dépenses face à d'habitude, ce qui change, et où le mois devrait finir */
+const bm0 = (v, sign) => cdMoney(v, { dec: 0, sign });
+const bmDay = (d) => new Date(`${d.month}-${String(d.day).padStart(2, "0")}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long" });
+const bmRow = (icon, name, sub, val) => `<span class="dm-av">${icon}</span><span class="t">${name}<small>${sub}</small></span><span class="r">${val}</span>`, bmShop = (n) => `<span translate="no">${esc(n)}</span>`;
+function bmChart(box, d, height) {                          // la courbe du mois, celle d'habitude en tirets, et la fin de mois estimée en pointillé
+  const at = (j) => `${d.month}-${String(j).padStart(2, "0")}T12:00:00`, now = d.curve[d.day - 1] || 0, rest = d.end == null ? 0 : d.end - now;
+  const u = d.usual, left = u.length ? u[d.days - 1] - u[d.day - 1] : 0;
+  const pts = Array.from({ length: d.end == null ? d.day : d.days }, (_, i) => ({ t: at(i + 1), ...(u.length ? { w: u[i] } : {}),
+    c: i < d.day ? d.curve[i] : now + rest * (left > 1 ? (u[i] - u[d.day - 1]) / left : (i + 1 - d.day) / (d.days - d.day)) }));
+  if (pts.length < 2) { box.hidden = true; return; }
+  fzChart(box, { points: pts, key: `bm-${d.month}`, money: true, color: "accent", candles: false, noChange: true, height, ...(d.end == null ? {} : { split: d.day - 1 }),
+    fmt: (v) => bm0(v), when: (t) => new Date(t).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }),
+    extra: (i, f) => `${i >= d.day ? `<span class="fzc-x">estimation</span>` : ""}${u.length ? `<span class="fzc-x">${f(u[i])} d'habitude</span>` : ""}` });
+}
+const bmSay = (d) => (d.gap == null ? "" : `${Math.abs(d.gap) < 1 ? "comme d'habitude" : d.gap > 0 ? `<span class="neg">${bm0(d.gap)} de plus que d'habitude</span>` : `<span class="pos">${bm0(-d.gap)} de moins que d'habitude</span>`}${d.planned > 0 ? " · hors dépenses planifiées" : ""}`);
+async function buMonth(pane, month) {
+  const d = await api(`/budget/analyse${month ? `?month=${month}` : ""}`);
+  if (!pane.isConnected) return;
+  if (!month && !d.count && d.months.length && d.months[0] !== d.month) return buMonth(pane, d.months[0]);       // rien encore ce mois-ci : le dernier mois connu
+  if (!d.months.length) {
+    pane.innerHTML = `<section class="card"><div class="cd-empty"><p>Aucune opération. Importe le relevé de ta banque pour commencer.</p>
+      <a class="btn" href="#/budget/importer">${shIcon("up")}<span>Importer un relevé</span></a></div></section>`;
+    return;
+  }
+  const inc = d.expected || d.income, open = (cat) => `href="#/budget/operations" data-cat="${esc(cat || "none")}"`, icon = (id) => buIcon(buCat(id));
+  const facts = [
+    d.usual_now != null && ["D'habitude à cette date", bm0(d.usual_now)], d.end != null && ["Fin de mois estimée", bm0(d.end)],
+    inc > 0 && [d.expected ? "Revenus attendus" : "Revenus", bm0(inc)], inc > 0 && [d.end != null ? "Reste estimé" : "Reste", bm0(inc - (d.end ?? d.spent)), inc < (d.end ?? d.spent) ? "neg" : ""],
+    d.planned > 0 && ["Dépenses planifiées", bm0(d.planned)], d.small.n > 4 && [`Achats de moins de ${bm0(d.small.under)}`, `${d.small.n} · ${bm0(d.small.amount)}`]].filter(Boolean);
+  const card = (k, w, title, body, more = "") => `<section class="card" data-k="bm-${k}" data-w="${w}"><div class="card-h"><h2>${title}</h2>${more}</div>${body}</section>`;
+  const list = (l, none) => (l.length ? `<ul class="list cy-l">${l.map((x) => `<li><a class="cy-a" ${x[0]}>${x[1]}</a></li>`).join("")}</ul>` : `<p class="empty">${none}</p>`);
+  pane.innerHTML = `<div class="dash" id="bm_grid">
+    ${card("rythme", 8, "Dépenses", `<div class="cd-big">${cdMoney(d.spent)}</div><p class="cd-sub">${[d.now ? `au ${bmDay(d)}` : "", bmSay(d)].filter(Boolean).join(" · ") || "&nbsp;"}</p>
+      <div class="bm-c" id="bm_c"></div><div class="bu-leg"><span><i class="bm-l"></i>Ce mois</span>${d.usual.length ? `<span><i class="bm-l u"></i>D'habitude</span>` : ""}${d.end != null ? `<span><i class="bm-l e"></i>Estimation</span>` : ""}</div>`,
+      `<select id="bm_m" class="bu-sel" aria-label="Mois">${d.months.map((m) => `<option value="${m}" ${m === d.month ? "selected" : ""}>${buMonthName(m)}</option>`).join("")}</select>`)}
+    ${card("reperes", 4, "Repères", `<ul class="bm-f">${facts.map(([k, v, c]) => `<li><span>${k}</span><b class="${c || ""}">${v}</b></li>`).join("")}</ul>
+      ${d.budgets.length ? `<ul class="bu-cl bm-b">${d.budgets.map((c) => `<li><div class="bu-cl-h"><span>${esc(c.name)}</span><b>${cdMoney(c.spent)}<small class="muted"> / ${cdMoney(c.budget)}</small></b></div>
+        <div class="bu-bar"><i class="${c.spent > c.budget ? "over" : ""}" style="width:${Math.min(100, Math.max(0, (c.spent / c.budget) * 100))}%"></i></div>${c.end != null && c.end > c.spent + 1 ? `<small class="muted">Fin de mois estimée : ${bm0(c.end)}</small>` : ""}</li>`).join("")}</ul>` : ""}`)}
+    ${card("change", 4, "Par rapport à d'habitude", d.base < 2 ? `<p class="empty">La comparaison commence après deux mois complets d'opérations.</p>` : list(d.moves.slice(0, 6).map((x) => [open(x.id), bmRow(buIcon(x), `<span>${esc(x.name)}</span>`, `${bm0(x.spent)} au lieu de ${bm0(x.usual)}`, `<b class="${x.gap > 0 ? "neg" : "pos"}">${bm0(x.gap, true)}</b>`)]), "Rien d'inhabituel."))}
+    ${card("top", 4, "Plus grosses dépenses", list(d.top.map((x) => [open(x.cat), bmRow(icon(x.cat), bmShop(x.name), cdDate(x.date), `<b>${cdMoney(x.amount)}</b>`)]), "Aucune dépense."))}
+    ${card("commerces", 4, "Commerces fréquents", list(d.shops.map((x) => [open(x.cat), bmRow(icon(x.cat), bmShop(x.name), `${x.n} fois`, `<b>${cdMoney(x.amount)}</b>`)]), "Aucun commerce visité plusieurs fois."))}</div>`;
+  bmChart(pane.querySelector("#bm_c"), d, 230);
+  pane.querySelector("#bm_m").addEventListener("change", (e) => buMonth(pane, e.target.value));
+  pane.querySelectorAll("[data-cat]").forEach((a) => a.addEventListener("click", () => { BU.want = { month: d.month, cat: a.dataset.cat }; }));
+  ouGrid(pane);
+}
+
 /* Abonnements et charges qui reviennent chaque mois, repérés tout seuls */
-const buSubRow = (x, own) => `<span class="dm-av">${shIcon((buCat(x.cat) || {}).icon || "receipt")}</span><span class="t"><span translate="no">${esc(x.name)}</span><small>${esc(plDay(x.next))}${own && x.months > 2 ? ` · depuis ${esc(ouMonth(x.since).toLowerCase())}` : ""}</small></span>
+const buSubRow = (x, own) => `<span class="dm-av">${buCat(x.cat) ? buIcon(buCat(x.cat)) : shIcon("receipt")}</span><span class="t"><span translate="no">${esc(x.name)}</span><small>${esc(plDay(x.next))}${own && x.months > 2 ? ` · depuis ${esc(ouMonth(x.since).toLowerCase())}` : ""}</small></span>
     <span class="r"><b>${cdMoney(x.amount)}</b>${x.up ? `<small class="neg">${cdMoney(x.up, { sign: true })}</small>` : ""}</span>`;
 async function buSubs(pane, data) {
   const d = data || await api("/budget/abonnements");
@@ -224,7 +329,18 @@ async function buImports(pane) {
   }));
 }
 
-/* Catégories */
+/* Catégories : les groupes, et ce que chacun contient */
+const buPlace = (c) => {                                    // une catégorie est soit principale (et d'un type), soit rangée dans une autre
+  const tops = buTops().filter((g) => g.id !== (c || {}).id && (!c || g.kind === c.kind)), alone = !c || !buKids(c.id).length;
+  return `<option value="" disabled ${c ? "hidden" : ""}></option><optgroup label="Catégorie principale">${Object.entries(BU.kinds).map(([k, l]) => `<option value="k:${k}" ${(c ? !c.parent && c.kind === k : k === "depense") ? "selected" : ""}>${l}</option>`).join("")}</optgroup>
+    ${alone && tops.length ? `<optgroup label="Rangée dans">${tops.map((g) => `<option value="${g.id}" ${c && c.parent === g.id ? "selected" : ""}>${esc(g.name)}</option>`).join("")}</optgroup>` : ""}`;
+};
+const buPlaced = (v) => (v.startsWith("k:") ? { kind: v.slice(2), parent: "" } : { parent: v });
+const buCatRow = (c) => `<span class="gd-pi">${buIcon(c)}</span>
+          <input class="bu-name" value="${esc(tr(c.name))}" maxlength="40" aria-label="Nom">
+          <select class="bu-sel bu-kind" aria-label="Type">${buPlace(c)}</select>
+          <input class="bu-bud ${c.kind !== "depense" ? "bu-nob" : ""}" inputmode="decimal" placeholder="Budget / mois" value="${c.budget ?? ""}" aria-label="Budget mensuel">
+          <button class="icon-btn" type="button" data-del aria-label="Supprimer ${esc(c.name)}">${shIcon("trash")}</button>`;
 async function buCategories(pane) {
   const r = await buLoadCats();
   if (!pane.isConnected) return;
@@ -234,17 +350,16 @@ async function buCategories(pane) {
       <div class="bu-sugg">${sug.map((s) => `<label class="chip"><input type="checkbox" value="${esc(s.name)}" checked> ${esc(s.name)}</label>`).join("")}</div>
       <div class="actions"><button class="btn" type="button" id="bu_sg">Créer ces catégories</button></div></section>` : ""}
     <section class="card"><div class="card-h"><h2>Catégories</h2><span class="more">${r.items.length}</span></div>
-      <p class="muted small bu-intro">Un <b>mouvement interne</b> (virement vers ton épargne, remboursement entre tes comptes) ne compte ni en dépense ni en revenu.
-        Le budget mensuel est facultatif.</p>
-      ${r.items.length ? `<ul class="list bu-cats">${r.items.map((c) => `<li data-id="${c.id}">
-          <span class="gd-pi">${shIcon(c.icon || "list")}</span>
-          <input class="bu-name" value="${esc(tr(c.name))}" maxlength="40" aria-label="Nom">
-          <select class="bu-sel bu-kind" aria-label="Type">${Object.entries(r.kinds).map(([k, l]) => `<option value="${k}" ${k === c.kind ? "selected" : ""}>${l}</option>`).join("")}</select>
-          <input class="bu-bud ${c.kind !== "depense" ? "bu-nob" : ""}" inputmode="decimal" placeholder="Budget / mois" value="${c.budget ?? ""}" aria-label="Budget mensuel">
-          <button class="icon-btn" type="button" data-del aria-label="Supprimer ${esc(c.name)}">${shIcon("trash")}</button></li>`).join("")}</ul>` : ""}
+      <p class="muted small bu-intro">Une catégorie détaillée s'ajoute toute seule quand une opération en a besoin. Un <b>mouvement interne</b> (virement vers ton épargne,
+        remboursement entre tes comptes) ne compte ni en dépense ni en revenu.</p>
+      ${r.items.length ? `<ul class="list bu-cats">${buTops().map((g) => { const kids = buKids(g.id), more = buMore(g.id); return `<li data-id="${g.id}">${buCatRow(g)}
+          ${kids.length || more.length ? `<details class="bu-in" ${BU.open.has(g.id) ? "open" : ""}><summary><span>${kids.length ? kids.map((c) => esc(c.name)).join(" · ") : "Ajouter une catégorie détaillée"}</span></summary>
+            ${kids.length ? `<ul>${kids.map((c) => `<li data-id="${c.id}">${buCatRow(c)}</li>`).join("")}</ul>` : ""}
+            ${more.length ? `<div class="bu-pk">${more.map((c) => `<button class="bu-po" type="button" data-key="${c.id.slice(2)}">${shIcon("plus")}<span>${esc(c.name)}</span></button>`).join("")}</div>` : ""}</details>` : ""}</li>`; }).join("")}</ul>` : ""}
       <form class="cd-form" id="bu_cf"><label>Nouvelle catégorie<input id="bu_cn" maxlength="40" required></label>
-        <label>Type<select id="bu_ck" class="bu-sel">${Object.entries(r.kinds).map(([k, l]) => `<option value="${k}">${l}</option>`).join("")}</select></label>
+        <label>Type<select id="bu_ck" class="bu-sel">${buPlace()}</select></label>
         <button class="btn" type="submit">Ajouter</button></form></section>`;
+  i18nBlocks(pane);
   const redraw = () => buCategories(pane);
   const sg = pane.querySelector("#bu_sg");
   if (sg) sg.addEventListener("click", async () => {
@@ -252,16 +367,22 @@ async function buCategories(pane) {
     try { await send("/budget/categories", "POST", { names }); toast("Catégories créées."); redraw(); } catch (e) { toast(e.message); }
   });
   pane.querySelectorAll(".bu-cats li").forEach((li) => {
-    const id = li.dataset.id;
-    const put = async (body) => { try { await send(`/budget/categories/${id}`, "PUT", body); await buLoadCats(); } catch (e) { toast(e.message); redraw(); } };
-    li.querySelector(".bu-name").addEventListener("change", (e) => put({ name: e.target.value }));
-    li.querySelector(".bu-kind").addEventListener("change", (e) => { put({ kind: e.target.value }); li.querySelector(".bu-bud").classList.toggle("bu-nob", e.target.value !== "depense"); });
-    li.querySelector(".bu-bud").addEventListener("change", (e) => put({ budget: e.target.value }));
-    bkConfirm(li.querySelector("[data-del]"), "Supprimer ?", async () => { await api(`/budget/categories/${id}`, { method: "DELETE" }); redraw(); });
+    const id = li.dataset.id, own = (s) => li.querySelector(`:scope > ${s}`);
+    const put = async (body, all) => { try { await send(`/budget/categories/${id}`, "PUT", body); await buLoadCats(); if (all) redraw(); } catch (e) { toast(e.message); redraw(); } };
+    own(".bu-name").addEventListener("change", (e) => put({ name: e.target.value }));
+    own(".bu-kind").addEventListener("change", (e) => { if (!e.target.value.startsWith("k:")) BU.open.add(e.target.value); put(buPlaced(e.target.value), true); });
+    own(".bu-bud").addEventListener("change", (e) => put({ budget: e.target.value }));
+    bkConfirm(own("[data-del]"), "Supprimer ?", async () => { await api(`/budget/categories/${id}`, { method: "DELETE" }); redraw(); });
+    const fold = own("details");
+    if (fold) fold.addEventListener("toggle", () => BU.open[fold.open ? "add" : "delete"](id));
   });
+  pane.querySelectorAll("[data-key]").forEach((b) => b.addEventListener("click", async () => {
+    try { await send("/budget/categories", "POST", { key: b.dataset.key }); redraw(); } catch (e) { toast(e.message); }
+  }));
   pane.querySelector("#bu_cf").addEventListener("submit", async (e) => {
     e.preventDefault();
-    try { await send("/budget/categories", "POST", { name: pane.querySelector("#bu_cn").value, kind: pane.querySelector("#bu_ck").value }); redraw(); } catch (err) { toast(err.message); }
+    const at = pane.querySelector("#bu_ck").value;
+    try { await send("/budget/categories", "POST", { name: pane.querySelector("#bu_cn").value, ...buPlaced(at) }); BU.open.add(at); redraw(); } catch (err) { toast(err.message); }
   });
 }
 
@@ -273,17 +394,22 @@ async function buRules(pane) {
       <p class="muted small bu-intro">Si le libellé contient le mot indiqué, l'opération va dans la catégorie choisie. Les règles s'appliquent à chaque import ;
         la plus récente l'emporte. Une catégorie choisie à la main n'est jamais changée.</p>
       ${BU.cats.length ? `<form class="cd-form" id="bu_rf"><label>Le libellé contient<input id="bu_rw" maxlength="60" placeholder="Ex. CARREFOUR" required></label>
-        <label>Catégorie${buCatSelect("bu_rc", "", "Choisir")}</label><button class="btn" type="submit">Ajouter</button></form>`
+        <label>Catégorie<button class="bu-cb none" id="bu_rc" type="button" aria-haspopup="dialog">${buFace("", "Choisir")}</button></label><button class="btn" type="submit">Ajouter</button></form>`
         : `<p class="empty">Crée d'abord tes <a href="#/budget/categories">catégories</a>.</p>`}
-      ${rules.length ? `<ul class="list bu-rules">${rules.map((r) => `<li><span class="t">« ${esc(r.contains)} »</span><span class="r">${esc((buCat(r.cat) || {}).name || "?")}</span>
+      ${rules.length ? `<ul class="list bu-rules">${rules.map((r) => `<li><span class="t">« ${esc(r.contains)} »</span><span class="r">${buFull(r.cat)}</span>
         <button class="icon-btn" type="button" data-del="${r.id}" aria-label="Supprimer la règle ${esc(r.contains)}">${shIcon("trash")}</button></li>`).join("")}</ul>
         <div class="actions"><button class="btn secondary" type="button" id="bu_ra">Réappliquer à toutes les opérations</button></div>` : ""}
     </section>`;
   const redraw = () => buRules(pane);
-  const f = pane.querySelector("#bu_rf");
+  const f = pane.querySelector("#bu_rf"), c = pane.querySelector("#bu_rc");
+  let cat = "";
+  if (c) c.addEventListener("click", async () => {
+    const v = await buPick(cat, "depense", false);
+    if (v) { cat = v; c.innerHTML = buFace(v); c.classList.remove("none"); }
+  });
   if (f) f.addEventListener("submit", async (e) => {
     e.preventDefault();
-    try { const r = await send("/budget/rules", "POST", { contains: pane.querySelector("#bu_rw").value, cat: pane.querySelector("#bu_rc").value }); toast(`Règle ajoutée${r.applied ? `, ${r.applied} opération${r.applied > 1 ? "s" : ""} classée${r.applied > 1 ? "s" : ""}` : ""}.`); redraw(); }
+    try { const r = await send("/budget/rules", "POST", { contains: pane.querySelector("#bu_rw").value, cat }); if (cat.startsWith("k:")) await buLoadCats(); toast(`Règle ajoutée${r.applied ? `, ${r.applied} opération${r.applied > 1 ? "s" : ""} classée${r.applied > 1 ? "s" : ""}` : ""}.`); redraw(); }
     catch (err) { toast(err.message); }
   });
   pane.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", async () => {
@@ -302,10 +428,11 @@ Object.assign(CD_CATALOG, {
   "budget-evolution": { title: "Revenus et dépenses", desc: "Les six derniers mois, côte à côte.", icon: "bars", w: 4 },
   operations: { title: "Dernières opérations", desc: "Les opérations les plus récentes de tes relevés.", icon: "list", w: 4 },
 });
+CD_CATALOG["budget-analyse"] = { title: "Analyse du mois", desc: "Le rythme de tes dépenses face à d'habitude, et la fin de mois estimée.", icon: "trend", w: 6 };
 CD_CATALOG.abonnements = { title: "Abonnements", desc: "Les prélèvements qui reviennent chaque mois, le prochain d'abord.", icon: "receipt", w: 4 };
-CD_ORDER.push("budget-mois", "budget-categories", "budget-evolution", "operations", "abonnements");
-async function buCardData(b) {
-  const s = await api("/budget/summary");
+CD_ORDER.push("budget-mois", "budget-analyse", "budget-categories", "budget-evolution", "operations", "abonnements");
+async function buCardData(b, month) {
+  const s = await api(`/budget/summary${month ? `?month=${month}` : ""}`);
   if (!s.has_data) {
     b.innerHTML = `<div class="cd-empty bu-none"><p>Importe le relevé de ta banque pour suivre ton budget.</p>
       <div class="dm-fill"><a class="btn secondary small" href="#/budget/importer">Importer un relevé</a><a class="btn secondary small" href="#/reglages/banque">Relier ma banque</a></div></div>`;
@@ -314,8 +441,8 @@ async function buCardData(b) {
   return s;
 }
 Object.assign(CD_DRAW, {
-  async "budget-mois"(b) {
-    const s = await buCardData(b); if (!s) return;
+  async "budget-mois"(b, c = {}) {
+    const s = await buCardData(b, c.month); if (!s) return;
     const pct = s.budget ? Math.min(100, (s.budget_spent / s.budget) * 100) : null, left = s.expected ? s.expected - s.spent : s.left;
     b.innerHTML = `<p class="cd-sub">${buMonthName(s.month)}</p>
       <div class="cd-big ${left < 0 ? "neg" : ""}">${cdMoney(left)}</div><p class="cd-sub">${s.expected ? "reste à vivre prévu" : "reste à vivre"}</p>
@@ -323,14 +450,27 @@ Object.assign(CD_DRAW, {
       ${pct != null ? `<div class="bu-bar"><i class="${pct >= 100 ? "over" : ""}" style="width:${pct}%"></i></div><p class="muted small">${cdMoney(s.budget_spent)} sur ${cdMoney(s.budget)} de budgets (${Math.round((s.budget_spent / s.budget) * 100)} %)</p>` : ""}
       ${s.uncategorized ? `<p class="small"><a href="#/budget/a-classer">${s.uncategorized} opération${s.uncategorized > 1 ? "s" : ""} à classer</a></p>` : ""}`;
   },
-  async "budget-categories"(b) {
-    const s = await buCardData(b); if (!s) return;
+  async "budget-categories"(b, card = {}) {
+    const s = await buCardData(b, card.month); if (!s) return;
     if (!s.by_cat.length) { b.innerHTML = `<p class="empty">Aucune dépense en ${buMonthName(s.month).toLowerCase()}.</p>`; return; }
     const max = Math.max(...s.by_cat.map((c) => Math.max(c.spent, c.budget || 0)), 1);
-    b.innerHTML = `<ul class="bu-cl">${s.by_cat.slice(0, 8).map((c) => `<li>
-        <div class="bu-cl-h"><span>${esc(c.name)}</span><b>${cdMoney(c.spent)}${c.budget ? `<small class="muted"> / ${cdMoney(c.budget)}</small>` : ""}</b></div>
-        <div class="bu-bar"><i class="${c.budget && c.spent > c.budget ? "over" : ""}" style="width:${(c.spent / (c.budget || max)) * 100}%"></i></div></li>`).join("")}</ul>
+    const sum = (c) => `<b>${cdMoney(c.spent)}${c.budget ? `<small class="muted"> / ${cdMoney(c.budget)}</small>` : ""}</b>`;
+    const line = (c) => `<div class="bu-cl-h"><span>${esc(c.name)}</span>${sum(c)}</div><div class="bu-bar"><i class="${c.budget && c.spent > c.budget ? "over" : ""}" style="width:${Math.min(100, Math.max(0, (c.spent / (c.budget || max)) * 100))}%"></i></div>`;
+    b.innerHTML = `<ul class="bu-cl">${s.by_cat.slice(0, 8).map((c) => `<li>${c.subs.length ? `<details data-g="${c.id}" ${BU.open.has(`m${c.id}`) ? "open" : ""}><summary>${line(c)}</summary>
+        <ul>${c.subs.map((x) => `<li><a href="#/budget/operations" data-cat="${x.id}">${buIcon(x)}<span>${esc(x.name)}</span>${sum(x)}</a></li>`).join("")}</ul></details>` : line(c)}</li>`).join("")}</ul>
       <p class="small"><a href="#/budget/operations">Voir les opérations</a></p>`;
+    b.querySelectorAll("details").forEach((d) => d.addEventListener("toggle", () => BU.open[d.open ? "add" : "delete"](`m${d.dataset.g}`)));
+    b.querySelectorAll("[data-cat]").forEach((a) => a.addEventListener("click", (e) => {
+      const want = { month: s.month, cat: a.dataset.cat }, pane = b.closest("#bu_pane");
+      if (pane) { e.preventDefault(); buOps(pane, want); } else BU.want = want;
+    }));
+  },
+  async "budget-analyse"(b) {
+    const s = await buCardData(b); if (!s) return;
+    const d = await api("/budget/analyse");
+    b.innerHTML = `<div class="cd-big">${cdMoney(d.spent)}</div><p class="cd-sub">${[`au ${bmDay(d)}`, bmSay(d)].filter(Boolean).join(" · ")}</p><div class="bm-c"></div>
+      <p class="small">${d.end != null ? `<span class="muted">Fin de mois estimée : ${bm0(d.end)}</span> · ` : ""}<a href="#/budget/analyse">Voir l'analyse</a></p>`;
+    bmChart(b.querySelector(".bm-c"), d, 150);
   },
   async "budget-evolution"(b) {
     const s = await buCardData(b); if (!s) return;

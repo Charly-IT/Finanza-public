@@ -304,7 +304,7 @@ class Alerts:
                     month = dt.date.today().strftime("%Y-%m")
                     done = r.setdefault("done", {})
                     s = self.bud.summary(month)
-                    for c in s["by_cat"]:
+                    for c in (x for g in s["by_cat"] for x in (g, *g["subs"])):
                         if c.get("budget") and c["spent"] >= c["budget"] * r["pct"] / 100 and done.get(c["id"]) != month:
                             fire(f"Budget {'' if c['spent'] >= c['budget'] else 'bientôt '}atteint : {c['name']}", f"{money(c['spent'])} dépensés ce mois-ci, pour un budget de {money(c['budget'])}.", "#/budget/operations")
                             done[c["id"]] = month

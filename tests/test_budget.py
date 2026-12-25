@@ -47,12 +47,14 @@ def test_import_categories_regles(tmp_path):
     cats = {x["name"]: x["id"] for x in c.get("/api/budget/categories").json()["items"]}
     assert c.post("/api/budget/rules", json={"contains": "carrefour", "cat": cats["Courses"]}).status_code == 200
     p = c.post("/api/budget/preview", json={"data": b64(BNP)}).json()
-    assert p["new"] == 3 and p["categorized"] == 1
+    assert p["new"] == 3 and p["categorized"] == 2 and [x["cat"] for x in p["sample"]] == ["k:supermarche", None, "k:train"]      # l'aperçu n'écrit rien
+    assert len(c.get("/api/budget/categories").json()["items"]) == 4
     r = c.post("/api/budget/import", json={"data": b64(BNP)}).json()
     assert r["added"] == 3
     assert c.post("/api/budget/import", json={"data": b64(BNP)}).json() == {"added": 0, "dups": 3, "categorized": 0}
-    r = c.post("/api/budget/rules", json={"contains": "SNCF", "cat": cats["Transports"]}).json()
-    assert r["applied"] == 1
+    r = c.post("/api/budget/rules", json={"contains": "SNCF", "cat": cats["Courses"]}).json()              # une règle passe avant le reste
+    assert r["applied"] == 1 and c.delete(f"/api/budget/rules/{r['rules'][0]['id']}").status_code == 200
+    assert c.post("/api/budget/rules/apply", json={"all": True}).json() == {"applied": 1}                # sans elle, le libellé décide
     tx = c.get("/api/budget/tx?q=employeur").json()["items"][0]
     c.put(f"/api/budget/tx/{tx['id']}", json={"cat": cats["Salaire"]})
     c.put(f"/api/budget/categories/{cats['Courses']}", json={"budget": "300"})
@@ -63,7 +65,8 @@ def test_import_categories_regles(tmp_path):
     c.post("/api/budget/tx", json={"date": "2026-12-19", "label": "Virement livret", "amount": "-500", "cat": cats["Épargne"]})
     assert c.get("/api/budget/summary?month=2026-12").json()["spent"] == 79.4          # mouvement interne : ni dépense ni revenu
     c.delete(f"/api/budget/categories/{cats['Transports']}")
-    assert c.get("/api/budget/tx?cat=none").json()["count"] == 1
+    assert c.get("/api/budget/tx?cat=none").json()["count"] == 1                                         # et ce qu'elle contenait avec elle
+    assert sorted(x["name"] for x in c.get("/api/budget/categories").json()["items"]) == ["Courses", "Salaire", "Supermarché", "Épargne"]
     assert c.post("/api/budget/preview", json={"data": b64(b"rien")}).status_code == 422
     assert c.post("/api/cards/" + c.get("/api/pages").json()[0]["id"], json={"type": "budget-mois"}).status_code == 200
 

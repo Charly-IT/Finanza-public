@@ -10,7 +10,7 @@ import vm from "node:vm";
 
 const [WEB, FICHIER, MODE] = process.argv.slice(2);
 const read = (f) => fs.readFileSync(path.join(WEB, f), "utf8");
-const FR = /(^|[^\p{L}])(le|la|les|l'|des|du|de|une|un|et|tes|ton|ta|sur|pour|dans|avec|jours?|mois|est|sont|ne|pas|depuis|par|au|aux|ce|cette|qui|que|chaque|comptes?|tout|toute|reste|aucune?|ajouter|importer|nouvelles?|opérations?|solde|sans|en|ou|ajout|changement|avant|après|adresse|suivie?s?|publics|montants?|choisie?s?|essais?|invalides?|introuvables?)(?=$|[^\p{L}])|[éèêàçùûôîœ]/iu;
+const FR = /(^|[^\p{L}])(le|la|les|l'|des|du|de|une|un|et|tes|ton|ta|sur|pour|dans|avec|jours?|mois|est|sont|ne|pas|depuis|par|au|aux|ce|cette|qui|que|chaque|comptes?|tout|toute|reste|aucune?|ajouter|importer|nouvelles?|opérations?|solde|sans|en|ou|ajout|changement|avant|après|adresse|suivie?s?|publics|montants?|choisie?s?|essais?|invalides?|introuvables?|fois|habitude)(?=$|[^\p{L}])|[éèêàçùûôîœ]/iu;
 const TROU = "\u0001";
 
 /* Chaînes d'un fichier JavaScript : "…", '…' et `…` (chaque ${…} devient un trou) */

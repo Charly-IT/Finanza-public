@@ -4,7 +4,7 @@
 
 Tableau de bord financier personnel, installé sur ton ordinateur. Tes données restent chez toi.
 
-Tout est prêt dès l'installation : tableaux de bord, sources de cours, catégories et règles de budget, alertes. Tu relies ou saisis tes comptes,
+Tout est prêt dès l'installation : tableaux de bord, sources de cours, catégories de budget, alertes. Tu relies ou saisis tes comptes,
 puis tu modifies ce que tu veux : pages, cartes, règles de calcul, apparence.
 
 ## Installer (Windows)
@@ -27,7 +27,7 @@ Pour enlever Finanza : **Désinstaller Finanza**, dans son dossier, ou la liste 
   Jamais d'identifiant de banque, jamais d'ordre ni de virement.
 - **Bourse et crypto** : note tes titres et leur prix de revient, ou une adresse publique (Bitcoin, Ethereum, Solana, Base, Arbitrum, Polygon, BNB Chain, Litecoin, Cardano…) : la valeur et les plus-values se calculent seules.
 - **Cours en direct** : actions, fonds, indices et cryptos, sans clé. Chaque action détenue a son seuil de sortie, avec une alerte quand le cours passe dessous.
-- **Budget** : importe le relevé de ta banque (CSV, Excel, OFX ou QIF, colonnes reconnues dans sept langues), classe tes dépenses par catégorie avec des règles automatiques, fixe un budget par catégorie.
+- **Budget** : importe le relevé de ta banque (CSV, Excel, OFX ou QIF, colonnes reconnues dans sept langues), range chaque opération dans une catégorie précise en lisant son libellé (84 catégories), fixe un budget par catégorie. L'analyse du mois compare ton rythme à d'habitude et estime la fin du mois.
 - **Objectifs** : un montant, une date, les comptes qui y servent ; Finanza calcule l'effort mensuel.
 - **Projection** : ton patrimoine dans 5 à 40 ans, compte par compte, d'après ton plan du mois, tes rendements, l'inflation et les impôts de ton pays, avec des « Et si… ».
 - **Analyse d'actions** : un avis net (Investir, Attendre, Ne pas investir) sur n'importe quelle action, avec le passé, le présent et l'avenir de la société, l'avis des analystes et le cours. Liste de suivi tenue à jour.
@@ -36,7 +36,7 @@ Pour enlever Finanza : **Désinstaller Finanza**, dans son dossier, ou la liste 
 - **Idées et plan d'achat** : une recherche quotidienne parmi les grandes sociétés américaines et européennes, et ton budget du mois réparti, frais compris.
 - **Et si j'achète ?** : poids, frais, impôt et pire chute passée d'un achat envisagé, avant de passer l'ordre.
 - **Impôts** : calendrier fiscal de 11 pays, rappels, ventes et dividendes rangés par case de la déclaration, et comparaison des enveloppes (PEA ou compte-titres, ISA, CELI, Roth IRA…).
-- **Fiches de paye** : lues en PDF sur ton PC, pour la France et 13 autres pays, toutes seules si tu le souhaites.
+- **Fiches de paye** : lues en PDF sur ton PC, pour la France et 13 autres pays. Un dossier leur est réservé : ce que tu y déposes s'ajoute tout seul.
 - **Veille** : l'actualité de tes sociétés et de l'économie, résumée chaque matin par une **IA locale** facultative (Ollama) que Finanza installe et règle.
 - **Facultatif** : marché crypto, simulateur en argent fictif, achats réguliers (DCA), comparaison de villes pour s'expatrier, notifications sur le téléphone.
 - **Compte Finanza**, facultatif : tes comptes, tes analyses et tes réglages reviennent sur un autre PC, sans rien reconnecter. Tout est chiffré sur ton ordinateur avant de partir ; le serveur ne peut rien lire.

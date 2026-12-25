@@ -292,7 +292,7 @@ class FzChart {
       const y = Math.round(yAt(t)) + 0.5;
       if (y < y0 - 1 || y > y1 + 1) continue;
       ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke();
-      if (Math.abs(y - lastY) > 14) ctx.fillText(this.fmtV(t, true), x1 + 8, y);   // pas sous l'étiquette du dernier cours
+      if (Math.abs(y - lastY) > 17) ctx.fillText(this.fmtV(t, true), x1 + 8, y);   // pas sous l'étiquette du dernier cours
     }
     ctx.setLineDash([]);
     // axe du temps
@@ -319,7 +319,7 @@ class FzChart {
       ctx.beginPath(); ctx.moveTo(x0, y); ctx.lineTo(x1, y); ctx.stroke(); ctx.setLineDash([]);
     }
     // apparition : révélation de gauche à droite
-    const p = fzcEase(this.prog);
+    const p = fzcEase(this.prog), cut = !candle && this.d.split >= 0 && this.d.split < n - 1 ? this.d.split : n - 1;      // après `split` : une estimation, en pointillé
     ctx.save();
     ctx.beginPath(); ctx.rect(0, 0, x0 + (x1 - x0) * p + 8, H); ctx.clip();
     if (candle) {
@@ -335,9 +335,9 @@ class FzChart {
       });
     } else {
       const path = new Path2D();
-      items.forEach((q, i) => { const x = xAt(i), y = yAt(q.c); if (i) path.lineTo(x, y); else path.moveTo(x, y); });
+      items.slice(0, cut + 1).forEach((q, i) => { const x = xAt(i), y = yAt(q.c); if (i) path.lineTo(x, y); else path.moveTo(x, y); });
       const area = new Path2D(path);
-      area.lineTo(xAt(n - 1), y1); area.lineTo(xAt(0), y1); area.closePath();
+      area.lineTo(xAt(cut), y1); area.lineTo(xAt(0), y1); area.closePath();
       const gr = ctx.createLinearGradient(0, y0, 0, y1);
       gr.addColorStop(0, fzcAlpha(col, 0.14)); gr.addColorStop(0.6, fzcAlpha(col, 0.05)); gr.addColorStop(1, fzcAlpha(col, 0));
       if (items[0].lo != null) {                       // fourchette, à la place du dégradé
@@ -354,6 +354,11 @@ class FzChart {
       }
       ctx.strokeStyle = col; ctx.lineWidth = 1.8; ctx.lineJoin = "round"; ctx.lineCap = "round";
       ctx.stroke(path);
+      if (cut < n - 1) {
+        ctx.strokeStyle = fzcAlpha(col, 0.75); ctx.setLineDash([0.5, 5]); ctx.beginPath();
+        items.slice(cut).forEach((q, i) => { if (i) ctx.lineTo(xAt(cut + i), yAt(q.c)); else ctx.moveTo(xAt(cut), yAt(q.c)); });
+        ctx.stroke(); ctx.setLineDash([]);
+      }
     }
     ctx.restore();
     // dates à repérer : un trait fin et son nom en haut
@@ -376,11 +381,11 @@ class FzChart {
       this.pill(ctx, C, this.fmtV(lastV, true), x1 + 3, ly, col, "#fff");
     }
     // point final animé (en direct)
-    const lx = xAt(n - 1);
+    const lx = xAt(cut), dy = cut < n - 1 ? yAt(items[cut].c) : ly;
     this.dot.style.opacity = p >= 1 ? 1 : 0;
     const size = `${W}x${H}`, moved = size !== this.size;           // il glisse avec un nouveau cours, jamais quand c'est le cadre qui change
     if (moved) this.dot.style.transition = "opacity .2s";
-    this.dot.style.transform = `translate(${(lx + this.cv.offsetLeft).toFixed(1)}px, ${(ly + this.cv.offsetTop).toFixed(1)}px)`;
+    this.dot.style.transform = `translate(${(lx + this.cv.offsetLeft).toFixed(1)}px, ${(dy + this.cv.offsetTop).toFixed(1)}px)`;
     if (moved) { void this.dot.offsetWidth; this.dot.style.transition = ""; this.size = size; }
     this.dot.style.setProperty("--c", col);
     this.dot.classList.toggle("live", !!this.d.live);

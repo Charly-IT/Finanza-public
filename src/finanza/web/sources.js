@@ -31,7 +31,7 @@ async function setSources(pane) {
   if (!pane.isConnected) return;
   const chain = SR.list.filter((s) => s.category === "Blockchain");      // un service par réseau : ils ne servent qu'à qui suit une adresse
   const row = (s) => {
-    const bad = s.installed && s.last_error && (s.error_at || 0) > (s.last_ok || 0), needs = s.needs.map(srName);
+    const bad = s.installed && s.last_error && s.late, needs = s.needs.map(srName);
     return `<li><div class="rg-r sr-r"><details><summary><span class="t">${esc(s.name)}<small>${esc(s.desc)}</small>${bad ? `<small class="neg">${esc(s.last_error)} (${srAgo(s.error_at)})</small>` : ""}</span></summary>
         <dl class="mc-dl sr-dl"><div><dt>Sert à</dt><dd>${s.gives.map((g) => `<span>${esc(g)}</span>`).join("<br>")}</dd></div><div><dt>Envoyé</dt><dd>${esc(s.sends)}</dd></div>
           ${needs.length ? `<div><dt>Utilise aussi</dt><dd>${esc(needs.join(", "))}</dd></div>` : ""}

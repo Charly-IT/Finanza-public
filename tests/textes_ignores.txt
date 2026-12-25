@@ -3,7 +3,6 @@
 budget.js | , ¤ opération¤ classée¤
 goals.js | , arrivée probable le ¤
 outils.js | après ¤ % d'impôt
-outils.js | (conseillé pour ce PC)
 pays.py | , ramené à ¤ % par prudence
 alerts.py | et ¤ autre(s)
 alerts.py | Le cours est passé ¤ ¤ ¤.
@@ -70,7 +69,6 @@ ia.py | pharmacie, médecin
 ia.py | téléphone, internet
 ia.py | vêtements, électronique
 ia.py | impôts, amende
-ia.py | paie versée par un employeur
 ia.py | salle de sport
 ia.py | fournisseur d'électricité
 ia.py | opérateur de téléphone
@@ -123,11 +121,6 @@ marches.py | Climat des affaires Ifo
 marches.py | Moral des investisseurs ZEW
 marches.py | sur un mois
 marches.py | sur un trimestre
-# débuts de libellés bancaires, reconnus dans plusieurs langues : jamais affichés
-recurrents.py | ^(?:facture carte
-recurrents.py | ^(?:prlv
-recurrents.py | \b(?:ref|réf
-recurrents.py | \S{20,}|notprovided
 # noms des mois, déjà dans chaque langue
 langue.py | (\d+)(?:er)?
 langue.py | janvier février
@@ -146,3 +139,12 @@ analyse.js | United Kingdom
 analyse.js | South Korea
 analyse.js | Hong Kong
 analyse.js | Cayman Islands
+# libellé de la banque, et nom du système lu dans le navigateur : jamais affichés
+classement.py | \bretrait (?:dab
+recurrents.py | \S{20,}|notprovided
+app.js | Windows
+# morceaux de paragraphes traduits en entier (i18nBlocks), avec leur lien ou leur mot en gras
+budget.js | Une catégorie détaillée s'ajoute toute seule
+budget.js | (virement vers ton épargne
+outils.js | Le dossier de la page
+outils.js | est lu tout seul.

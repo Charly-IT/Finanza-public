@@ -46,6 +46,7 @@ const SH_ICONS = {
   sync: '<path d="M20 11a8 8 0 0 0-14.3-4.9L4 8M4 4v4h4M4 13a8 8 0 0 0 14.3 4.9L20 16M20 20v-4h-4"/>',
 };
 Object.assign(SH_ICONS, {
+  folder: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2.5h8a2 2 0 0 1 2 2V17a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>',
   pause: '<path d="M9 6v12M15 6v12"/>',
   help: '<path d="M21 11.5a8.5 8.5 0 0 1-12.4 7.6L3.5 20.5l1.4-4.6A8.5 8.5 0 1 1 21 11.5z"/><path d="M12 8v4M12 15h.01"/>',
   plus: '<path d="M12 5v14M5 12h14"/>',
@@ -63,6 +64,50 @@ Object.assign(SH_ICONS, {
   box: '<path d="M4 7h16v13H4zM3 4h18v3H3zM9 11h6"/>',
   chip: '<path d="M8 8h8v8H8zM10 3v5m4-5v5m-4 8v5m4-5v5M3 10h5m-5 4h5m8-4h5m-5 4h5"/>',
   inbox: '<path d="M12 3v9.5M8.5 9l3.5 3.5L15.5 9M4 13.5h4a4 4 0 0 0 8 0h4V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19z"/>',
+});
+Object.assign(SH_ICONS, {                                       // catégories du budget
+  cart: '<path d="M3 4h2l2.2 11.5h10.5l2.5-8H6"/><circle cx="9" cy="19" r="1.5"/><circle cx="17" cy="19" r="1.5"/>',
+  bread: '<path d="M4.6 19.4a2.6 2.6 0 0 1 0-3.7L15.7 4.6a2.6 2.6 0 0 1 3.7 3.7L8.3 19.4a2.6 2.6 0 0 1-3.7 0z"/><path d="m7.6 13 2 2.4M11 9.6l2 2.4M14.4 6.2l2 2.4"/>',
+  basket: '<path d="M3.5 10h17l-1.7 8.4a2 2 0 0 1-2 1.6H7.2a2 2 0 0 1-2-1.6zM7.5 10l3-6M16.5 10l-3-6M9.7 13.5v3M14.3 13.5v3"/>',
+  fork: '<path d="M7 3v6M4 3v4a3 3 0 0 0 6 0V3M7 10v11M16 3v18M16 3c-2 2-3 5-3 8h3"/>',
+  burger: '<path d="M4 10a8 7 0 0 1 16 0M3 12h18M4 15h16M5 18h14"/>',
+  bag: '<path d="M5 9h14l1 11H4zM8 9V7a4 4 0 0 1 8 0v2"/>',
+  cup: '<path d="M4 8h13v8a4 4 0 0 1-4 4H8a4 4 0 0 1-4-4zM17 10h1a3 3 0 0 1 0 6h-1"/>',
+  film: '<rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 4v16M16 4v16M4 9h4M16 9h4M4 15h4M16 15h4"/>',
+  ticket: '<path d="M4 7a2 2 0 0 0 0 4v2a2 2 0 0 0 0 4h16a2 2 0 0 0 0-4v-2a2 2 0 0 0 0-4zM12 8v2M12 14v2"/>',
+  pad: '<path d="M7 9h10a4 4 0 0 1 3.8 5l-1 3a2 2 0 0 1-3.2 1l-2.1-2H9.5l-2.1 2a2 2 0 0 1-3.2-1l-1-3A4 4 0 0 1 7 9zM7 12v4M5 14h4M16 13h.1M18 15h.1"/>',
+  dumbbell: '<path d="M3 9v6M6 7v10M18 7v10M21 9v6M6 12h12"/>',
+  bed: '<path d="M3 19V9M3 15h18v4M21 12v7M6 15v-3a3 3 0 0 1 6 0v3M3 19v2M21 19v2"/>',
+  dice: '<rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="8" cy="8" r=".7"/><circle cx="16" cy="8" r=".7"/><circle cx="12" cy="12" r=".7"/><circle cx="8" cy="16" r=".7"/><circle cx="16" cy="16" r=".7"/>',
+  smoke: '<path d="M3 15h14v4H3zM17 15h3v4h-3M8 12c-2-2 2-3 0-5M13 12c-2-2 2-3 0-5"/>',
+  fuel: '<path d="M5 21V4h11v17M5 8h11M8 11h5v5H8zM16 7h2l2 3v7a2 2 0 0 1-4 0"/>',
+  plug: '<path d="M8 4v5M16 4v5M6 9h12v3a6 6 0 0 1-12 0zM12 18v3"/>',
+  road: '<path d="M8 21 10 3M16 21 14 3M12 6v3M12 12v3M12 18v2"/>',
+  parking: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="M9 18V6h5a4 4 0 0 1 0 8H9"/>',
+  train: '<path d="M6 20V7a6 6 0 0 1 12 0v13M6 15h12M9 20l-2 2M15 20l2 2M9 8h6"/>',
+  bus: '<path d="M4 18V7a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v11zM4 13h16M7 18v3M17 18v3M8 8h8"/>',
+  key: '<circle cx="8" cy="12" r="4"/><path d="M12 12h9M17 12v3M20 12v2"/>',
+  tool: '<path d="M14 6a5 5 0 0 0-6 6l-5 5a2 2 0 0 0 3 3l5-5a5 5 0 0 0 6-6l-3 3-3-3z"/>',
+  bolt: '<path d="M13 3 5 13h6l-1 8 9-11h-6z"/>',
+  drop: '<path d="M12 3S5 11 5 15a7 7 0 0 0 14 0c0-4-7-12-7-12z"/>',
+  sofa: '<path d="M5 12V9a3 3 0 0 1 3-3h8a3 3 0 0 1 3 3v3M3 12a2 2 0 0 1 4 0v5h10v-5a2 2 0 0 1 4 0v7H3zM5 19v2M19 19v2"/>',
+  umbrella: '<path d="M3 12a9 9 0 0 1 18 0H3zM12 12v6a3 3 0 0 0 6 0"/>',
+  play: '<rect x="3" y="5" width="18" height="14" rx="3"/><path d="m10 9 5 3-5 3z"/>',
+  cloud: '<path d="M7 18h10a4 4 0 0 0 0-8 6 6 0 0 0-11-1 4.5 4.5 0 0 0 1 9z"/>',
+  pill: '<path d="M13.4 4.6a4.24 4.24 0 0 1 6 6l-8.8 8.8a4.24 4.24 0 0 1-6-6zM9 9l6 6"/>',
+  tooth: '<path d="M7 4c-3 0-4 2-4 5 0 4 2 11 4 11 2 0 2-6 5-6s3 6 5 6 4-7 4-11c0-3-1-5-4-5-2 0-3 1-5 1s-3-1-5-1z"/>',
+  glasses: '<circle cx="7" cy="13" r="4"/><circle cx="17" cy="13" r="4"/><path d="M11 13h2M3 11l-1-2M21 11l1-2"/>',
+  scissors: '<circle cx="6" cy="17" r="3"/><circle cx="6" cy="7" r="3"/><path d="m8 9 12 11M8 15 20 4"/>',
+  shirt: '<path d="m8 4 4 2 4-2 5 3-3 5-2-1v10H8V11l-2 1-3-5z"/>',
+  shop: '<path d="M4 10h16v11H4zM3 10l2-6h14l2 6M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0M9 21v-6h6v6"/>',
+  toy: '<circle cx="12" cy="13.4" r="7"/><path d="M7.2 8.4a2.5 2.5 0 1 1 2.6-2.2M16.8 8.4a2.5 2.5 0 1 0-2.6-2.2M9.6 12.4h.01M14.4 12.4h.01M10.2 15.9c1.1.9 2.5.9 3.6 0"/>',
+  paw: '<circle cx="6" cy="8" r="2"/><circle cx="12" cy="5" r="2"/><circle cx="18" cy="8" r="2"/><path d="M7 16a5 4 0 0 1 10 0c0 3-2 4-5 4s-5-1-5-4z"/>',
+  cash: '<rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="3"/><path d="M6 9h.1M18 15h.1"/>',
+  cap: '<path d="m3 9 9-5 9 5-9 5zM7 12v5c3 2 7 2 10 0v-5M21 9v6"/>',
+  mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/>',
+  undo: '<path d="M8.5 4.5 4 9l4.5 4.5M4 9h10a5.25 5.25 0 0 1 0 10.5h-4"/>',
+  hand: '<circle cx="14.5" cy="6" r="3"/><path d="M3 13.2h3.2l2.6-.9c1-.3 2 0 2.7.8l.7.9h3.1a1.6 1.6 0 0 1 0 3.2h-3.6M16.6 15.6l2.6-1.7a1.4 1.4 0 0 1 1.8 2.1l-3.1 3.2a3.4 3.4 0 0 1-2.4 1H9.6L6.2 19H3"/>',
+  stamp: '<path d="M8 12V9a4 4 0 0 1 8 0v3l3 3v2H5v-2zM4 20h16"/>',
 });
 const shIcon = (n) => `<svg class="fzi" viewBox="0 0 24 24" aria-hidden="true">${SH_ICONS[n] || ""}</svg>`;
 
@@ -128,6 +173,16 @@ function shAppIcon(id) {
     } catch { /* app plus ancienne : icône fixe */ }
   }, 1200);
 }
+
+/* L'app Windows n'ouvre pas de nouvelle fenêtre : un lien vers un site s'y ouvre dans le navigateur (Edge, présent sur tout Windows). */
+const shWin = () => !!(window.__TAURI_INTERNALS__ || window.__TAURI__) && navigator.userAgent.includes("Windows");
+const shHere = (url) => (shWin() ? `<a class="btn secondary" href="${esc(url)}">Continuer ici</a>` : "");      // sans navigateur : dans cette fenêtre, et le retour ramène à Finanza
+document.addEventListener("click", (e) => {
+  const a = shWin() && !e.defaultPrevented && e.target.closest && e.target.closest('a[target="_blank"]');
+  if (!a || !/^https?:$/.test(a.protocol)) return;
+  e.preventDefault();
+  location.href = `microsoft-edge:${a.href}`;
+});
 
 /* Photo de fond du thème Verre (Réglages) : f = { v: son numéro, d: part de noir en %, pour que le texte reste lisible } */
 function shFond(f) {
@@ -230,10 +285,12 @@ async function updBanner() {
 setInterval(updBanner, 6 * 3600 * 1000);
 
 /* ---------- démarrage ---------- */
-/* Chaque affichage a son propre conteneur : une page quittée pendant son chargement finit dans l'ancien, détaché, et ne recouvre plus la nouvelle. */
+/* Chaque affichage a son propre conteneur : une page quittée pendant son chargement finit dans l'ancien, détaché, et ne recouvre plus la nouvelle.
+   La même page redessinée ne rejoue pas son arrivée : elle disparaîtrait un instant. */
 function freshApp(nav) {
   const old = $("#app"), app = old.cloneNode(false);
   if (nav) app.innerHTML = `<p class="loading">Chargement…</p>`; else app.append(...old.childNodes);
+  app.classList.toggle("fx-still", !nav);
   old.replaceWith(app);
   fxWatch(app); fzgWatch(app);
   return app;

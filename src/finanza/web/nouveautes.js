@@ -2,6 +2,28 @@
    Une entrée par version qui apporte quelque chose, la plus récente d'abord. Une version de corrections n'en a pas : rien ne s'ouvre.
    Une entrée : v, deux dessins (NV_ART) avec leur légende, un bouton facultatif, et des parties de trois points, tous vrais et courts. */
 const NV = [
+  { v: "2.1.0", art: [["cats", "84 catégories"], ["doss", "Fiches de paye"]], go: ["#/budget/analyse", "Voir l'analyse du mois"], parts: [
+    { cat: "Budget", t: "Des catégories précises, trouvées toutes seules",
+      p: "Finanza lit le libellé de chaque opération et reconnaît le commerce, le virement ou l'abonnement. Tes catégories, tes budgets et tes choix ne changent pas.",
+      l: [["list", "84 catégories", "Une catégorie détaillée s'ajoute quand une opération en a besoin."],
+        ["sync", "Virements entre tes comptes", "Reconnus, ils ne comptent plus en revenus ni en dépenses."],
+        ["check", "Un choix, tout le commerce", "Change une catégorie : Finanza propose de classer pareil les autres opérations."]] },
+    { cat: "Budget", t: "L'analyse du mois",
+      p: "Le rythme de tes dépenses, jour après jour, face à d'habitude.",
+      l: [["trend", "Fin de mois estimée", "Calculée avec tes mois précédents et tes dépenses planifiées."],
+        ["bars", "Ce qui monte, ce qui baisse", "Catégorie par catégorie."],
+        ["receipt", "Plus grosses dépenses", "Et les commerces où tu vas le plus souvent."]] },
+    { cat: "Paie", t: "Un dossier pour tes fiches de paye",
+      p: "Dépose le PDF dans Documents › Finanza › Fiches de paye : la fiche s'ajoute toute seule.",
+      l: [["folder", "À portée de main", "La page Paie montre le dossier et l'ouvre d'un clic."],
+        ["alert", "À vérifier", "Un fichier illisible est signalé, avec la raison."],
+        ["shield", "Tes fichiers restent intacts", "Finanza les lit sans les déplacer ni les modifier."]] },
+    { up: true, cat: "Partout", t: "Des pages plus calmes, des liaisons plus sûres",
+      p: "Une page ouverte se met à jour sans clignoter et garde sa place.",
+      l: [["chip", "IA locale au choix", "Des modèles gratuits plus forts, si ton PC a assez de mémoire."],
+        ["bank", "Finary et banque", "Leur page s'ouvre dans ton navigateur, puis te ramène dans Finanza."],
+        ["globe", "Taux de la BCE", "Lu sur un second chemin quand le premier ne répond pas."]] },
+  ] },
   { v: "2.0.0", art: [["mois", "Plan du mois"], ["vif", "Cours en direct"]], go: ["#/plan", "Voir le plan du mois"], parts: [
     { cat: "Plan du mois", t: "Ta paye, répartie dès qu'elle arrive",
       p: "Finanza repère ta paye, garde ce qu'il faut pour tes charges et tes dépenses prévues, puis te dit ce que tu peux épargner et placer.",
@@ -77,6 +99,8 @@ const NV = [
 
 /* Les dessins, aux couleurs du thème (220 × 128) */
 const NV_ART = {
+  cats: `<rect class="nv-c0" x="30" y="8" width="138" height="88" rx="11"/><rect class="nv-c1" x="44" y="20" width="138" height="92" rx="11"/><g class="nv-ic nv-b" transform="translate(54 29.5) scale(.72)"><path d="M5 9h11v5.5a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4ZM16 10.5h1.5a2.3 2.3 0 0 1 0 4.6H16M8.5 3.5v2M12.5 3.5v2"/></g><rect class="nv-t1" x="79" y="36" width="38" height="5" rx="2.5"/><rect class="nv-f" x="138" y="33" width="32" height="11" rx="5.5"/><g class="nv-ic nv-b" transform="translate(54 54.5) scale(.72)"><path d="M3 4.5h2.2l2.3 10.2h9.8l2-7.2H6"/><path d="M8.8 19h.01M16 19h.01"/></g><rect class="nv-t1" x="79" y="61" width="46" height="5" rx="2.5"/><rect class="nv-t2" x="146" y="58" width="24" height="11" rx="5.5"/><g class="nv-ic nv-b" transform="translate(54 79.5) scale(.72)"><path d="M4 16.5v-4l2-5.5h12l2 5.5v4ZM4.5 12h15M7 16.5V19M17 16.5V19"/></g><rect class="nv-t1" x="79" y="86" width="32" height="5" rx="2.5"/><rect class="nv-t2" x="134" y="83" width="26" height="11" rx="5.5"/><circle class="nv-bd" cx="182" cy="106" r="19"/><g class="nv-ok" transform="translate(170.6 94.4) scale(.95)"><path d="M3.5 11.7V5.5a2 2 0 0 1 2-2h6.2a2 2 0 0 1 1.4.6l6.8 6.8a2 2 0 0 1 0 2.8l-6.2 6.2a2 2 0 0 1-2.8 0L4.1 13.1a2 2 0 0 1-.6-1.4Z"/><path d="M8.2 8.2h.01"/></g>`,
+  doss: `<path class="nv-c0" d="M44 46a9 9 0 0 1 9-9h30a7 7 0 0 1 5 2l8 8h62a9 9 0 0 1 9 9v46H44Z"/><rect class="nv-c1" x="70" y="9" width="72" height="84" rx="9"/><rect class="nv-f" x="81" y="20" width="13" height="13" rx="4"/><rect class="nv-t2" x="100" y="24" width="30" height="5" rx="2.5"/><rect class="nv-t1" x="81" y="42" width="49" height="5" rx="2.5"/><path class="nv-c1" d="M35.3 66.2A9 9 0 0 1 44.2 56h122.6a9 9 0 0 1 8.9 10.2l-5.3 38a9 9 0 0 1-8.9 7.800H49.500a9 9 0 0 1-8.9-7.800Z"/><circle class="nv-bd" cx="182" cy="106" r="19"/><path class="nv-ok" d="m177.5 106.3 3.2 3.2 6-6.3"/>`,
   mois: `<rect class="nv-c0" x="30" y="8" width="138" height="88" rx="11"/><rect class="nv-c1" x="44" y="20" width="138" height="92" rx="11"/><rect class="nv-f" x="56" y="31" width="13" height="13" rx="4"/><rect class="nv-t2" x="75" y="35" width="32" height="5" rx="2.5"/>
     <path class="nv-ok" d="m57 59 2.5 2.5 4-5m-6.5 21 2.5 2.5 4-5m-6.5 21 2.5 2.5 4-5"/><rect class="nv-t1" x="70" y="57" width="62" height="5" rx="2.5"/><rect class="nv-t2" x="70" y="76" width="44" height="5" rx="2.5"/><rect class="nv-t1" x="70" y="95" width="54" height="5" rx="2.5"/>
     <circle class="nv-bd" cx="182" cy="106" r="19"/><path class="nv-ok" d="m177.5 106.3 3.2 3.2 6-6.3"/>`,

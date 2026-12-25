@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import os
 import secrets
 import threading
 import time
@@ -33,6 +34,20 @@ def downloads() -> str:
     """Dossier Téléchargements de l'utilisateur (Windows le nomme « Downloads » sur le disque, quelle que soit la langue)."""
     p = Path.home() / "Downloads"
     return str(p if p.is_dir() else Path.home())
+
+
+def documents() -> Path:
+    """Dossier Documents de l'utilisateur. S'il part sur OneDrive, son dossier personnel : ce qu'il y range pour Finanza reste sur ce PC."""
+    if d := os.environ.get("FINANZA_DOCUMENTS"):
+        return Path(d)
+    p = Path.home() / "Documents"
+    try:
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders") as k:
+            p = Path(os.path.expandvars(winreg.QueryValueEx(k, "Personal")[0]))
+    except (ImportError, OSError):
+        pass
+    return p if p.is_dir() and "onedrive" not in str(p).lower() else Path.home()
 
 
 def _folder(v) -> Path:

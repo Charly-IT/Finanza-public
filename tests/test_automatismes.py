@@ -258,21 +258,29 @@ def test_ia_locale(tmp_path, monkeypatch):
     db = Database(tmp_path / "t.db")
     bud = Budget(db)
     bud.cat_add({"name": "Courses", "kind": "depense"})
-    cid = bud.categories()[0]["id"]
-    a = bud.add({"date": "2026-12-01", "label": "BIOMARCHE 12", "amount": -20})
-    b = bud.add({"date": "2026-12-02", "label": "XZQ 99", "amount": -5})
+    ids = {x: bud.add({"date": "2026-12-01", "label": x, "amount": -20})["id"] for x in ("CB BIOVRAC 12", "XZQ 99", "CB ZIGOTO", "CB PLOUF", "CB TRUC DIVERS")}
+    bud.add({"date": "2026-12-05", "label": "CB BIOVRAC 31", "amount": -9})
+    said = {"BIOVRAC": ("alimentation bio", "Courses"), "ZIGOTO": ("magasin de jouets", "Courses"), "PLOUF": ("vente en gros", "Courses"), "TRUC": ("activité diverse", "Divers")}
     class Http(FakeHttp):
         def __call__(self, path, body=None, timeout=3):
-            known = "Opération : « BIOMARCHE" in (body or {}).get("prompt", "")
-            self.reply = json.dumps({"activite": "alimentation bio" if known else "inconnue", "categorie": "Courses"})
+            asked = (body or {}).get("prompt", "").split("Opération : «")[-1]
+            act, cat = next((v for k, v in said.items() if k in asked), ("inconnue", "Courses"))
+            if "PLOUF" in asked and "- Divers" in body["prompt"].split("Catégories :\n")[1][:12]:
+                act, cat = "vente en gros", "Shopping"                                                # seconde question, autre réponse : elle inventait
+            self.reply = json.dumps({"activite": act, "categorie": cat})
             return super().__call__(path, body, timeout)
     http = Http("")
     ai = LocalAI(db, http)
-    assert ai.categorize(bud) == 1
-    got = {t["id"]: t["cat"] for t in bud._tx()}
-    assert got[a["id"]] == cid and not got[b["id"]]
+    assert ai.categorize(bud) == 2                                                                    # les deux opérations du même commerçant, une seule fois demandé
+    names = {c["id"]: c["name"] for c in bud.categories()}
+    got = {t["id"]: names.get(t["cat"]) for t in bud._tx()}
+    assert got[ids["CB BIOVRAC 12"]] == "Supermarché" and not any(got[ids[x]] for x in list(ids)[1:])
+    assert sum("BIOVRAC" in (b or {}).get("prompt", "") for _, b in http.sent) == 2                   # la question et sa contre-épreuve
     n = len(http.sent)
     assert ai.categorize(bud) == 0 and not any(p == "/api/generate" for p, _ in http.sent[n:])      # un doute n'est pas redemandé
+    ai._up({"model": "qwen3.5:4b"})
+    assert db.kv_get("ia_tried") == []                                                                # un autre modèle a droit à son essai
+    assert LocalAI(db, FakeHttp("", ("qwen2.5:3b",))).model() == "qwen2.5:3b" and LocalAI(db, FakeHttp("", ("qwen2.5:3b", "qwen3.5:4b"))).model() == "qwen3.5:4b"
     assert not LocalAI(db, FakeHttp("", ())).usable()
     ai.save({"enabled": False})
     assert not ai.usable()

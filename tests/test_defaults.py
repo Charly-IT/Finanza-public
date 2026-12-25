@@ -17,8 +17,10 @@ def test_installation_neuve_prete(tmp_path):
     assert {"Courses", "Restaurants", "Transports", "Salaire"} <= set(cats)
     c.post("/api/budget/import", json={"data": base64.b64encode(CSV).decode()})
     tx = {t["label"]: t["cat"] for t in c.get("/api/budget/tx").json()["items"]}
-    assert tx["CB CARREFOUR CITY"] == cats["Courses"]
-    assert tx["UBER EATS PARIS"] == cats["Restaurants"] and tx["UBER TRIP"] == cats["Transports"]
+    now = {x["id"]: x for x in c.get("/api/budget/categories").json()["items"]}                # le détail arrive sous les catégories de départ
+    assert [(now[tx[k]]["name"], now[tx[k]]["parent"]) for k in ("CB CARREFOUR CITY", "UBER EATS PARIS", "UBER TRIP")] == [
+        ("Supermarché", cats["Courses"]), ("Livraison de repas", cats["Restaurants"]), ("Taxi et VTC", cats["Transports"])]
+    assert len(now) == len(cats) + 3 and c.get("/api/budget/rules").json() == []
     kinds = sorted(r["kind"] for r in c.get("/api/alerts").json()["rules"])
     assert kinds == ["avis", "budget", "dca", "fiscal", "objectif", "paye", "semaine", "soldes"]
     assert len(c.get("/api/pages").json()) == 5

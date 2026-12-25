@@ -108,7 +108,7 @@ def by_name(c):
 def test_connexion_et_comptes(tmp_path):
     c = app(tmp_path)
     r = connect(c)
-    assert "Finary est relié" in r.text
+    assert "Finary est relié" in r.text and "href='http://localhost:8780/#/reglages/finary'" in r.text      # le retour ramène là où Finanza était ouvert
     a = by_name(c)
     assert sorted(a) == ["Compte de chèques", "Livret A", "Maison", "Moi", "PEA", "Prêt"]                        # le PEA n'en fait qu'un, l'inconnu est laissé
     assert (a["Livret A"]["type"], a["Livret A"]["balance"], a["Livret A"]["institution"]) == ("livret", 2000, "Banque Exemple")

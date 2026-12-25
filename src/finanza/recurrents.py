@@ -9,7 +9,7 @@ from typing import Optional
 from .db import atomic
 from .releves import norm
 
-HEAD = re.compile(r"^(?:facture carte|paiement par carte|paiement cb|paiement|achat cb|achat|carte|cb|prlv sepa|prlv europeen|prlv|prelevement|prélèvement|card payment to|card payment|card purchase|"
+HEAD = re.compile(r"^(?:remb(?:ourst|oursement)?\.? (?:cb|carte)|avoir (?:cb|carte)|facture carte|paiement par carte|paiement cb|paiement|achat cb|achat|carte|cb|prlv sepa|prlv europeen|prlv|prelevement|prélèvement|card payment to|card payment|card purchase|"
                   r"direct debit|dd|kartenzahlung|lastschrift|sepa-lastschrift|compra tarjeta|compra|recibo|pagamento carta|pagamento|addebito|incasso|betaalautomaat)\s+", re.I)
 CUT = (re.compile(r"^(?:du|le|on|am|del|vom)\s+(?:\d{6}|\d{2}[/.]\d{2}(?:[/.]\d{2,4})?)\s+", re.I), re.compile(r"\bcarte\s+(?:\d{4}x+\d{4}|n?°?\s*\*+\d+|\d{4,})\b", re.I),
        re.compile(r"\b\d{4}x{4,}\d{4}\b", re.I), re.compile(r"\b[A-Z]{3}\s+\d+[.,]\d+\s*[A-Z]{3}\b"), re.compile(r"\b\d{2}[/.]\d{2}(?:[/.]\d{2,4})?\b"), re.compile(r"\s+/.*$"),
@@ -32,15 +32,24 @@ def _clean(label: str) -> str:
     return s or raw
 
 
+def party(raw: str) -> tuple[str, str]:
+    """Virement : qui est en face, et le motif. Trois écritures : « /MOTIF … /BEN … », « DE: … MOTIF: … », ou le nom à la suite."""
+    raw, p = " ".join(str(raw or "").split()), {}
+    if "/" in raw:
+        for seg in re.split(r"\s/(?=[A-Za-z]{2,7}\b)", raw):
+            m = re.match(r"([A-Za-z]{2,7})\s+(.*)", seg.strip())
+            if m:
+                p.setdefault(m.group(1).lower(), m.group(2).strip())
+    if not {"ben", "de", "dest", "motif"} & set(p):
+        p = {k.lower(): v for k, v in re.findall(r"\b(de|pour|dest|benef|motif|ref|date|id)\s*:\s*(.+?)(?=\s+(?:de|pour|dest|benef|motif|ref|date|id)\s*:|$)", raw, re.I)}
+    who = p.get("ben") or p.get("de") or p.get("dest") or p.get("pour") or p.get("benef") or MOVE_HEAD.sub("", re.split(r"\s/(?=(?:motif|ref|date|id)\b)|\b(?:motif|ref|date|id)\s*:", raw, maxsplit=1, flags=re.I)[0])
+    return re.sub(r"\s*-\s*-\s*", "-", who).strip(" -"), re.sub(r"\b[0-9A-F]{16,}\b", "", p.get("motif") or "").strip()
+
+
 def _move(raw: str) -> str:
-    """Virement écrit à la mode des banques (« /MOTIF … /BEN … ») : le nom et le motif suffisent."""
-    p = {}
-    for seg in re.split(r"\s/(?=[A-Za-z]{2,7}\b)", raw):
-        m = re.match(r"([A-Za-z]{2,7})\s+(.*)", seg.strip())
-        if m:
-            p.setdefault(m.group(1).lower(), m.group(2).strip())
-    who = re.sub(r"\s*-\s*-\s*", "-", p.get("ben") or p.get("de") or p.get("dest") or "").strip(" -").title()
-    why = re.sub(r"\b[0-9A-F]{16,}\b", "", p.get("motif") or "").strip()
+    """Virement écrit à la mode des banques : le nom et le motif suffisent."""
+    who, why = party(raw)
+    who = who.title()
     if re.fullmatch(r"\S{20,}|notprovided|non communiqu[eé]", why, re.I):
         why = ""
     flat = lambda x: re.sub(r"[^a-z]", "", norm(x))  # noqa: E731

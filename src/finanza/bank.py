@@ -36,6 +36,9 @@ RETRY = 900                               # service injoignable (PC sorti de vei
 CONSENT_MAX = 180                         # jours : durée d'accord demandée au plus, si la banque la permet
 TYPE_OF = {"SVGS": "livret", "LOAN": "emprunt"}
 ENDED = ("EXPIRED_SESSION", "CLOSED_SESSION", "REVOKED_SESSION", "SESSION_DOES_NOT_EXIST")
+# Une autre installation de ce PC était déjà reliée : son lanceur branche ici de quoi reprendre la liaison sans rien redemander à la
+# banque. Rend {"app_id", "pem", "sessions": [{"id", "bank", "country", "until", "accounts": [{"uid", "name", "type"}]}]}, ou None.
+REPRISE: Optional[Callable[[], Optional[dict]]] = None
 
 
 class Ended(ValueError):
@@ -144,6 +147,9 @@ class Client:
     def session_info(self, sid: str) -> dict:
         return self._req("GET", f"/sessions/{sid}")
 
+    def account(self, uid: str) -> dict:
+        return self._req("GET", f"/accounts/{uid}/details")
+
     def delete_session(self, sid: str) -> None:
         self._req("DELETE", f"/sessions/{sid}")
 
@@ -230,10 +236,50 @@ class Bank:
             ok = bool(d.get("app_id") and self.vault.get("bank"))
         except ValueError:
             ok = False
-        return {"configured": ok, "app_name": d.get("app_name"), "return_url": RETURN_URL, "last_sync": d.get("last_sync"),
+        old = None if d["sessions"] or d.get("resumed") else self._resume()
+        return {"configured": ok, "resume": [{"bank": s["bank"], "until": s.get("until")} for s in old["sessions"]] if old else [], "app_name": d.get("app_name"), "return_url": RETURN_URL, "last_sync": d.get("last_sync"),
                 "error": d.get("error"), "lost": bool(d.get("app_id")) and not ok, "same": self._maybe_same(),
                 "sessions": [{"id": s["id"], "bank": s["bank"], "country": s.get("country", "FR"), "until": s.get("until"), "ended": self._over(s),
                               "accounts": [names[a] for a in s.get("accounts", []) if a in names]} for s in d["sessions"]]}
+
+    def _resume(self) -> Optional[dict]:
+        """La liaison déjà faite par une autre installation de ce PC, si un de ses accords court encore."""
+        try:
+            r = REPRISE() if REPRISE else None
+            live = [s for s in r["sessions"] if s.get("id") and not self._over(s)] if r and r["app_id"] and r["pem"] else []
+        except Exception:                                    # noqa: BLE001 : ancien dossier absent ou illisible, on relie comme d'habitude
+            return None
+        return {**r, "sessions": live} if live else None
+
+    def resume(self) -> dict:
+        """Reprend cette liaison : même application, mêmes accords. La clé entre dans le coffre, l'autre dossier ne change pas."""
+        r = self._resume()
+        if not r:
+            raise ValueError("Aucune liaison à reprendre sur ce PC.")
+        self.config(r)
+        cl, done = self._client(), 0
+        for s in r["sessions"]:
+            try:
+                d = cl.session_info(s["id"])
+            except ValueError:
+                continue                                     # accord retiré entre-temps : l'application est là, il reste à choisir sa banque
+            if d.get("status", "AUTHORIZED") != "AUTHORIZED":
+                continue
+            was, accs = {a.get("uid"): a for a in s.get("accounts") or []}, []
+            for x in d.get("accounts_data") or [{"uid": u} for u in d.get("accounts") or []]:
+                o = was.get(x.get("uid")) or {}
+                try:
+                    more = {k: v for k, v in cl.account(x["uid"]).items() if v}
+                except ValueError:
+                    more = {}
+                accs.append({"name": o.get("name"), "cash_account_type": "SVGS" if o.get("type") == "livret" else None, **more, **x})
+            at = d.get("aspsp") or {}
+            self._link(s["id"], at.get("name") or s["bank"], at.get("country") or s.get("country") or "FR", ((d.get("access") or {}).get("valid_until") or s.get("until") or "")[:10], accs)
+            done += 1
+        self._up(resumed=True)
+        if not done:
+            raise ValueError("L'accord donné à ta banque a pris fin : choisis-la pour le renouveler.")
+        return self._first()
 
     @staticmethod
     def _over(s: dict) -> bool:
@@ -321,41 +367,53 @@ class Bank:
         days = next((b.get("days") for b in self.db.cache_get(f"bank:banks:{country}", 30 * 86400) or [] if b["name"] == bank), None)
         c = self._client()
         url = c.start(bank, country, state, days or 90, self._back(c, origin))
-        self._up(pending={"state": state, "bank": bank, "country": country, "at": int(time.time())})
+        self._up(pending={"state": state, "bank": bank, "country": country, "origin": origin, "at": int(time.time())})
         return {"url": url}
+
+    def origin(self) -> str:
+        """L'adresse où l'utilisateur avait ouvert Finanza : c'est là que la page de retour le ramène."""
+        return (self._st().get("pending") or {}).get("origin") or ""
 
     def finish(self, code: str, state: str) -> dict:
         pend = self._st().get("pending") or {}
         if not code or not state or not secrets.compare_digest(state, pend.get("state", "")) or time.time() - pend.get("at", 0) > 3600:
             raise ValueError("Lien de retour de la banque invalide ou expiré : recommence la connexion.")
         s = self._client().session(code)
-        sid, every = s.get("session_id"), self.acc.list(archived=True)
+        self._link(s.get("session_id"), pend["bank"], pend.get("country", "FR"), ((s.get("access") or {}).get("valid_until") or "")[:10], s.get("accounts") or [])
+        return self._first()
+
+    def _link(self, sid: str, bank: str, country: str, until: str, accounts: list[dict]) -> None:
+        """Un accord de la banque : chacun de ses comptes retrouve le sien, ou en crée un."""
+        every = self.acc.list(archived=True)
         by_hand = {a["group"] for a in every if self.acc._by_hand(a, "bank") and not a.get("archived")}
         linked = []
-        for ea in s.get("accounts") or []:
+        for ea in accounts:
             if not ea.get("uid"):
                 continue
-            a = _mine(ea, pend["bank"], [x for x in every if x["id"] not in linked])
+            a = _mine(ea, bank, [x for x in every if x["id"] not in linked])
             ask = bool(a and (a.get("bank") or {}).get("ask"))
             if a is None:
-                a = self.acc.add({"name": _named(ea, pend["bank"]), "type": TYPE_OF.get(ea.get("cash_account_type"), "courant"), "institution": pend["bank"][:40]})
+                a = self.acc.add({"name": _named(ea, bank), "type": TYPE_OF.get(ea.get("cash_account_type"), "courant"), "institution": bank[:40]})
                 ask = a["group"] in by_hand                       # peut-être un compte déjà là : on demandera
             self.acc.set_bank(a["id"], {"uid": ea["uid"], "session": sid, **{k: v for k, v in (
                 ("key", ea.get("identification_hash")), ("cur", ea.get("currency")), ("ask", ask)) if v}})
             linked.append(a["id"])
-        until = ((s.get("access") or {}).get("valid_until") or "")[:10]
         with self.db.lock:
             d, rest = self._st(), []
             for x in d["sessions"]:                               # un accord renouvelé remplace l'ancien
                 x["accounts"] = [i for i in x.get("accounts", []) if i not in linked]
                 if x["id"] != sid and x["accounts"]:
                     rest.append(x)
-            d["sessions"] = rest + [{"id": sid, "bank": pend["bank"], "country": pend.get("country", "FR"), "until": until, "accounts": linked}]
+            d["sessions"] = rest + [{"id": sid, "bank": bank, "country": country, "until": until, "accounts": linked}]
             d.pop("pending", None)
             self.db.kv_set("bank", d)
+
+    def _first(self) -> dict:
+        """Première lecture. Même solde au centime près, ou mêmes opérations qu'un compte déjà là : c'est lui, inutile de demander."""
         self.sync(force=True)
-        for new in self._maybe_same():                            # même type et même solde au centime près : c'est lui, inutile de demander
-            old = [o for x in self._maybe_same() if x["id"] == new["id"] for o in x["old"] if o["type"] == x["type"] and o["balance"] and o["balance"] == x["balance"]]
+        for new in self._maybe_same():
+            old = [o for x in self._maybe_same() if x["id"] == new["id"] for o in x["old"]
+                   if o["type"] == x["type"] and (o["balance"] and o["balance"] == x["balance"] or self.bud.alike(x["id"], o["id"]))]
             if len(old) == 1:
                 self.same({"id": new["id"], "old": old[0]["id"]})
         return self.state()

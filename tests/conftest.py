@@ -1,10 +1,17 @@
 """Les tests importent Finanza depuis src/."""
+import os
 import sys
 from pathlib import Path
 
 import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+
+@pytest.fixture(autouse=True, scope="session")
+def _documents_a_part(tmp_path_factory):
+    """Jamais le vrai dossier Documents."""
+    os.environ["FINANZA_DOCUMENTS"] = str(tmp_path_factory.mktemp("documents"))
 
 
 @pytest.fixture(autouse=True)

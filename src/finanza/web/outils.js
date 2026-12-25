@@ -81,6 +81,8 @@ async function ouPay(app, _r, data) {
   await cdProfile();
   const s = data || await api("/paie"), l = s.last;
   if (!app.isConnected) return;
+  ouPay.open = s.box.open ?? ouPay.open;             // seule la lecture de la page dit si ce PC peut ouvrir le dossier
+  const aid = [...(app.querySelector("#ou_aid:not([hidden])")?.childNodes || [])];
   app.innerHTML = `<div class="topline"><h1>Paie</h1><span class="spacer"></span><label class="btn bk-file">${shIcon("up")}<span class="w-pc">Ajouter une fiche de paye</span><span class="w-tel">Ajouter</span><input type="file" id="ou_pf" aria-label="Ajouter une fiche de paye" accept=".pdf,application/pdf" multiple hidden></label></div>
     <div id="ou_pform"></div><div class="dash" id="ou_grid">
     <section class="card" data-k="ou-net" data-w="12"><div class="card-h"><h2>Salaire net</h2>${l ? `<span class="more">${esc(ouMonth(l.month))}</span>` : ""}</div>
@@ -88,14 +90,14 @@ async function ouPay(app, _r, data) {
         ${s.series.length > 1 ? `<div id="ou_pc"></div>` : ""}<div class="dm-facts">${ouFact("Brut", cdMoney(l.gross || null))}${ouFact("Impôt retenu", cdMoney(l.tax || null))}${ouFact("Net sur brut", l.gross && l.paid <= l.gross ? `${anNum((l.paid / l.gross) * 100, 0)} %` : "—")}</div>`
         : `<div class="cd-empty"><p>Ajoute une fiche de paye en PDF : Finanza y lit le brut, l'impôt retenu et le net versé. Le fichier reste sur ce PC.</p><button class="btn secondary small" type="button" id="ou_man">Saisir à la main</button></div>`}</section>
     <section class="card" data-k="ou-aid" data-w="12" id="ou_aid" hidden></section>
-    <section class="card" data-k="ou-auto" data-w="12"><ul class="rg-l">${rgLink("imports", "inbox", [s.watch.on ? "Activés" : "Désactivés"])}</ul></section>
+    <section class="card" data-k="ou-auto" data-w="12"><div class="card-h"><h2>Dossier des fiches de paye</h2></div>${ouBox(s)}</section>
     ${s.years.length ? `<section class="card" data-k="ou-years" data-w="12"><div class="card-h"><h2>Par année</h2></div><div class="ou-tw"><table class="ou-tab"><thead><tr><th>Année</th><th>Mois</th><th>Brut</th><th>Impôt retenu</th><th>Net versé</th></tr></thead>
       <tbody>${s.years.map((y) => `<tr><td>${y.year}</td><td>${y.months}</td><td>${cdMoney(y.gross || null, { dec: 0 })}</td><td>${cdMoney(y.tax || null, { dec: 0 })}</td><td><b>${cdMoney(y.paid, { dec: 0 })}</b></td></tr>`).join("")}</tbody></table></div></section>
     <section class="card" data-k="ou-slips" data-w="12"><div class="card-h"><h2>Fiches</h2><span class="more">${s.slips.length}</span></div><ul class="list ou-sl">${s.slips.map((x) => `<li><span class="t">${esc(ouMonth(x.month))}<small>${x.employer ? `${esc(x.employer)} · ` : ""}${x.gross ? `brut ${cdMoney(x.gross)}` : "brut non noté"}${x.auto ? " · lue toute seule" : ""}</small></span>
       <span class="r"><b>${cdMoney(x.paid)}</b>${x.pdf ? `<button class="icon-btn" type="button" data-pdf="${x.id}" title="Ouvrir la fiche" aria-label="Ouvrir la fiche">${shIcon("receipt")}</button>` : ""}<button class="icon-btn" type="button" data-e="${x.id}" title="Modifier" aria-label="Modifier">${shIcon("edit")}</button><button class="icon-btn" type="button" data-d="${x.id}" aria-label="Supprimer">${shIcon("trash")}</button></span></li>`).join("")}</ul>
       <div class="actions"><button class="btn secondary small" type="button" id="ou_man">Saisir à la main</button></div></section>` : ""}</div>`;
   if (s.series.length > 1) fzChart($("#ou_pc"), { points: s.series.map((p) => ({ t: `${p.month}-15T12:00:00`, c: p.paid })), key: "paie", money: true, color: "accent", candles: false, height: 190, fmt: (v) => cdMoney(v, { dec: 0 }) });
-  const form = (v, id, data) => new Promise((done) => {
+  const form = (v, id, from) => new Promise((done) => {
     const box = $("#ou_pform");
     box.innerHTML = `<section class="card ou-pf"><div class="card-h"><h2>${id ? "Modifier la fiche" : v.paid ? "Vérifie les montants" : "Nouvelle fiche de paye"}</h2></div>
       ${v.doubt ? `<p class="mid small">Les montants lus semblent incohérents : corrige-les avant d'enregistrer.</p>` : ""}
@@ -108,7 +110,7 @@ async function ouPay(app, _r, data) {
     box.querySelector("[data-x]").addEventListener("click", () => end(null));
     box.querySelector("form").addEventListener("submit", async (e) => {
       e.preventDefault();
-      const b = data ? { data } : {};
+      const b = { ...from };
       for (const k of ["month", "gross", "net", "tax", "paid", "social", "employer"]) if (e.target.querySelector(`[name=${k}]`)) b[k] = ouV(e.target, k);
       try { end(await send(id ? `/paie/${id}` : "/paie", id ? "PUT" : "POST", b)); toast("Fiche enregistrée."); } catch (err) { toast(err.message); }
     });
@@ -118,7 +120,7 @@ async function ouPay(app, _r, data) {
     for (const f of [...e.target.files]) {
       let v, data;
       try { data = await ouFile(f); v = await send("/paie/lire", "POST", { data }); } catch (err) { toast(`${f.name} : ${err.message}`); if (!/main/.test(err.message)) continue; v = {}; }
-      last = (await form(v, null, data)) || last;
+      last = (await form(v, null, { data })) || last;
     }
     if (last) ouPay(app, _r, last);
   });
@@ -126,9 +128,39 @@ async function ouPay(app, _r, data) {
   app.querySelectorAll("[data-pdf]").forEach((b) => b.addEventListener("click", () => ouPdf(s.slips.find((x) => x.id === b.dataset.pdf))));
   app.querySelectorAll("[data-e]").forEach((b) => b.addEventListener("click", async () => { const d = await form(s.slips.find((x) => x.id === b.dataset.e), b.dataset.e); if (d) ouPay(app, _r, d); }));
   app.querySelectorAll("[data-d]").forEach((b) => bkConfirm(b, "Supprimer ?", async () => ouPay(app, _r, await api(`/paie/${b.dataset.d}`, { method: "DELETE" }))));
-  if (l && state.profile.country === "FR") ouAid($("#ou_aid"));
+  const box = app.querySelector("[data-k=ou-auto]"), draw = (d) => d && ouPay(app, _r, d), on = (id, f) => { const x = box.querySelector(id); if (x) x.addEventListener("click", async () => { try { await f(); } catch (e) { toast(e.message); } }); };
+  on("#ou_bn", async () => draw(await send("/paie/dossier", "POST")));
+  on("#ou_bo", () => send("/paie/dossier/ouvrir", "POST"));
+  on("#ou_bc", () => navigator.clipboard.writeText(s.box.path).then(() => toast("Copié.")));
+  rgSave(box.querySelector("#ou_pw"), async (v) => draw(await send("/paie/dossier", "PUT", { on: v })));
+  box.querySelectorAll("[data-skip]").forEach((b) => b.addEventListener("click", async () => draw(await send("/paie/dossier", "PUT", { skip: b.dataset.skip }))));
+  box.querySelectorAll("[data-look]").forEach((b) => b.addEventListener("click", async () => {
+    let v = {};
+    try { v = await send("/paie/lire", "POST", { file: b.dataset.look }); } catch (err) { toast(err.message); }
+    draw(await form(v, null, { file: b.dataset.look }));
+  }));
+  if (l && state.profile.country === "FR") {
+    const c = $("#ou_aid");
+    c.append(...aid); c.hidden = !aid.length;       // page mise à jour : la carte reste là jusqu'à ses nouveaux chiffres
+    ouAid(c);
+  }
   ouGrid(app);
+  if (!data && s.box.ready) {                        // ce qui vient d'être déposé, sans attendre le prochain passage
+    const was = JSON.stringify(s.box.wait), r = await send("/paie/dossier/lire", "POST").catch(() => null), now = r && app.isConnected && await api("/paie");
+    if (now && (r.added || JSON.stringify(now.box.wait) !== was) && app.isConnected && !$("#ou_pform").firstChild) {
+      FX.calm = true;                                // la page change sans rejouer son entrée
+      draw(now);
+      setTimeout(() => { FX.calm = false; }, 400);
+    }
+  }
 }
+/* Le dossier où déposer ses fiches : elles s'ajoutent toutes seules, et celles que Finanza n'a pas su lire attendent ici */
+const ouBox = ({ box: b, watch: w }) => `<p class="muted small">Les fiches en PDF que tu y déposes s'ajoutent toutes seules. Finanza ne modifie jamais tes fichiers.</p>
+  <div class="ou-box">${shIcon("folder")}<span class="t" title="${esc(b.path)}">${b.path.split(/[\\/]/).filter(Boolean).slice(-3).map((x) => `<span translate="no">${esc(x)}</span>`).join(" › ")}</span>
+    ${b.ready ? (ouPay.open ? `<button class="btn secondary small" type="button" id="ou_bo">Ouvrir</button>` : `<button class="btn secondary small w-pc" type="button" id="ou_bc">Copier le chemin</button>`) : `<button class="btn small" type="button" id="ou_bn">Créer le dossier</button>`}</div>
+  ${b.wait.length ? `<h3 class="ou-bh">À vérifier</h3><ul class="list ou-sl">${b.wait.map((x) => `<li><span class="t"><span translate="no">${esc(x.name)}</span><small>${esc(x.why)}</small></span><span class="r">${x.pdf ? `<button class="btn secondary small" type="button" data-look="${x.id}">Vérifier</button>` : ""}
+    <button class="icon-btn" type="button" data-skip="${x.id}" title="Ignorer" aria-label="Ignorer">${shIcon("close")}</button></span></li>`).join("")}</ul>` : ""}
+  <ul class="rg-l"><li>${rgSwitch('id="ou_pw"', `Lire aussi le dossier ${esc(rgDir(w.folder))}`, w.on, "Les autres fichiers sont ignorés.")}</li></ul>`;
 /* La fiche d'origine, ouverte par-dessus la page */
 function ouPdf(x) {
   const back = document.createElement("div"), from = document.activeElement;
@@ -166,9 +198,10 @@ CD_DRAW.paie = async (b) => {
 /* Réglages › Imports automatiques : le dossier où arrivent les fiches de paye */
 function ouPayWatch(box, w) {
   box.innerHTML = `<div class="card-h"><h2>Fiches de paye</h2></div>
-    <p class="muted small">Les fiches de paye en PDF qui arrivent dans le dossier s'ajoutent toutes seules. Rien n'est gardé des autres fichiers.</p>
-    <ul class="rg-l"><li>${rgSwitch('id="ou_pw"', "Ajouter les nouvelles fiches", w.on)}</li></ul>
+    <p class="muted small">Le dossier de la page <a href="#/paie">Paie</a> est lu tout seul. Finanza peut aussi en surveiller un autre : rien n'est gardé des autres fichiers.</p>
+    <ul class="rg-l"><li>${rgSwitch('id="ou_pw"', "Lire aussi un autre dossier", w.on)}</li></ul>
     ${rgMore("Dossier", `<form class="rg-f" id="ou_pd"><label>Emplacement<input name="f" value="${esc(w.folder)}" spellcheck="false" required></label><button class="btn secondary" type="submit">Enregistrer</button></form>`, esc(rgDir(w.folder)))}`;
+  i18nBlocks(box);
   const save = async (body) => ouPayWatch(box, (await send("/paie/dossier", "PUT", body)).watch);
   rgSave($("#ou_pw"), (on) => save({ on }));
   $("#ou_pd").addEventListener("submit", async (e) => { e.preventDefault(); try { await save({ folder: ouV(e.target, "f") }); toast("Enregistré."); } catch (err) { toast(err.message); } });
@@ -284,12 +317,13 @@ async function setAI(pane) {
   let s;
   try { s = await api("/ia"); } catch (e) { rgFail(pane, e); return; }
   if (!pane.isConnected) return;
-  pane.innerHTML = `<section class="card" id="ou_ia"><p>Une petite IA gratuite qui tourne sur ce PC. Elle classe les opérations que tes règles ne reconnaissent pas et résume la veille chaque matin. Tes données ne partent nulle part.</p>
+  pane.innerHTML = `<section class="card" id="ou_ia"><p>Une petite IA gratuite qui tourne sur ce PC. Elle classe les opérations que Finanza ne reconnaît pas et résume la veille chaque matin. Tes données ne partent nulle part.</p>
       <div data-st>${ouAiBox(s)}</div>
       ${s.ready ? `<ul class="rg-l rg-sep"><li>${rgSwitch('id="ou_ion"', "Travailler en arrière-plan", s.enabled)}</li></ul>
         <div class="actions"><button class="btn secondary small" type="button" id="ou_ic">Classer les opérations maintenant</button></div>` : ""}
-      ${s.ready || s.running ? rgMore("Changer de modèle", `<label class="ou-sel">Modèle utilisé<select id="ou_im">${s.choices.map((m) => `<option value="${m}" ${m === (s.model || s.recommended) ? "selected" : ""}>${m}${m === s.recommended ? " (conseillé pour ce PC)" : ""}</option>`).join("")}</select></label>
-        <p class="muted small">Un modèle plus gros comprend mieux mais demande plus de mémoire. Il se télécharge s'il manque.</p>`) : ""}</section>`;
+      ${s.ready || s.running ? rgMore("Changer de modèle", `<label class="ou-sel">Modèle utilisé<select id="ou_im">${s.choices.map((m) => `<option value="${m.id}" ${m.id === (s.model || s.recommended) ? "selected" : ""}>${[m.id, m.here ? "installé" : `${anNum(m.gb, 1)} Go`, m.id === s.recommended ? "conseillé pour ce PC" : m.heavy ? "lourd pour ce PC" : ""].filter(Boolean).join(" · ")}</option>`).join("")}</select></label>
+        <div class="actions" hidden><button class="btn small" type="button" id="ou_ig">${shIcon("download")}<span></span></button></div>
+        <p class="muted small">Un modèle plus gros comprend mieux mais demande plus de mémoire.</p>`) : ""}</section>`;
   ouAiWire(pane, () => setAI(pane));
   if ($("#ou_ion")) rgSave($("#ou_ion"), (on) => send("/ia", "PUT", { enabled: on }));
   if ($("#ou_ic")) $("#ou_ic").addEventListener("click", async (e) => {
@@ -297,7 +331,13 @@ async function setAI(pane) {
     try { const r = await send("/ia/classer", "POST"); toast(r.done ? `${r.done} opération${r.done > 1 ? "s" : ""} classée${r.done > 1 ? "s" : ""}.` : "Rien de plus à classer."); } catch (err) { toast(err.message); }
     setAI(pane);
   });
-  if ($("#ou_im")) $("#ou_im").addEventListener("change", async (e) => { try { await send("/ia", "PUT", { model: e.target.value }); await send("/ia/installer", "POST"); setAI(pane); } catch (err) { toast(err.message); } });
+  if ($("#ou_im")) $("#ou_im").addEventListener("change", async (e) => {                       // déjà là : il sert tout de suite ; sinon, un bouton pour le télécharger
+    const m = s.choices.find((x) => x.id === e.target.value), go = $("#ou_ig");
+    go.parentElement.hidden = m.here;
+    go.querySelector("span").textContent = `Télécharger ce modèle (${anNum(m.gb, 1)} Go)`;
+    if (m.here) try { await send("/ia", "PUT", { model: m.id }); setAI(pane); } catch (err) { toast(err.message); }
+  });
+  if ($("#ou_ig")) $("#ou_ig").addEventListener("click", async (e) => { e.currentTarget.disabled = true; try { await send("/ia/installer", "POST", { model: $("#ou_im").value }); } catch (err) { toast(err.message); } setAI(pane); });
   if (OU_JOB[s.job.state]) setTimeout(() => { if (pane.isConnected && $("#ou_ia")) setAI(pane); }, 2000);
 }
 

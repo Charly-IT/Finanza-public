@@ -1,8 +1,8 @@
 """IA locale (Ollama, gratuit) : tourne sur ce PC, rien ne part sur internet.
 
 Finanza l'installe et la règle à la demande : téléchargement officiel, signature numérique vérifiée, installation, puis
-modèle adapté à la mémoire du PC. Elle sert à classer les opérations sans catégorie et à résumer la veille du jour, seule,
-en arrière-plan. Sans elle, Finanza marche pareil, avec ses règles."""
+modèle adapté à la mémoire du PC. Elle sert à classer les opérations que la lecture du libellé (classement.py) ne reconnaît pas
+et à résumer la veille du jour, seule, en arrière-plan. Sans elle, Finanza marche pareil."""
 from __future__ import annotations
 
 import datetime as dt
@@ -19,19 +19,25 @@ import urllib.request
 from pathlib import Path
 from typing import Callable, Optional
 
+from .classement import ITEMS, area, flat, home, look, way_of
+from .classement import _ACTS as ACTS
 from .db import atomic
+from .recurrents import merchant, nice
 from .updater import MOTEUR
 
 HOST = "http://127.0.0.1:11434"
 SETUP = "https://ollama.com/download/OllamaSetup.exe"
 SIGNER = "Ollama Inc."
-MODELS = (("qwen2.5:1.5b", 0, 1.0), ("qwen2.5:3b", 7, 1.9), ("qwen2.5:7b", 30, 4.7))       # (modèle, mémoire minimale en Go, taille en Go)
+MODELS = (("qwen2.5:1.5b", 0, 1.0), ("qwen2.5:3b", 7, 1.9), ("qwen2.5:7b", 30, 4.7))       # conseillés : (modèle, mémoire minimale en Go, taille en Go)
+PLUS = (("qwen3.5:4b", 12, 3.3), ("qwen3.5:9b", 24, 6.6))                                  # plus récents, au choix
 NEED_GB = 12                                       # place à garder libre pour installer
+AREAS = {"Logement": "logement", "Courses": "courses", "Transports": "transports", "Restaurants": "restaurants", "Loisirs": "loisirs", "Santé": "sante", "Abonnements": "abonnements",
+         "Shopping": "shopping", "Impôts et taxes": "impots", "Divers": "divers"}           # dix grands groupes : devant une longue liste, un petit modèle se trompe
 HINTS = {"Logement": "loyer, énergie, eau, assurance habitation", "Courses": "supermarché, épicerie, magasin bio, boulangerie, marché",
          "Transports": "carburant, station-service, train, péage, parking, taxi, garage", "Restaurants": "restaurant, café, bar, livraison de repas",
          "Loisirs": "cinéma, salle de sport, fitness, jeux, spectacle, voyage, hôtel", "Santé": "pharmacie, médecin, dentiste, opticien, laboratoire, mutuelle",
          "Abonnements": "téléphone, internet, streaming, logiciel", "Shopping": "vêtements, électronique, bricolage, meubles, achats en ligne",
-         "Impôts et taxes": "impôts, amende, taxe", "Divers": "frais bancaires, autre", "Salaire": "paie versée par un employeur"}
+         "Impôts et taxes": "impôts, amende, taxe", "Divers": "frais bancaires, autre"}
 SHOTS = (("CB FITNESS PARK", "salle de sport", "Loisirs"), ("CB GRAND OPTICAL", "opticien, lunettes", "Santé"), ("PRLV TOTAL DIRECT ENERGIE", "fournisseur d'électricité", "Logement"),
          ("CB NATURALIA", "magasin d'alimentation bio", "Courses"), ("PRLV ORANGE", "opérateur de téléphone", "Abonnements"), ("CB OUIGO", "billets de train", "Transports"),
          ("CB CASTORAMA", "magasin de bricolage", "Shopping"), ("CB BRASSERIE DU PARC", "restaurant", "Restaurants"), ("VIR MME MARTIN", "inconnue", "Inconnu"), ("CB QZT 41", "inconnue", "Inconnu"))
@@ -84,26 +90,26 @@ class LocalAI:
             return None
 
     def model(self, have: Optional[list[str]] = None) -> Optional[str]:
-        """Le modèle choisi s'il est là, sinon le plus gros des nôtres déjà présent."""
+        """Le modèle choisi s'il est là, sinon le meilleur des nôtres déjà présent."""
         have = self.models() if have is None else have
         want = self._st().get("model")
         if want and want in (have or []):
             return want
-        return next((m for m, _, _ in reversed(MODELS) if m in (have or [])), None)
+        return next((m for m, _, _ in reversed((*MODELS, *PLUS)) if m in (have or [])), None)
 
     def status(self) -> dict:
         have, st = self.models(), self._st()
-        reco = pick_model()
+        gb, reco = memory_gb(), pick_model()
         return {"running": have is not None, "model": self.model(have or []), "ready": bool(self.model(have or [])), "enabled": st.get("enabled", True),
-                "recommended": reco, "size_gb": next(s for m, _, s in MODELS if m == reco), "memory_gb": round(memory_gb()),
-                "installable": sys.platform == "win32", "job": self.job, "choices": [m for m, _, _ in MODELS]}
+                "recommended": reco, "size_gb": next(s for m, _, s in MODELS if m == reco), "memory_gb": round(gb),
+                "installable": sys.platform == "win32", "job": self.job, "choices": [{"id": m, "gb": s, "here": m in (have or []), "heavy": gb < need} for m, need, s in (*MODELS, *PLUS)]}
 
     def save(self, body: dict) -> dict:
         new = {}
         if "enabled" in body:
             new["enabled"] = bool(body["enabled"])
         if "model" in body:
-            if body["model"] not in [m for m, _, _ in MODELS]:
+            if body["model"] not in [m for m, _, _ in (*MODELS, *PLUS)]:
                 raise ValueError("Modèle inconnu.")
             new["model"] = body["model"]
         self._up(new)
@@ -111,24 +117,29 @@ class LocalAI:
 
     @atomic
     def _up(self, new: dict) -> None:
+        if new.get("model") and new["model"] != self._st().get("model"):
+            self.db.kv_set("ia_tried", [])                 # le nouveau modèle a droit à son essai
         self.db.kv_set("ia", {**self._st(), **new})
 
     def usable(self) -> bool:
         return self._st().get("enabled", True) and bool(self.model())
 
     # --- installation ----------------------------------------------------------------------------------
-    def install(self) -> dict:
+    def install(self, model: str = "") -> dict:
+        """Installe ce qui manque. `model` : celui que l'utilisateur a choisi ; il ne remplace le précédent qu'une fois là."""
+        if model and model not in [m for m, _, _ in (*MODELS, *PLUS)]:
+            raise ValueError("Modèle inconnu.")
         if self.job["state"] in ("download", "verify", "setup", "model"):
             return self.status()
         self.job = {"state": "download", "pct": 0}
-        threading.Thread(target=self._install, name="finanza-ia", daemon=True).start()
+        threading.Thread(target=self._install, args=(model,), name="finanza-ia", daemon=True).start()
         return self.status()
 
-    def _install(self) -> None:
+    def _install(self, model: str = "") -> None:
         try:
             if self.models() is None and not self._start():
                 self._setup()
-            model = self._st().get("model") or pick_model()
+            model = model or self._st().get("model") or pick_model()
             if self.model() is None or model not in (self.models() or []):
                 self._pull(model)
             self._up({"enabled": True, "model": model})
@@ -215,7 +226,9 @@ class LocalAI:
         if not self._busy.acquire(blocking=wait):
             raise ValueError("L'IA est déjà occupée.")
         try:
-            body = {"model": m, "prompt": prompt, "stream": False, "keep_alive": "10m", "options": {"temperature": 0.2, "num_predict": tokens, "num_ctx": 4096}}
+            body = {"model": m, "prompt": prompt, "stream": False, "keep_alive": "10m", "options": {"temperature": 0 if fmt else 0.2, "num_predict": tokens, "num_ctx": 4096}}
+            if any(m == x for x, _, _ in PLUS):
+                body["think"] = False                      # la réponse tout de suite, sans le raisonnement à voix haute
             if fmt:
                 body["format"] = fmt
             with self.http("/api/generate", body, timeout=300) as r:
@@ -227,44 +240,66 @@ class LocalAI:
         finally:
             self._busy.release()
 
-    def categorize(self, budget, limit: int = 20) -> int:
-        """Classe les opérations sans catégorie. Un doute reste sans catégorie ; une opération déjà essayée n'est pas retentée."""
+    def _one(self, label: str, flip: bool) -> tuple[Optional[str], Optional[str]]:
+        names, shots = list(AREAS), SHOTS
+        if flip:
+            names, shots = names[::-1], SHOTS[::-1]
+        head = ("Tu classes une opération bancaire. Dis d'abord en 3 à 6 mots ce que vend ou fait ce commerçant, puis choisis la catégorie. "
+                "Si tu ne reconnais pas le nom, ou si c'est un virement à une personne : activite « inconnue », categorie « Inconnu ».\nCatégories :\n"
+                + "\n".join(f"- {n} : {HINTS[n]}" for n in names) + "\n- Inconnu\n\nExemples :\n"
+                + "".join(f'« {lab} » -> {{"activite": "{act}", "categorie": "{c}"}}\n' for lab, act, c in shots))
+        fmt = {"type": "object", "properties": {"activite": {"type": "string"}, "categorie": {"type": "string", "enum": [*names, "Inconnu"]}}, "required": ["activite", "categorie"]}
+        r = re.search(r"\{.*\}", self.ask(f"{head}\nOpération : « {label} »\nRéponds en JSON.", fmt, 80), re.S)
+        d = json.loads(r.group(0)) if r else {}
+        act, group = flat(d.get("activite")), AREAS.get(d.get("categorie"))
+        key = look(act, ACTS)
+        if not group or group == "divers" or "inconnu" in act or key and (ITEMS[key].kind != "depense" or group not in ITEMS[key].homes):
+            return None, None                                          # « divers » ou un avis qui se contredit : elle ne sait pas
+        return key, group
+
+    def what(self, label: str) -> tuple[Optional[str], Optional[str]]:
+        """Ce que l'IA sait de ce commerçant : (catégorie du catalogue, grand groupe). Elle dit ce qu'il vend et choisit un groupe ; les mots de
+        sa réponse, relus par le classement, donnent la catégorie précise. La question est posée deux fois, dans deux ordres : une réponse
+        qui change est une réponse inventée."""
+        text = {"debit": "PRLV", "vir": "VIR"}.get(way_of(flat(label)), "CB") + " " + nice(label)[:60].upper()
+        key, group = self._one(text, False)
+        if not group:
+            return None, None
+        key2, group2 = self._one(text, True)
+        return (key if key == key2 else None, group) if group == group2 else (None, None)
+
+    def categorize(self, budget, limit: int = 12) -> int:
+        """Classe les dépenses que rien n'a su reconnaître, une question par commerçant. Un doute reste sans catégorie ; un commerçant déjà
+        essayé n'est pas redemandé."""
         if not self.usable():
             return 0
-        tried = set(self.db.kv_get("ia_tried", None) or [])
+        tried, lot = set(self.db.kv_get("ia_tried", None) or []), {}
+        for t in budget._tx():
+            m = merchant(t["label"]) or t["label"]
+            if not t.get("cat") and t["amount"] < 0 and m not in tried and (m in lot or len(lot) < limit):
+                lot.setdefault(m, t["label"])
         cats = budget.categories()
-        lot = [t for t in budget._tx() if not t.get("cat") and t["id"] not in tried][:limit]
         if not lot or not cats:
             return 0
-        n = 0
-        for sign, kinds in ((-1, ("depense",)), (1, ("revenu",))):
-            rows = [t for t in lot if (t["amount"] < 0) == (sign < 0)]
-            names = {c["name"]: c["id"] for c in cats if c["kind"] in kinds}
-            if not rows or not names:
+        pick = {}
+        for m, label in lot.items():
+            try:
+                key, group = self.what(label)
+            except (ValueError, TypeError):
                 continue
-            enum = [*names, "Inconnu"]
-            fmt = {"type": "object", "properties": {"activite": {"type": "string"}, "categorie": {"type": "string", "enum": enum}}, "required": ["activite", "categorie"]}
-            head = ("Tu classes une opération bancaire. Dis d'abord en 3 à 6 mots ce que vend ou fait ce commerçant, puis choisis la catégorie. "
-                    "Si tu ne reconnais pas le nom, ou si c'est un virement à une personne : activite « inconnue », categorie « Inconnu ».\nCatégories :\n"
-                    + "\n".join(f"- {n}" + (f" : {HINTS[n]}" if n in HINTS else "") for n in enum) + "\n\nExemples :\n"
-                    + "".join(f'« {lab} » -> {{"activite": "{act}", "categorie": "{c}"}}\n' for lab, act, c in SHOTS if c in enum))
-            pick = {}
-            for t in rows:                             # une à une : un petit modèle se trompe de ligne dans une liste
-                try:
-                    d = json.loads(self.ask(f"{head}\nOpération : « {t['label'][:80]} »\nRéponds en JSON.", fmt, 80))
-                except (ValueError, TypeError):
-                    continue
-                if d.get("categorie") in names and "inconnu" not in str(d.get("activite", "")).lower():
-                    pick[t["id"]] = names[d["categorie"]]
-            with self.db.lock:
-                txs = budget._tx()                      # relu : l'utilisateur a pu classer pendant ce temps
-                for t in txs:
-                    if t["id"] in pick and not t.get("cat"):
-                        t["cat"], t["ia"] = pick[t["id"]], True
-                        n += 1
-                self.db.kv_set("tx", txs)
+            if key and home(cats, key):
+                pick[m] = f"k:{key}"
+            elif group and (c := area(cats, group)):
+                pick[m] = c["id"]
+        n = 0
         with self.db.lock:
-            self.db.kv_set("ia_tried", [*(self.db.kv_get("ia_tried", None) or []), *(t["id"] for t in lot)][-20000:])
+            for t in (txs := budget._tx()):                 # relu : l'utilisateur a pu classer pendant ce temps
+                m = merchant(t["label"]) or t["label"]
+                if m in pick and not t.get("cat") and t["amount"] < 0 and (c := budget._real(pick[m])):
+                    t["cat"], t["ia"] = c, True
+                    n += 1
+            self.db.kv_set("tx", txs)
+            self.db.kv_set("ia_tried", [*(self.db.kv_get("ia_tried", None) or []), *lot][-5000:])
         return n
 
     def brief(self, items: list[dict], lang: str = "fr") -> dict:

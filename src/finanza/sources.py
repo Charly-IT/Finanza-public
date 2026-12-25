@@ -122,6 +122,10 @@ COIN_RE = re.compile(r"[a-z0-9\-]{1,60}")
 STALE_S = 6 * 3600                  # âge maximal d'une réponse gardée quand le service ne répond plus
 STALE_SLOW_S = 30 * 86400           # le même, pour des chiffres qui changent quelques fois par an (taux de la BCE, inflation)
 REST_S = 60                         # pause d'un service qui ne répond plus
+SLOW = ("bce", "eurostat")
+ECB_DATA = "https://data-api.ecb.europa.eu/service/data/FM/B.U2.EUR.4F.KR.DFR.LEV?format=jsondata&lastNObservations=12"
+ECB_PAGE = "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/key_ecb_interest_rates/html/index.en.html"
+MONTHS = {m: i for i, m in enumerate("Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(), 1)}
 CFA = 655.957                       # franc CFA pour 1 euro : parité fixe officielle
 EXOTIC = ("MAD", "XOF")             # devises que ni la BCE ni CoinGecko ne publient : calculées à partir de l'euro
 
@@ -313,13 +317,14 @@ class Sources:
         raise KeyError(sid)
 
     def list(self) -> list[dict]:
-        st = self._st()
+        st, now = self._st(), int(time.time())
         out = []
         for s in CATALOG:
             r = st.get(s["id"]) or {}
+            ok = r.get("last_ok") or 0                  # « late » : la dernière réponse est trop vieille pour servir encore
             out.append({**s, "needs": s.get("needs", []), "installed": bool(r.get("installed")), "installed_at": r.get("installed"),
                         "last_ok": r.get("last_ok"), "last_error": r.get("last_error"), "error_at": r.get("error_at"),
-                        "calls": r.get("calls", 0)})
+                        "late": bool(r.get("last_error")) and now - ok > (STALE_SLOW_S if s["id"] in SLOW else STALE_S), "calls": r.get("calls", 0)})
         return out
 
     def install(self, sid: str) -> dict:
@@ -677,17 +682,56 @@ class Sources:
         return {"geo": geo, "series": series, "last": series[-1]}
 
     def ecb_rate(self) -> dict:
-        d = self._call("bce", "https://data-api.ecb.europa.eu/service/data/FM/B.U2.EUR.4F.KR.DFR.LEV?format=jsondata&lastNObservations=12", 6 * 3600, stale_s=STALE_SLOW_S)
-        try:
-            ser = next(iter(d["dataSets"][0]["series"].values()))["observations"]
-            dates = d["structure"]["dimensions"]["observation"][0]["values"]
-        except (KeyError, StopIteration, IndexError, TypeError):
-            raise SourceError("Réponse inattendue de la BCE.")
-        pts = [{"date": dates[int(i)]["id"], "value": v[0]} for i, v in sorted(ser.items(), key=lambda x: int(x[0]))]
-        today = time.strftime("%Y-%m-%d")
+        """Taux de dépôt, lu sur le service de données de la BCE ou, quand il se tait, dans le tableau de son site."""
+        if not self.installed("bce"):
+            raise SourceError(f"La source {self._meta('bce')['name']} est désactivée.")
+        got = self.db.cache_get("src:bce:taux", 6 * 3600)
+        if got is None:
+            old = self.db.cache_get("src:bce:taux", STALE_SLOW_S)
+            for page in sorted((False, True), key=lambda x: x != bool(old and old["page"])):      # celui qui a répondu la dernière fois d'abord
+                try:
+                    d = self.ask(ECB_PAGE, lambda: self.get(ECB_PAGE, None, True)) if page else self.ask(ECB_DATA, lambda: self.get(ECB_DATA))
+                    got = {"page": page, "pts": self._ecb_page(d) if page else self._ecb_data(d)}
+                    break
+                except SourceError as e:
+                    err = e
+            if got:
+                self._called("bce")
+                self.db.cache_set("src:bce:taux", got)
+            else:
+                self._called("bce", str(err))
+                if not old:
+                    raise err
+                got = old
+        pts, today = got["pts"], time.strftime("%Y-%m-%d")
         past = [p for p in pts if p["date"] <= today] or pts[:1]
         nxt = next((p for p in pts if p["date"] > today), None)     # décision déjà prise, qui s'applique plus tard
         return {"rate": past[-1]["value"], "since": past[-1]["date"], "next": nxt, "series": pts}
+
+    @staticmethod
+    def _ecb_data(d: dict) -> list[dict]:
+        try:
+            ser = next(iter(d["dataSets"][0]["series"].values()))["observations"]
+            dates = d["structure"]["dimensions"]["observation"][0]["values"]
+            return [{"date": dates[int(i)]["id"], "value": v[0]} for i, v in sorted(ser.items(), key=lambda x: int(x[0]))]
+        except (KeyError, StopIteration, IndexError, TypeError):
+            raise SourceError("Réponse inattendue de la BCE.")
+
+    @staticmethod
+    def _ecb_page(html: str) -> list[dict]:
+        """Le tableau des taux directeurs : année, jour d'effet, taux de dépôt."""
+        i, year, pts = html.rfind("<table", 0, html.rfind("Deposit facility</th>")), "", []
+        for row in re.findall(r"<tr[^>]*>(.*?)</tr>", html[i:html.find("</table>", i)], re.S) if i >= 0 else []:
+            c = [re.sub(r"<sup>.*?</sup>|<[^>]+>|&nbsp;", " ", x, flags=re.S).strip().replace("\u2212", "-") for x in re.findall(r"<td[^>]*>(.*?)</td>", row, re.S)]
+            if len(c) < 3:
+                continue
+            year, m = c[0] if re.fullmatch(r"\d{4}", c[0]) else year, re.fullmatch(r"(\d{1,2})\s+([A-Z][a-z]{2})[a-z]*\.?", c[1])
+            if year and m and m[2] in MONTHS and re.fullmatch(r"-?\d{1,2}(\.\d+)?", c[2]):
+                pts.append({"date": f"{year}-{MONTHS[m[2]]:02d}-{int(m[1]):02d}", "value": float(c[2])})
+        pts.sort(key=lambda p: p["date"])
+        if len(pts) < 2:
+            raise SourceError("Réponse inattendue de la BCE.")
+        return pts[-12:]
 
     # --- valeur d'un compte relié ----------------------------------------------------------------------
     @staticmethod

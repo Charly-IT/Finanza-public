@@ -18,8 +18,18 @@ function bk2Same(list, why = "Tu avais déjà un compte de ce genre. Si ta banqu
 async function bk2Section(box, done) {
   let s;
   try { s = await api("/bank"); } catch { box.remove(); return; }
+  /* La banque était déjà reliée par une autre installation de ce PC : un bouton suffit, sans nouvel accord */
+  const old = s.resume.length ? `<div class="card-h"><h2>Déjà reliée sur ce PC</h2></div>
+    <ul class="rg-l">${s.resume.map((x) => `<li><div class="rg-r">${shIcon("bank")}<span class="t"><span translate="no">${esc(x.bank)}</span>${x.until ? `<small>accord jusqu'au ${cdDate(x.until)}</small>` : ""}</span></div></li>`).join("")}</ul>
+    <div class="actions"><button class="btn" type="button" id="bk2_rs">Reprendre cette liaison</button></div>` : "";
+  const resume = () => {
+    const b = box.querySelector("#bk2_rs");
+    if (b) b.addEventListener("click", () => mcWait(b, async () => {
+      try { await send("/bank/resume", "POST"); toast("Banque reliée."); if (done) done(); } finally { bk2Section(box, done); }
+    }));
+  };
   if (!s.configured) {
-    box.innerHTML = `<p>Soldes et opérations se mettent à jour tout seuls, en lecture seule. Ton mot de passe de banque ne passe jamais par Finanza : tu le donnes sur le site de ta banque.</p>
+    const steps = `<p>Soldes et opérations se mettent à jour tout seuls, en lecture seule. Ton mot de passe de banque ne passe jamais par Finanza : tu le donnes sur le site de ta banque.</p>
       ${s.lost ? `<p class="neg small">La clé enregistrée n'est pas lisible sur ce PC : relie à nouveau ton application.</p>` : ""}
       <ol class="rg-steps">
         <li><b>Crée un compte sur Enable Banking</b><p>Un service agréé d'accès aux comptes (DSP2), gratuit pour relier les tiens.</p>
@@ -32,6 +42,8 @@ async function bk2Section(box, done) {
             <label class="wide" id="bk2_idl" hidden>Identifiant de l'application<input id="bk2_id" placeholder="12345678-1234-1234-1234-123456789012" spellcheck="false" required></label>
             <button class="btn" type="submit" hidden>Relier</button></form>
           <p>Il reste chiffré sur ce PC et ne permet que de lire tes comptes.</p></li></ol>`;
+    box.innerHTML = old ? old + rgMore("Relier une autre application", steps) : steps;
+    resume();
     let pem = "";
     const f = box.querySelector("#bk2_f"), go = f.querySelector("button[type=submit]"), id = box.querySelector("#bk2_id");
     box.querySelector("#bk2_cp").addEventListener("click", () => navigator.clipboard.writeText(s.return_url).then(() => toast("Adresse copiée.")));
@@ -68,10 +80,11 @@ async function bk2Section(box, done) {
       ${s.error ? `<p class="neg small">${esc(s.error)}</p>` : ""}
       <p class="muted small">${s.last_sync ? `Dernière lecture : ${new Date(s.last_sync).toLocaleString("fr-FR", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}. ` : ""}Lecture toutes les 6 heures.</p>
       <div class="actions"><button class="btn secondary small" type="button" id="bk2_sync">${shIcon("sync")}Actualiser maintenant</button></div>
-      ${rgMore("Ajouter une banque", add)}` : `<div class="card-h"><h2>Choisis ta banque</h2></div>${add}<div id="bk2_go"></div>`}
+      ${rgMore("Ajouter une banque", add)}` : `${old}<div class="card-h"><h2>Choisis ta banque</h2></div>${add}<div id="bk2_go"></div>`}
     ${rgMore("Application Enable Banking", `<p class="muted small">Sans elle, Finanza ne lit plus tes banques. Les comptes restent, en saisie manuelle.</p>
       <button class="btn secondary small" type="button" id="bk2_forget">Oublier l'application</button>`, s.app_name ? `<span translate="no">${esc(s.app_name)}</span>` : "")}`;
   const again = () => { bk2Section(box, done); if (done) done(); };
+  resume();
   const outer = box.closest("details");
   if (s.same.length && outer) outer.open = true;
   box.querySelectorAll(".bk2-same li").forEach((li) => li.querySelector("button").addEventListener("click", async (e) => {
@@ -96,7 +109,7 @@ async function bk2Section(box, done) {
     try { r = await send("/bank/start", "POST", { bank: bankName, country, origin: location.origin }); } catch (err) { toast(err.message); return; }
     const before = s.sessions.map((x) => `${x.id}${x.until}`).join();
     pane.innerHTML = `<div class="bu-pv"><p>Donne ton accord sur le site de <b>${esc(bankName)}</b>. Finanza se met à jour quand tu reviens.</p>
-      <div class="actions"><a class="btn" href="${esc(r.url)}" target="_blank" rel="noopener">Ouvrir le site de ma banque</a></div>
+      <div class="actions"><a class="btn" href="${esc(r.url)}" target="_blank" rel="noopener">Ouvrir le site de ma banque</a>${shHere(r.url)}</div>
       <p class="muted small">Si Finanza ne se met pas à jour tout seul, colle ici l'adresse de la dernière page ouverte après ton accord :</p>
       <form class="cd-form bk2-paste" id="bk2_pf"><input id="bk2_pu" placeholder="https://…" spellcheck="false" required><button class="btn secondary" type="submit">Valider</button></form></div>`;
     pane.querySelector("#bk2_pf").addEventListener("submit", async (e) => {

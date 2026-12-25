@@ -8,15 +8,15 @@ import secrets
 import time
 
 from . import __version__
-from .budget import SUGGESTED, norm
+from .budget import SUGGESTED, dress, norm
 from .db import Database
 
 # Sources gratuites, sans compte ni clé : activées d'office (à couper dans Réglages › Sources de données)
 SOURCES = ("yahoo", "coingecko", "frankfurter", "mempool", "blockscout", "solana", "evm", "litecoinspace", "koios", "logos", "feargreed", "eurostat", "bce", "news",
            "tresor", "nasdaq", "forexfactory")
 
-# Mots des libellés bancaires → catégorie. La première règle qui correspond l'emporte : les plus précises d'abord.
-RULES = (
+# Règles posées d'office avant la 2.1. Le classement lit maintenant le libellé lui-même : elles sont retirées une fois chez ceux qui les ont encore.
+OLD_RULES = (
     ("Restaurants", ("uber eats", "deliveroo", "just eat", "mcdonald", "burger king", "kfc", "starbucks", "restaurant", "brasserie")),
     ("Abonnements", ("amazon prime", "netflix", "spotify", "deezer", "disney plus", "disney+", "canal+", "youtube", "apple.com",
                      "free mobile", "freebox", "sfr", "bouygues", "sosh", "orange")),
@@ -57,6 +57,23 @@ def upgrade_alerts(db: Database, alerts) -> None:
     db.kv_set("alerts_v", max(ALERTS_V))
 
 
+def upgrade_categories(db: Database, budget, backup) -> None:
+    """Installation d'avant la 2.1 : les règles posées d'office laissent la place à la lecture du libellé, et ce qui avait été classé tout
+    seul est relu une fois, copie de la base faite. Les règles et les choix de l'utilisateur ne bougent pas, ni ses catégories ni ses budgets."""
+    if db.kv_get("cats_v", None):
+        return
+    cats = budget.categories()
+    if cats and budget._tx():
+        backup()
+    with db.lock:
+        db.kv_set("categories", dress(cats))
+        names, old = {c["id"]: norm(c["name"]) for c in cats}, {(norm(w), norm(cat)) for cat, words in OLD_RULES for w in words}
+        db.kv_set("rules", [r for r in budget.rules() if (norm(r["contains"]), names.get(r["cat"])) not in old])
+        budget.apply_rules(fresh=True)
+        db.kv_set("ia_tried", [])                                      # l'IA retente ce qui reste, avec le nouveau catalogue
+        db.kv_set("cats_v", 1)
+
+
 def upgrade(db: Database) -> None:
     """Installation existante : branche les sources nouvelles qu'elle n'a jamais vues (une source désinstallée reste désinstallée)."""
     st = db.kv_get("sources", None)
@@ -74,10 +91,8 @@ def seed(db: Database, alerts=None) -> None:
     db.kv_set("seen_version", __version__)                             # première installation : rien n'est « nouveau »
     db.kv_set("sources", {sid: {"installed": now} for sid in SOURCES})
     cats = [{"id": "c" + secrets.token_hex(4), "name": n, "kind": k, "icon": i, "budget": None} for n, k, i in SUGGESTED]
-    db.kv_set("categories", cats)
-    by = {norm(c["name"]): c["id"] for c in cats}
-    rules = [{"id": "r" + secrets.token_hex(4), "contains": w, "cat": by[norm(cat)]} for cat, words in RULES for w in words]
-    db.kv_set("rules", rules)
+    db.kv_set("categories", dress(cats))
+    db.kv_set("cats_v", 1)
     if alerts is not None:
         for a in ALERTS:
             alerts.add(dict(a))

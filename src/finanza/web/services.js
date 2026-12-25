@@ -35,7 +35,7 @@ async function setFinary(pane) {
       const r = await send("/finary/start", "POST", { origin: location.origin }), link = $("#se_link");
       $("#se_go").parentElement.hidden = true;
       link.innerHTML = `<div class="bu-pv"><p>Donne ton accord sur la page de Finary. Finanza se met à jour quand tu reviens.</p>
-        <div class="actions"><a class="btn" href="${esc(r.url)}" target="_blank" rel="noopener">Ouvrir la page de Finary</a></div></div>`;
+        <div class="actions"><a class="btn" href="${esc(r.url)}" target="_blank" rel="noopener">Ouvrir la page de Finary</a>${shHere(r.url)}</div></div>`;
       const t0 = Date.now(), poll = setInterval(async () => {
         if (!link.isConnected || Date.now() - t0 > 15 * 60000) { clearInterval(poll); return; }
         try { if ((await api("/finary")).on) { clearInterval(poll); toast("Finary est relié."); again(); } } catch { /* hors ligne : on réessaie */ }
