@@ -79,6 +79,6 @@ async function setHelp(pane) {
     <section class="card"><div class="card-h"><h2>À propos</h2></div>
       <p class="muted small hp-about">Finanza ${esc(state.version)} · logiciel libre et gratuit (licence MIT).<br>
         Dossier des données : <code>${esc(folder)}</code><br>
-        Code source et signalement d'un problème : <a href="https://github.com/Charly-IT/Finanza-public" target="_blank" rel="noopener">github.com/Charly-IT/Finanza-public</a></p></section>`;
+        Code source et signalement d'un problème : <a href="https://github.com/Charly-IT/Finanza-public" target="_blank" rel="noopener">GitHub</a></p></section>`;
   i18nBlocks(pane);
 }

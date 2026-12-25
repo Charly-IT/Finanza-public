@@ -155,6 +155,20 @@ def test_version_qui_ne_demarre_pas_n_est_pas_reprise(pose):
     assert not pose.appels and not st["quiet"] and st["can_install"]  # le bouton reste, la pastille le signale
 
 
+def test_projet_renomme(pose):
+    """Le projet change de nom sur GitHub : ses mises à jour passent toujours, celles d'un autre compte jamais."""
+    pose.status()
+    info = pose.db.cache_get("update:latest", 60)
+    for nom, bon in ((up.REPO, True), (up.REPO.removesuffix("-public"), True), ("Quelqu-un/Finanza", False), (up.REPO + "-autre", False)):
+        url = f"https://github.com/{nom}/releases/download/v9.1.0/{info['setup']['name']}"
+        pose.db.cache_set("update:latest", {**info, "setup": {**info["setup"], "url": url}})
+        if bon:
+            assert pose.prepare()["version"] == "9.1.0"
+        else:
+            with pytest.raises(ValueError, match="refusée"):
+                pose.prepare()
+
+
 def test_installateur_modifie_refuse(pose):
     pose.etat.contenu = b"autre chose"
     with pytest.raises(ValueError, match="Empreinte"):

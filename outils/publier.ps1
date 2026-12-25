@@ -24,8 +24,11 @@ Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 if ($code) { throw "Tests en échec : rien n'est publié." }
 
 git add -A
-git commit -q -m "$Version : $((Get-Content "notes\$Version.md" -TotalCount 1 -Encoding UTF8).Trim())"
-if ($LASTEXITCODE) { throw "Commit" }
+git diff --cached --quiet
+if ($LASTEXITCODE) {                                                  # tout peut être déjà enregistré
+    git commit -q -m "$Version : $((Get-Content "notes\$Version.md" -TotalCount 1 -Encoding UTF8).Trim())"
+    if ($LASTEXITCODE) { throw "Commit" }
+}
 git push -q; if ($LASTEXITCODE) { throw "Push" }
 git tag "v$Version"; git push -q origin "v$Version"; if ($LASTEXITCODE) { throw "Étiquette" }
 Write-Host "Version $Version envoyée. GitHub fabrique l'installateur (5 min environ) :"

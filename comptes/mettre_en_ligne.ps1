@@ -1,5 +1,5 @@
 # Met en ligne le serveur de comptes sur ton compte Cloudflare gratuit. A lancer toi-meme :
-#   powershell -ExecutionPolicy Bypass -File D:\Finanza-public\comptes\mettre_en_ligne.ps1
+#   powershell -ExecutionPolicy Bypass -File comptes\mettre_en_ligne.ps1
 # Peut etre relance sans risque : la base existante est gardee.
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot

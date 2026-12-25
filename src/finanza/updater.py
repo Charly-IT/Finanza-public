@@ -25,6 +25,7 @@ from typing import Callable, Optional
 from . import __version__, fenetres
 
 REPO = os.environ.get("FINANZA_REPO", "Charly-IT/Finanza-public")
+NAMES = (REPO, REPO.removesuffix("-public"))      # le projet prendra ce nom : GitHub suit l'ancien partout, sauf dans l'adresse des fichiers publiés
 API = f"https://api.github.com/repos/{REPO}/releases/latest"
 CHECK_EVERY_S = 6 * 3600
 IDLE_S = 1800
@@ -133,7 +134,7 @@ class Updater:
         if not st.get("can_install") and not (st.get("latest") == __version__ and a_plat()):
             return None
         s = (self.db.cache_get("update:latest", 10 ** 9) or {}).get("setup") or {}
-        if not s.get("url", "").startswith(f"https://github.com/{REPO}/releases/download/") or not s.get("sha256"):
+        if not s.get("url", "").startswith(tuple(f"https://github.com/{n}/releases/download/" for n in NAMES)) or not s.get("sha256"):
             raise ValueError("Installateur introuvable ou sans empreinte : mise à jour refusée.")
         folder = self.data / "maj"
         dest = folder / s["name"]
