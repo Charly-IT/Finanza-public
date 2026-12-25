@@ -4,7 +4,8 @@
 const AN_CLS = { "Investir": "good", "Attendre": "mid", "Ne pas investir": "bad", "Pas assez de données": "unk" };
 const AN_ICON = { "Investir": "check", "Attendre": "pause", "Ne pas investir": "close", "Pas assez de données": "help" };
 const AN_LINE = { 1: ["✓", "pos"], 0: ["•", "muted"], "-1": ["✕", "neg"] };
-const AN_RANGES = [["1m", "1M"], ["6m", "6M"], ["1a", "1A"], ["5a", "5A"], ["max", "Max"]];
+const AN_RANGES = [["1j", "1J"], ["5j", "5J"], ["1m", "1M"], ["6m", "6M"], ["1a", "1A"], ["5a", "5A"], ["max", "Max"]];
+const anRng = () => state.anRng || "1j";
 const anZero = (v, d) => Math.abs(v) < 0.5 / 10 ** d;                 // arrondi à zéro : ni « -0,0 » ni « +0,0 »
 const anNum = (v, d = 1) => (v == null || !Number.isFinite(+v) ? "—" : (anZero(v, d) ? 0 : +v).toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d }).replace("-", "−"));
 const anPct = (v, d = 1, sign = true) => (v == null ? "—" : `${sign && v > 0 && !anZero(v, d) ? "+" : ""}${anNum(v, d)} %`);
@@ -72,7 +73,7 @@ function anTile(x) {
   const ch = x.change_pct, a = x.avis;
   return `<a class="an-tile" href="#/analyse/${encodeURIComponent(x.ticker)}" data-pub>
     <div class="an-tile-h">${lgIcon("stock", x.ticker, x.name)}<div><b>${esc(x.name)}</b><small>${esc(x.ticker)}</small></div></div>
-    <div class="an-tile-p"><b>${anPx(x.price, x.currency)}</b><span class="${ch >= 0 ? "pos" : "neg"}">${anPct(ch, 2)}</span></div>
+    <div class="an-tile-p"><b${lvAt(x.ticker, "px", x.price, x.currency)}>${anPx(x.price, x.currency)}</b><span class="${ch >= 0 ? "pos" : "neg"}"${lvAt(x.ticker, "day", x.price)}>${anPct(ch, 2)}</span></div>
     ${x.spark && x.spark.length > 2 ? anSpark(x.spark) : ""}
     <div class="an-tile-a">${a ? anBadge(a) : `<span class="muted small">Avis en préparation</span>`}</div></a>`;
 }
@@ -148,23 +149,32 @@ async function anStock(app, ticker) {
   document.title = `${ticker} · Finanza`;
   app.innerHTML = `${anSearch()}<section class="card an-hd" id="an_hd"><p class="loading">${esc(ticker)}…</p></section>
     <div class="dash" id="an_grid">
+      <section class="card" data-k="an-ligne" data-w="12" id="an_line" hidden></section>
       <section class="card an-hero" data-k="an-avis" data-w="8" data-h="6" id="an_avis"><p class="loading">Analyse de ${esc(ticker)} : comptes, cours sur 5 ans, analystes…</p></section>
       <section class="card" data-k="an-chiffres" data-w="4" data-h="6"><div class="card-h"><h2>Chiffres clés</h2></div><div id="an_figs"><p class="loading small">Chargement…</p></div></section>
       <section class="card" data-k="an-cours" data-w="8" data-h="5" data-pub><div class="card-h"><h2>Cours</h2><span class="spacer"></span>
-        <div class="seg" role="group" aria-label="Période">${AN_RANGES.map(([k, l]) => `<button type="button" data-rng="${k}" aria-pressed="${k === (state.anRng || "1a")}">${l}</button>`).join("")}</div></div>
-        <div class="an-chart" id="an_chart"></div></section>
+        <div class="seg" role="group" aria-label="Période">${AN_RANGES.map(([k, l]) => `<button type="button" data-rng="${k}" aria-pressed="${k === anRng()}">${l}</button>`).join("")}</div></div>
+        <div class="an-chart" id="an_chart"></div><div id="an_day"></div></section>
       <section class="card" data-k="an-consensus" data-w="4" data-h="5"><div class="card-h"><h2>Analystes</h2></div><div id="an_cons"><p class="loading small">Chargement…</p></div></section>
-      <section class="card" data-k="an-achat" data-w="12" id="an_buy" hidden></section>
+      <section class="card" data-k="an-achat" data-w="6" id="an_buy" hidden></section>
+      <section class="card" data-k="an-actus" data-w="6" id="an_news" data-pub hidden></section>
     </div>`;
   anWireSearch(app);
-  anChart(ticker);
+  const here = () => app.isConnected && [ticker, encodeURIComponent(ticker)].some((t) => location.hash.startsWith(`#/analyse/${t}`));
+  let a = null;
+  const day = api(`/cours/${encodeURIComponent(ticker)}?range=1j`).then((c) => {             // le cours arrive tout de suite, l'analyse complète un peu après
+    if (c.day) LV.day[ticker] = c.day;
+    if (c.day && !a && here()) { document.title = `${c.day.name} · Finanza`; anHeader({ ticker, name: c.day.name, price: c.day.price, change_pct: c.day.change_pct, currency: c.currency }); }
+    return c;
+  });
+  anChart(ticker, day);
+  anLine($("#an_line"), ticker);
   app.querySelectorAll("[data-rng]").forEach((b) => b.addEventListener("click", () => {
     state.anRng = b.dataset.rng;
     app.querySelectorAll("[data-rng]").forEach((x) => x.setAttribute("aria-pressed", String(x === b)));
     anChart(ticker);
   }));
-  let a;
-  try { a = await api(`/avis/${encodeURIComponent(ticker)}`); }
+  try { a = await api(`/avis/${encodeURIComponent(ticker)}`); await day.catch(() => {}); }
   catch (e) {
     if (!app.isConnected) return;
     $("#an_hd").innerHTML = `<div class="an-hd-in"><h1>${esc(ticker)}</h1></div>`;
@@ -172,23 +182,71 @@ async function anStock(app, ticker) {
     $("#an_figs").innerHTML = $("#an_cons").innerHTML = `<p class="muted small">Indisponible.</p>`;
     return;
   }
-  if (!app.isConnected) return;
-  if (!location.hash.startsWith(`#/analyse/${encodeURIComponent(ticker)}`) && !location.hash.startsWith(`#/analyse/${ticker}`)) return;
+  if (!here()) return;
   document.title = `${a.name} · Finanza`;
   anHeader(a);
   anVerdict(a);
   anFigures(a);
   anConsensus(a);
-  if (a.quote_type !== "INDEX") { $("#an_buy").hidden = false; ouBuy($("#an_buy"), a); ouGrid(app); }
+  if (a.quote_type !== "INDEX") { $("#an_buy").hidden = false; ouBuy($("#an_buy"), a); }
+  ouGrid(app);
+  const news = await api(`/veille?ticker=${encodeURIComponent(ticker)}`).then((r) => r.items).catch(() => []), box = $("#an_news");
+  if (!here() || !box || !news.length) return;
+  box.hidden = false;
+  box.innerHTML = `<div class="card-h"><h2>Actualités</h2></div>${ouNewsTop(news, 4)}`;
+  box.querySelectorAll("details").forEach((x) => x.addEventListener("toggle", () => ouGrid(app)));
+  ouGrid(app);
 }
+/* Ma ligne : position, seuil de sortie et conseil. Absente si le titre n'est pas détenu */
+const AN_ACT = { vendre: ["Vendre", "bad"], alleger: ["Alléger", "mid"], garder: ["Garder", "good"] };
+const AN_WHY = {
+  seuil: () => "Le cours est passé sous ton seuil de sortie.",
+  qualite: () => "Les comptes de l'entreprise sont devenus fragiles.",
+  nouvelle: (x) => `Nouvelle grave : ${x.news}`,
+  poids: (x) => `Cette ligne pèse ${anNum(x.weight, 0)} % de tes placements. Au-delà de 25 %, un seul titre pèse lourd.`,
+};
+async function anLine(el, ticker, data) {
+  const x = data || await api(`/titres/${encodeURIComponent(ticker)}`).catch(() => ({}));
+  if (!el.isConnected || !x.ticker) return;
+  const [act, cls] = AN_ACT[x.action] || [], cur = x.currency, s = x.sale, open = !!el.querySelector("details[open]");
+  el.hidden = false;
+  el.innerHTML = `<div class="card-h"><h2>Ma ligne</h2><span class="muted small">${esc(x.accounts.join(", "))}</span><span class="spacer"></span>${act ? `<span class="pill cy-${cls}">${act}</span>` : ""}</div>
+    ${x.why ? `<p class="an-do">${esc(AN_WHY[x.why](x))}${s ? ` <span>${x.sell < 2 ? `Vendre ${cyQty(x.sell)} action, soit environ ${cdMoney(s.amount)}.` : `Vendre ${cyQty(x.sell)} actions, soit environ ${cdMoney(s.amount)}.`}</span>${s.tax == null ? "" : ` <span>Impôt estimé : ${cdMoney(s.tax)}.</span>`}` : ""}</p>` : ""}
+    <div class="dm-facts">${ouFact("Valeur", `<span${lvAt(x.ticker, "sum", x.price, x.value)}>${cdMoney(x.value)}</span>`)}
+      ${ouFact("Plus-value", x.gain == null ? "—" : `${cdMoney(x.gain, { sign: true })}<small> ${anPct(x.gain_pct)}</small>`, x.gain == null ? "" : cyCls(x.gain))}
+      ${ouFact("Quantité", cyQty(x.qty))}${ouFact("Prix moyen", x.pru == null ? "—" : anPx(x.pru, cur))}${ouFact("Part de tes placements", x.weight == null ? "—" : `${anNum(x.weight, 0)} %`)}
+      ${x.share ? ouFact("Seuil de sortie", x.stop == null ? "—" : `${anPx(x.stop, cur)}${x.price ? `<small> ${anPct((x.stop / x.price - 1) * 100, 0)}</small>` : ""}`) : ""}</div>
+    ${x.share ? `<details class="more" ${open ? "open" : ""}><summary>Date d'achat et seuil</summary><form class="cd-form cy-f" autocomplete="off"><label>Acheté le<input name="d" type="date" max="${cdToday()}" value="${esc(x.since || "")}"></label>
+        <label>Seuil choisi (${esc(cur || "")})<input name="s" inputmode="decimal" value="${x.mine ?? ""}" placeholder="Calculé"></label><button class="btn secondary" type="submit">Enregistrer</button></form>
+      <p class="muted small">Le seuil part du prix moyen et monte avec le cours, d'après l'amplitude habituelle du titre.</p></details>` : ""}`;
+  const f = el.querySelector("form");
+  if (f) {
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try { await anLine(el, ticker, await send(`/titres/${encodeURIComponent(ticker)}`, "PUT", { since: ouV(f, "d"), stop: ouV(f, "s") })); toast("Seuil recalculé."); } catch (err) { toast(err.message); }
+    });
+    el.querySelector("details").addEventListener("toggle", () => ouGrid($("#app")));
+  }
+  ouGrid($("#app"));
+}
+/* Yahoo donne le secteur et le pays en anglais */
+const AN_SECTOR = { Technology: "Technologie", "Financial Services": "Finance", Healthcare: "Santé", "Consumer Cyclical": "Consommation cyclique", "Consumer Defensive": "Consommation de base", Industrials: "Industrie",
+  Energy: "Énergie", Utilities: "Services publics", "Basic Materials": "Matériaux", "Real Estate": "Immobilier", "Communication Services": "Communication" };
+const AN_LAND = { "United States": "US", "United Kingdom": "GB", France: "FR", Germany: "DE", Netherlands: "NL", Switzerland: "CH", Spain: "ES", Italy: "IT", Belgium: "BE", Ireland: "IE", Luxembourg: "LU", Denmark: "DK", Sweden: "SE",
+  Norway: "NO", Finland: "FI", Austria: "AT", Portugal: "PT", Poland: "PL", Greece: "GR", Canada: "CA", Mexico: "MX", Brazil: "BR", Argentina: "AR", Uruguay: "UY", Japan: "JP", China: "CN", Taiwan: "TW", "South Korea": "KR", India: "IN",
+  "Hong Kong": "HK", Singapore: "SG", Israel: "IL", Australia: "AU", Bermuda: "BM", "Cayman Islands": "KY" };
 function anHeader(a) {
-  const ch = a.change_pct;
+  const d = LV.day[a.ticker], px = d ? d.price : a.price, ch = d ? d.change_pct : a.change_pct;
   $("#an_hd").innerHTML = `<div class="an-hd-in" data-pub>
     <div class="an-hd-id">${lgIcon("stock", a.ticker, a.name)}<div><h1>${esc(a.name)}</h1>
-      <span class="muted small">${esc(a.ticker)}${a.sector ? ` · ${esc(a.sector)}` : ""}${a.country ? ` · ${esc(a.country)}` : ""}</span></div></div>
-    <div class="an-hd-px"><b class="an-price">${anPx(a.price, a.currency)}</b><span class="an-chg ${ch >= 0 ? "pos" : "neg"}">${anPct(ch, 2)}</span></div>
-    <div class="an-hd-btn"><button class="btn ${a.followed ? "secondary" : ""} small" id="an_follow" aria-pressed="${a.followed}">${a.followed ? `${shIcon("check")} Suivie` : `${shIcon("plus")} Suivre`}</button>
-      <button class="icon-btn" id="an_ref" title="Actualiser l'analyse" aria-label="Actualiser l'analyse">${shIcon("sync")}</button></div></div>`;
+      <span class="muted small">${esc(a.ticker)}${a.sector ? ` · ${esc(AN_SECTOR[a.sector] || a.sector)}` : ""}${a.country ? ` · ${esc(AN_LAND[a.country] ? exLand(AN_LAND[a.country]) : a.country)}` : ""}</span></div></div>
+    <div class="an-hd-q"><div class="an-hd-px"><b class="an-price"${lvAt(a.ticker, "px", px, a.currency)}>${anPx(px, a.currency)}</b><span class="an-chg ${ch >= 0 ? "pos" : "neg"}"${lvAt(a.ticker, "day", px)}>${anPct(ch, 2)}</span></div>
+      <div class="lv-s" data-lvs="${esc(a.ticker)}"></div></div>
+    ${a.followed == null ? "" : `<div class="an-hd-btn"><button class="btn ${a.followed ? "secondary" : ""} small" id="an_follow" aria-pressed="${a.followed}">${a.followed ? `${shIcon("check")} Suivie` : `${shIcon("plus")} Suivre`}</button>
+      <button class="icon-btn" id="an_ref" title="Actualiser l'analyse" aria-label="Actualiser l'analyse">${shIcon("sync")}</button></div>`}</div>`;
+  lvSay($("#an_hd [data-lvs]"));
+  lvSoon();
+  if (a.followed == null) return;
   $("#an_follow").addEventListener("click", async () => {
     try {
       if (a.followed) { await api(`/suivi/${encodeURIComponent(a.ticker)}`, { method: "DELETE" }); a.followed = false; toast("Retirée de ta liste de suivi."); }
@@ -240,10 +298,13 @@ function anFigures(a) {
     ${row("Chiffre d'affaires", anBig(f.revenue, fc))}
     ${row("Bénéfice net", anBig(f.net_income, fc), f.net_income < 0 ? "neg" : "")}
     ${row("Marge d'exploitation", anPct(f.operating_margin_pct, 1, false))}
+    ${row("PER", f.pe ? anNum(f.pe, 1) : "—")}
     ${row("PER attendu", f.forward_pe ? anNum(f.forward_pe, 1) : "—")}
     ${row("Croissance attendue", anPct(f.growth_next_pct), f.growth_next_pct >= 0 ? "pos" : f.growth_next_pct < 0 ? "neg" : "")}
     ${row("Qualité", f.quality ? esc(f.quality) : "—")}
     ${row("Sur 1 an", `${anPx(f.low_52w, a.currency)} – ${anPx(f.high_52w, a.currency)}`)}
+    ${row("Dividende par an", f.dividend ? `${anPx(f.dividend, a.currency)} <small>${anPct(f.dividend_pct, 1, false)}</small>` : "Aucun")}
+    ${f.dividend && f.ex_dividend ? row(f.ex_dividend < cdToday() ? "Dernier détachement" : "Prochain détachement", anDate(f.ex_dividend)) : ""}
     ${row("Prochains résultats", ev && ev.date ? `${new Date(ev.date).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}${ev.days != null ? ` · ${ev.days} j` : ""}` : "—")}
   </div>`;
 }
@@ -266,16 +327,21 @@ function anConsensus(a) {
       ${b ? `<div class="an-f"><span>Banques (30 j)</span><b>${b.upgrades + b.target_raises} ↑ · ${b.downgrades + b.target_cuts} ↓</b></div>` : ""}
     </div></div>`;
 }
-async function anChart(ticker) {
-  const box = $("#an_chart");
+const anDate = (d) => new Date(`${d}T12:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "short", year: "numeric" });
+async function anChart(ticker, day) {
+  const box = $("#an_chart"), facts = $("#an_day");
   if (!box) return;
-  const rng = state.anRng || "1a";
+  const rng = anRng();
   try {
-    const c = await api(`/cours/${encodeURIComponent(ticker)}?range=${rng}`);
-    if (!box.isConnected || rng !== (state.anRng || "1a")) return;          // période changée entre-temps
-    if (!c.points.length) { box.innerHTML = `<p class="muted small">Pas de cours.</p>`; return; }
-    fzChart(box, { key: `an-${ticker}-${c.range}`, height: 260, fmt: (v) => anPx(v, c.currency),
-      points: c.points.map((p) => ({ t: p.t, o: p.o, h: p.h, l: p.l, c: p.c })) });
+    const c = await (day && rng === "1j" ? day : api(`/cours/${encodeURIComponent(ticker)}?range=${rng}`)), d = c.day;
+    if (!box.isConnected || rng !== anRng()) return;                        // période changée entre-temps
+    if (d) LV.day[ticker] = d;
+    facts.innerHTML = d ? `<div class="dm-facts">${ouFact("Ouverture", anPx(d.open, c.currency))}${ouFact("Plus haut", anPx(d.high, c.currency))}${ouFact("Plus bas", anPx(d.low, c.currency))}${ouFact("Clôture précédente", anPx(d.prev, c.currency))}</div>` : "";
+    if (!c.points.length) { box.innerHTML = `<p class="muted small">Pas de cours.</p>`; ouGrid($("#app")); return; }
+    lvChart(box, ticker, { key: `an-${ticker}-${c.range}`, height: 260, fmt: (v) => anPx(v, c.currency), ref: d ? d.prev : null,
+      points: c.points.map((p) => ({ t: p.t, o: p.o, h: p.h, l: p.l, c: p.c })) },
+    { span: { "1j": 300000, "5j": 1800000 }[rng] || 0, daily: ["1m", "6m", "1a"].includes(rng), redo: () => anChart(ticker) });
+    ouGrid($("#app"));
   } catch (e) { box.innerHTML = `<p class="muted small">${esc(e.message)}</p>`; }
 }
 

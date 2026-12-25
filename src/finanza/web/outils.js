@@ -7,7 +7,7 @@ const ouIn = (n) => (n === 0 ? "aujourd'hui" : n === 1 ? "demain" : n < 0 ? "pas
 const ouFact = (k, v, cls = "") => `<div><span>${k}</span><b class="${cls}">${v}</b></div>`;
 const ouTitle = (t) => { $("#sh-title").textContent = t; document.title = `${t} · Finanza`; };
 const ouErr = (el, e) => { el.innerHTML = `<div class="cd-empty"><p>${esc(e.message)}</p>${/désactivée/.test(e.message) ? `<a class="btn secondary small" href="#/reglages/sources">Voir les sources</a>` : ""}</div>`; };
-const ouGrid = (app) => { if (typeof fzgApply === "function") fzgApply(app); };
+const ouGrid = (app) => { if (typeof fzgApply === "function") fzgApply(app); lvSoon(); };
 const ouTxt = (s) => esc(s).replace(/§([\d.]+)§/g, (_m, v) => cdMoney(+v, { dec: 0 }));       // montants du serveur, dans la devise affichée
 const ouV = (f, n) => f.querySelector(`[name=${n}]`).value;
 
@@ -55,7 +55,7 @@ function ouBuy(el, a) {
       <label>Compte<select name="c" class="bu-sel"><option value="">Compte-titres</option></select></label><button class="btn" type="submit">Simuler</button></form><div class="ou-sim"></div>`;
   const f = el.querySelector("form"), out = el.querySelector(".ou-sim");
   api("/accounts").then((accs) => {
-    const l = accs.filter((x) => x.group === "placements");
+    const l = accs.filter((x) => x.group === "placements" && !(a.off || []).includes(x.id));
     if (l.length) f.querySelector("select").innerHTML = l.map((x) => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join("");
   }).catch(() => {});
   f.addEventListener("submit", async (e) => {

@@ -192,7 +192,7 @@ class Alerts:
         st = self._st()
         for x in st["rules"]:
             if x["id"] == r["id"]:
-                for k in ("last", "armed", "last_price", "done", "error", "down", "qty"):
+                for k in ("last", "armed", "last_price", "done", "error", "down", "qty", "under"):
                     if k in r:
                         x[k] = r[k]
                     else:
@@ -365,6 +365,14 @@ class Alerts:
                         if old and old != a["decision"]:
                             fire(f"{w['name']} : {a['decision']}", f"L'avis passe de « {old} » à « {a['decision']} ».", f"#/analyse/{w['ticker']}")
                         last[w["ticker"]] = a["decision"]
+                    under = r.setdefault("under", [])
+                    for t, x in self.ana.rules(self.acc.list()).items():                                # une fois par passage sous le seuil
+                        if x["why"] == "seuil" and t not in under:
+                            fr = lambda v: f"{v:,.2f}".replace(",", " ").replace(".", ",")              # noqa: E731
+                            fire(f"{x['name']} : seuil de sortie atteint", f"Le cours est passé en dessous de {fr(x['stop'])} {x['currency']}.", f"#/analyse/{t}")
+                            under.append(t)
+                        elif t in under and x["stop"] and x["price"] and x["price"] > x["stop"] * 1.02:
+                            under.remove(t)
                 r.pop("error", None)
             except Exception as e:                           # noqa: BLE001  une source en panne n'arrête pas les autres règles
                 r["error"] = str(e)[:140]

@@ -166,12 +166,15 @@ class Yahoo:
             out.append(y)
         return out[:5]
 
-    def prices(self, ticker: str, rng: str = "2y", scale: float = 1.0) -> Prices:
-        d = self._call(f"{CHART}{urllib.parse.quote(ticker)}?range={rng}&interval=1d", 6 * 3600)
+    def prices(self, ticker: str, rng: str = "2y", scale: Optional[float] = 1.0, age: float = 6 * 3600) -> Prices:
+        """Cours de chaque séance. `scale` vide : ramenés à l'unité de la devise. `age` : ancienneté acceptée, en secondes."""
+        d = self._call(f"{CHART}{urllib.parse.quote(ticker)}?range={rng}&interval=1d", age)
         r = (((d or {}).get("chart") or {}).get("result") or [None])[0] or {}
+        meta = r.get("meta") or {}
+        scale = _cur(meta.get("currency"))[1] if scale is None else scale
         q = ((r.get("indicators") or {}).get("quote") or [{}])[0]
         adj = ((r.get("indicators") or {}).get("adjclose") or [{}])[0].get("adjclose")
-        out = Prices()
+        out = Prices(kind=meta.get("instrumentType") or "")
         for i, t in enumerate(r.get("timestamp") or []):
             c, h, lo = (q.get("close") or [])[i:i + 1], (q.get("high") or [])[i:i + 1], (q.get("low") or [])[i:i + 1]
             c, h, lo = (c or [None])[0], (h or [None])[0], (lo or [None])[0]
@@ -238,7 +241,23 @@ class Yahoo:
         md = MarketData(fundamentals=f, prices=prices, benchmark=bench, fin_to_usd=self.fx(fin_code, "USD"),
                         quote_to_eur=self.fx(quote_code, "EUR"), earnings_dates=sorted(set(earn)),
                         as_of=dt.datetime.now(dt.timezone.utc).strftime("%Y-%m-%d %H:%M UTC"))
-        return md, {**pro_data(s, price), "quote_type": pr.get("quoteType") or "EQUITY"}
+        prev = _raw(pr.get("regularMarketPreviousClose"))
+        return md, {**pro_data(s, price), "quote_type": pr.get("quoteType") or "EQUITY", "prev": prev * scale if prev else None}
+
+
+def dividend(s: dict, price: Optional[float]) -> dict:
+    """Dividende d'un an, rendement, détachement et versement. Le montant suit le rendement : Yahoo mélange parfois livres et pence."""
+    sd, cal = s.get("summaryDetail") or {}, s.get("calendarEvents") or {}
+    out: dict = {"pe": _raw(sd.get("trailingPE"))}
+    rate, share = _raw(sd.get("dividendRate")), _raw(sd.get("dividendYield"))
+    if share and price:
+        out["dividend"] = rate if rate and abs(rate / price / share - 1) < 0.1 else round(share * price, 2)
+        out["dividend_pct"] = share * 100
+        for k, v in (("ex_dividend", cal.get("exDividendDate") or sd.get("exDividendDate")), ("dividend_date", cal.get("dividendDate"))):
+            v = _raw(v)
+            if v:
+                out[k] = dt.datetime.fromtimestamp(v, dt.timezone.utc).strftime("%Y-%m-%d")
+    return out
 
 
 def pro_data(s: dict, price: Optional[float], today: Optional[dt.date] = None) -> dict:
@@ -251,6 +270,7 @@ def pro_data(s: dict, price: Optional[float], today: Optional[dt.date] = None) -
     target = _raw(fd.get("targetMeanPrice"))
     if target and price:
         out["target_upside_pct"] = (target / price - 1) * 100
+    out.update(dividend(s, price))
     nxt = [d for d in (_raw(e) for e in ((s.get("calendarEvents") or {}).get("earnings") or {}).get("earningsDate") or []) if d]
     if nxt:
         days = (dt.datetime.fromtimestamp(min(nxt), dt.timezone.utc).date() - today).days

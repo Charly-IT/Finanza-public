@@ -87,11 +87,13 @@ Object.assign(CD_DRAW, {
   async marches(b) {
     const d = await srCardData(b, "marches"); if (!d) return;
     b.innerHTML = `<ul class="list sr-q">${d.map((q) => q.error ? `<li><span class="t">${esc(q.symbol)}</span><span class="r muted small">indisponible</span></li>`
-      : `<li>${lgIcon("stock", q.symbol, q.name)}<span class="t">${esc(q.name)}<small>${esc(q.symbol)}</small></span><span class="r"><b data-pub>${srNum(q.price)} ${esc(q.currency)}</b>${srPct(q.change_pct)}</span></li>`).join("")}</ul>`;
+      : `<li>${lgIcon("stock", q.symbol, q.name)}<span class="t">${esc(q.name)}<small>${esc(q.symbol)}</small></span><span class="r"><b data-pub${lvAt(q.symbol, "nb", q.price, q.currency)}>${srNum(q.price)} ${esc(q.currency)}</b><span data-pub class="${q.change_pct >= 0 ? "pos" : "neg"}"${lvAt(q.symbol, "day", q.price)}>${q.change_pct == null ? "" : anPct(q.change_pct, 2)}</span></span></li>`).join("")}</ul>`;
+    lvSoon();
   },
   async cryptos(b) {
     const d = await srCardData(b, "cryptos"); if (!d) return;
-    b.innerHTML = `<ul class="list sr-q">${d.map((q) => `<li>${lgIcon("crypto", q.symbol, q.name)}<span class="t">${esc(q.name)}</span><span class="r"><b data-pub>${cdMoney(q.price, { dec: q.price < 10 ? 4 : q.price < 1000 ? 2 : 0 })}</b>${srPct(q.change_pct)}</span></li>`).join("")}</ul>`;
+    b.innerHTML = `<ul class="list sr-q">${d.map((q) => `<li>${lgIcon("crypto", q.symbol, q.name)}<span class="t">${esc(q.name)}</span><span class="r"><b data-pub${lvAt(lvCoin(q.code), "cx", q.price)}>${cyPx(q.price)}</b>${srPct(q.change_pct)}</span></li>`).join("")}</ul>`;
+    lvSoon();
   },
   async devises(b) {
     const d = await srCardData(b, "devises"); if (!d) return;

@@ -97,10 +97,12 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
         defaults.upgrade(db)
     bud.convert = src.convert
     bank = Bank(db, acc, bud)
-    from .analyse.achat import BuyPlan
+    from .analyse.achat import BuyPlan, pea_ok
     from .analyse.idees import Ideas
+    from .analyse.ligne import PEA
     from .analyse.service import Analyse
-    ana = Analyse(db, src)
+    from .direct import Direct
+    ana, direct = Analyse(db, src), Direct(src)
     ideas = Ideas(db, ana, acc)
     from .compte import Compte, serveur as serveur_comptes
     from .crypto import Crypto
@@ -147,6 +149,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     app.state.compte, app.state.donnees, app.state.updater = compte, donnees, upd
     app.state.finary, app.state.ibkr, app.state.simulateur = finary, ibkr, simu
     app.state.sources, app.state.backups, app.state.tasks, app.state.alerts = src, bk, tasks, alerts
+    app.state.direct, app.state.crypto = direct, crypto
     tasks.append((bk.auto, 900))
     tasks.append((alerts.check, 900))
     tasks.append((watch.scan, 120))
@@ -178,6 +181,8 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     tasks.append((classement_ia, 900))
     tasks.append((news.daily, 1800))
     tasks.append((upd.tick, 300))
+    acc.after.append(lambda: ana.lines_seen(acc.list(), ibkr.bought()))          # d'où part le seuil de sortie de chaque ligne
+
     def avis_suivis():                                   # avis des titres suivis ou détenus tenus à jour, 3 par tour
         ana.watch_refresh(held=tuple(h["ticker"] for h in ana.held(acc.list())))
 
@@ -663,7 +668,9 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     # --- analyse d'actions, liste de suivi, comparaison à un ETF Monde ------------------------------------
     @app.get("/api/avis/{ticker}")
     def avis_get(ticker: str, refresh: bool = False):
-        return src_guard(ana.avis, ticker, refresh)
+        a = src_guard(ana.avis, ticker, refresh)
+        no_pea = ws.profile()["country"] == "FR" and a.get("quote_type") == "EQUITY" and not pea_ok(a["ticker"], a.get("country"))
+        return {**a, "off": [x["id"] for x in acc.list() if x["type"] == "bourse" and PEA.search(x["name"])] if no_pea else []}      # comptes où ce titre ne s'achète pas
 
     @app.get("/api/cours/{ticker}")
     def cours_get(ticker: str, range: str = "1a"):
@@ -685,6 +692,25 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     def titres_list(cours: bool = True):
         _auto_soon()
         return src_guard(ana.mine, acc.list(), cours)
+
+    @app.get("/api/titres/{ticker}")
+    def titre_get(ticker: str):
+        """Une ligne détenue : position, seuil de sortie et conseil. Vide si le titre n'est pas détenu."""
+        accs, code = acc.list(), ws.profile()["country"]
+        name = next((r["name"] for r in ana.held(accs) if r["ticker"] == ticker.upper()), None)
+        if name is None:
+            return {}
+        rate = lambda a: 0.0 if code == "FR" and PEA.search(a["name"]) else pays_.tax_rate(code, "bourse")          # noqa: E731  rien à payer pour vendre dans un PEA
+        return src_guard(ana.line, ticker, accs, rate, news.mood(ticker.upper(), name).get("bad"))
+
+    @app.put("/api/titres/{ticker}")
+    def titre_save(ticker: str, body: dict):
+        guard(ana.line_set, ticker, body or {})
+        return titre_get(ticker)
+
+    @app.get("/api/direct")
+    def direct_get(s: str = ""):
+        return direct.ask(s.split(",")[:80])
 
     @app.get("/api/idees")
     def ideas_get():
@@ -1105,7 +1131,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     def achat(ticker: str, montant: str, compte: str = ""):
         p = ws.profile()
         a = next((x for x in acc.list() if x["id"] == compte), None)
-        t = pays_.tax_rate(p["country"], a["type"] if a else "bourse")
+        t = pays_.account_rate(p["country"], a)
         import datetime as _dt
         spent = plan.averages(_dt.date.today().strftime("%Y-%m"))["spent"]
         return src_guard(ana.simulate, ticker, montant, acc.list(), p["currency"], t, compte, spent)
@@ -1179,7 +1205,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     # --- veille et IA locale ---------------------------------------------------------------------------
     @app.get("/api/veille")
     def veille(ticker: str = ""):
-        return src_guard(news.list, ticker[:20])
+        return src_guard(news.company, ticker[:20]) if ticker else src_guard(news.list)
 
     @app.post("/api/veille/resume")
     def veille_brief():

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import datetime as dt
 import re
+import time
+from concurrent.futures import ThreadPoolExecutor
 from typing import Optional
 
 from ..db import atomic
@@ -13,6 +15,7 @@ from . import perf
 from .fees import trade_costs
 from .events import earnings_window
 from .fonds import judge_fund
+from .ligne import advice, floor
 from .quality import grade
 from .regime import market_regime
 from .yahoo import Yahoo
@@ -23,7 +26,7 @@ WORLD_EUR = "IWDA.AS"     # le même indice, en euros : la comparaison de tes pl
 AVIS_TTL = 6 * 3600
 MAX_WATCH = 60
 MAX_FLOWS = 600
-RANGES = {"1j": ("1d", "5m"), "7j": ("7d", "1h"), "1m": ("1mo", "1d"), "3m": ("3mo", "1d"), "6m": ("6mo", "1d"), "1a": ("1y", "1d"), "5a": ("5y", "1wk"), "max": ("max", "1mo")}
+RANGES = {"1j": ("1d", "5m"), "24h": ("2d", "5m"), "5j": ("5d", "30m"), "7j": ("7d", "1h"), "1m": ("1mo", "1d"), "3m": ("3mo", "1d"), "6m": ("6mo", "1d"), "1a": ("1y", "1d"), "5a": ("5y", "1wk"), "max": ("max", "1mo")}
 
 
 def clean(ticker: str) -> str:
@@ -87,15 +90,16 @@ class Analyse:
         else:
             out = av.judge(f, p5, b5, quality, pro, ctx={"regime": reg}, fin_to_usd=md.fin_to_usd)
         close = md.prices.close
-        prev = close[-2] if len(close) > 1 else None
+        prev = pro.get("prev") or (close[-2] if len(close) > 1 else None)          # la dernière séance manque parfois dans l'historique
         ma200 = sum(close[-200:]) / 200 if len(close) >= 200 else None
         y0 = f.years[0] if f.years else None
         out.update({
             "ticker": t, "name": f.name or t, "quote_type": qt, "sector": f.sector, "industry": f.industry, "country": f.country,
-            "currency": f.quote_currency, "price": f.price, "change_pct": round((close[-1] / prev - 1) * 100, 2) if prev else None,
+            "currency": f.quote_currency, "price": f.price, "change_pct": round(((f.price or close[-1]) / prev - 1) * 100, 2) if prev else None,
             "market_cap": f.market_cap, "financial_currency": f.currency,
             "figures": {
                 "forward_pe": pro.get("forward_pe"), "target_upside_pct": pro.get("target_upside_pct"),
+                **{k: pro.get(k) for k in ("pe", "dividend", "dividend_pct", "ex_dividend", "dividend_date")},
                 "growth_next_pct": pro.get("growth_next_pct"), "analysts": pro.get("analysts"),
                 "operating_margin_pct": round(y0.operating_income / y0.revenue * 100, 1) if y0 and y0.revenue and y0.operating_income is not None else None,
                 "revenue": y0.revenue if y0 else None, "net_income": y0.net_income if y0 else None,
@@ -129,19 +133,30 @@ class Analyse:
         r, iv = RANGES.get(rng, RANGES["1a"])
         import urllib.parse
         d = self.y._call(f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(t)}?range={r}&interval={iv}",
-                         {"1j": 300, "7j": 900, "1m": 900}.get(rng, 6 * 3600))
+                         {"1j": 60, "24h": 60, "5j": 900, "7j": 900, "1m": 900}.get(rng, 6 * 3600))
         res = (((d or {}).get("chart") or {}).get("result") or [None])[0] or {}
         q = ((res.get("indicators") or {}).get("quote") or [{}])[0]
         meta = res.get("meta") or {}
         k = 0.01 if meta.get("currency") in ("GBp", "ILA") else 1.0
-        pts = []
+        pts, z = [], "Z" if iv in ("5m", "30m", "1h") else ""             # une séance a une heure ; un jour n'a qu'une date
+        since = time.time() - 86400 if rng == "24h" else 0
         for i, ts in enumerate(res.get("timestamp") or []):
+            if ts < since:
+                continue
             vals = [((q.get(n) or [None] * (i + 1))[i:i + 1] or [None])[0] for n in ("open", "high", "low", "close")]
             if vals[3] is None:
                 continue
             o, h, lo, c = (v * k if v is not None else vals[3] * k for v in vals)
-            pts.append({"t": dt.datetime.fromtimestamp(ts, dt.timezone.utc).isoformat()[:19], "o": o, "h": h, "l": lo, "c": c})
-        return {"ticker": t, "range": rng, "currency": "GBP" if meta.get("currency") == "GBp" else meta.get("currency"), "points": pts}
+            pts.append({"t": dt.datetime.fromtimestamp(ts, dt.timezone.utc).isoformat()[:19] + z, "o": o, "h": h, "l": lo, "c": c})
+        out = {"ticker": t, "range": rng, "currency": {"GBp": "GBP", "ILA": "ILS"}.get(meta.get("currency"), meta.get("currency")), "points": pts}
+        px, prev = meta.get("regularMarketPrice"), meta.get("chartPreviousClose")
+        if rng == "1j" and px:
+            hours = (meta.get("currentTradingPeriod") or {}).get("regular") or {}
+            num = lambda v: v * k if v else None                              # noqa: E731
+            out["day"] = {"price": px * k, "prev": num(prev), "change_pct": round((px / prev - 1) * 100, 2) if prev else None, "at": meta.get("regularMarketTime"),
+                          "open": pts[0]["o"] if pts else None, "high": num(meta.get("regularMarketDayHigh")), "low": num(meta.get("regularMarketDayLow")),
+                          "live": (hours.get("start") or 0) <= time.time() < (hours.get("end") or 0), "name": meta.get("longName") or meta.get("shortName") or t}
+        return out
 
     # --- et si j'achète ? ------------------------------------------------------------------------------
     def simulate(self, ticker: str, amount, accounts: list[dict], cur: str, tax: Optional[float] = None, account: str = "", spent: Optional[float] = None) -> dict:
@@ -221,9 +236,10 @@ class Analyse:
                 t = str(x.get("symbol") or "").upper()
                 if x.get("kind") != "bourse" or not x.get("value") or not TICKER_RE.fullmatch(t):
                     continue
-                r = out.setdefault(t, {"ticker": t, "name": x.get("name") or t, "value": 0.0, "cost": 0.0, "price": x.get("price"),
+                r = out.setdefault(t, {"ticker": t, "name": x.get("name") or t, "value": 0.0, "cost": 0.0, "qty": 0.0, "price": x.get("price"),
                                        "currency": x.get("currency"), "change_pct": x.get("change_pct"), "accounts": []})
                 r["value"] += x["value"]
+                r["qty"] += float(x.get("qty") or 0)
                 r["cost"] = None if r["cost"] is None or x.get("cost") is None else r["cost"] + x["cost"]
                 r["accounts"].append(a["name"])
         rows = sorted(out.values(), key=lambda r: -r["value"])
@@ -237,8 +253,96 @@ class Analyse:
         """La date des prochains résultats, telle que lue avec le dernier avis."""
         return (((self._cached(ticker) or {}).get("events") or {}).get("next") or {}).get("date")
 
+    # --- règle de sortie d'une ligne -----------------------------------------------------------------
+    def _book(self) -> dict:
+        """Par titre détenu : d, le jour où Finanza l'a découvert ; t, le premier achat lu chez le courtier ; b, la date d'achat indiquée ;
+        s, un seuil choisi à la main."""
+        return {x["ticker"]: x for x in self.db.kv_get("lignes", None) or []}
+
+    @atomic
+    def lines_seen(self, accounts: list[dict], bought: Optional[dict] = None) -> None:
+        """Retient le jour d'arrivée de chaque titre. Un titre absent depuis plus d'une semaine a été vendu : il est oublié.
+        `bought` : premiers achats lus chez le courtier, gardés seulement s'ils expliquent toute la ligne."""
+        book, now, today = self._book(), {r["ticker"]: r["qty"] for r in self.held(accounts)}, dt.date.today()
+        new: dict = {}
+        for t, x in book.items():
+            if t in now:
+                new[t] = {k: v for k, v in x.items() if k != "off"}
+            elif x.get("off", today.isoformat()) >= (today - dt.timedelta(days=7)).isoformat():
+                new[t] = {"off": today.isoformat(), **x}
+        for t, qty in now.items():
+            x = new.setdefault(t, {"ticker": t, "d": today.isoformat()})
+            d, q = (bought or {}).get(t, ("", 0.0))
+            if d and qty and abs(q - qty) < 1e-6 * max(1.0, qty):
+                x["t"] = d
+        if new != book:
+            self.db.kv_set("lignes", list(new.values()))
+
+    @atomic
+    def line_set(self, ticker: str, body: dict) -> None:
+        """La vraie date d'achat, et un seuil de sortie choisi à la main. Un champ vide rend la main au calcul."""
+        from ..accounts import _amount
+        t, book = clean(ticker), self._book()
+        x = book.setdefault(t, {"ticker": t, "d": dt.date.today().isoformat()})
+        if "since" in body:
+            x.pop("b", None)
+            if str(body["since"] or "").strip():
+                d = dt.date.fromisoformat(str(body["since"])[:10])
+                if not dt.date(1980, 1, 1) <= d <= dt.date.today():
+                    raise ValueError("La date d'achat est passée ou d'aujourd'hui.")
+                x["b"] = d.isoformat()
+        if "stop" in body:
+            x.pop("s", None)
+            if str(body["stop"] or "").strip():
+                x["s"] = _amount(body["stop"])
+                if x["s"] <= 0:
+                    raise ValueError("Le seuil doit être positif.")
+        self.db.kv_set("lignes", list(book.values()))
+
+    def line(self, ticker: str, accounts: list[dict], rate=None, grave: Optional[str] = None, age: float = 6 * 3600) -> Optional[dict]:
+        """Une ligne détenue, tous comptes confondus : position, seuil de sortie et conseil. `rate(compte)` : impôt sur un gain, en %."""
+        t = clean(ticker)
+        parts = [(a, x) for a in accounts for x in (a.get("auto") or {}).get("lines") or []
+                 if x.get("kind") == "bourse" and x.get("value") and str(x.get("symbol") or "").upper() == t]
+        if not parts:
+            return None
+        qty, value = sum(float(x.get("qty") or 0) for _, x in parts), sum(x["value"] for _, x in parts)
+        cost = None if any(x.get("cost") is None for _, x in parts) else sum(x["cost"] for _, x in parts)
+        px, cur = parts[0][1].get("price"), parts[0][1].get("currency")
+        known = qty > 0 and all(x.get("pru") and (x.get("pru_cur") or cur) == cur for _, x in parts)
+        pru = sum(x["pru"] * float(x["qty"]) for _, x in parts) / qty if known else None
+        base = sum(a["balance"] or 0 for a in accounts if a["group"] == "placements")
+        weight = value / base * 100 if base > 0 else None
+        mem = self._book().get(t) or {"d": dt.date.today().isoformat()}
+        since = mem.get("b") or mem.get("t")
+        try:
+            p = self.y.prices(t, "2y", None, age)
+            share, seuil = p.kind in ("EQUITY", ""), floor(p, pru, since or mem["d"], bool(since), mem.get("s"))
+        except SourceError:
+            share, seuil = False, None
+        quality = ((self._cached(t) or {}).get("figures") or {}).get("quality")
+        todo = advice(px, qty, seuil and seuil["stop"], weight, quality == "fragile", grave) if share else {"action": None, "why": "", "sell": 0.0}
+        part = todo["sell"] / qty if qty else 0
+        tax = sum(max(0.0, (x["value"] - x["cost"]) * part) * (rate(a) or 0) / 100 for a, x in parts) if rate and cost is not None else None
+        return {"ticker": t, "name": parts[0][1].get("name") or t, "accounts": [a["name"] for a, _ in parts], "qty": round(qty, 6), "pru": pru, "price": px, "currency": cur,
+                "value": round(value, 2), "cost": None if cost is None else round(cost, 2), "gain": None if cost is None else round(value - cost, 2),
+                "gain_pct": round((value / cost - 1) * 100, 1) if cost else None, "weight": None if weight is None else round(weight, 1), "share": share,
+                "since": since, "seen": mem["d"], "mine": mem.get("s"), "stop": seuil and seuil["stop"], "stop_kind": seuil and seuil["kind"], **todo, "news": grave,
+                "sale": {"amount": round(value * part, 2), "tax": None if tax is None else round(tax, 2)} if part else None}
+
+    def rules(self, accounts: list[dict]) -> dict:
+        """Le conseil de chaque action détenue, d'après les cours déjà lus."""
+        def one(r: dict) -> Optional[dict]:
+            try:
+                return self.line(r["ticker"], accounts, age=4 * 86400)
+            except (SourceError, ValueError, KeyError, TypeError):
+                return None
+        rows = self.held(accounts)[:MAX_WATCH]
+        with ThreadPoolExecutor(4) as ex:
+            return {r["ticker"]: x for r, x in zip(rows, ex.map(one, rows)) if x and x["action"]}
+
     def mine(self, accounts: list[dict], prices: bool = True) -> list[dict]:
-        """Mes titres, avec la courbe du mois et l'avis de Finanza."""
+        """Mes titres, avec la courbe du mois, l'avis de Finanza et la règle de sortie."""
         rows = self.held(accounts)[:MAX_WATCH]
         if not prices:
             return [{**r, "next_results": self._next(r["ticker"])} for r in rows]
@@ -246,7 +350,9 @@ class Analyse:
             q = {x["symbol"]: x for x in self.src.quotes([r["ticker"] for r in rows])} if rows else {}
         except (SourceError, ValueError, KeyError):
             q = {}
-        return [{**r, "spark": (q.get(r["ticker"]) or {}).get("spark"), "avis": self.brief(r["ticker"]), "next_results": self._next(r["ticker"])} for r in rows]
+        rules = self.rules(accounts)
+        return [{**r, "spark": (q.get(r["ticker"]) or {}).get("spark"), "avis": self.brief(r["ticker"]), "next_results": self._next(r["ticker"]),
+                 "rule": {k: rules[r["ticker"]][k] for k in ("action", "why", "stop")} if r["ticker"] in rules else None} for r in rows]
 
     # --- liste de suivi -----------------------------------------------------------------------------
     def _watch(self) -> list[dict]:

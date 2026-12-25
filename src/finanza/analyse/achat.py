@@ -17,6 +17,7 @@ from ..accounts import _amount
 from ..db import atomic
 from ..sources import SourceError
 from .avis import BUY
+from .ligne import PEA
 from .service import clean
 
 KEY = "achat"
@@ -31,7 +32,6 @@ CORES = {"FR": "WPEA.PA", "GB": "SWDA.L", "CH": "SWDA.SW", "US": "VT", "CA": "XE
 CORE_DEFAULT = "IWDA.AS"
 FUND = re.compile(r"\b(etf|ucits|ishares|amundi|lyxor|vanguard|spdr|xtrackers|invesco|msci|ftse|tracker|index|indiciel)\b", re.I)
 BROAD = re.compile(r"world|monde|acwi|all[- ]?country|all[- ]?world|emerging|\bem\b|émerg|emerg|global", re.I)
-PEA = re.compile(r"\bpea\b|plan d.?[ée]pargne en actions", re.I)
 PEA_COUNTRIES = {"france", "germany", "italy", "netherlands", "spain", "belgium", "ireland", "portugal", "finland", "austria", "luxembourg", "greece",
                  "denmark", "sweden", "poland", "czech republic", "czechia", "hungary", "romania", "bulgaria", "croatia", "slovakia", "slovenia",
                  "estonia", "latvia", "lithuania", "cyprus", "malta", "iceland", "liechtenstein", "norway"}

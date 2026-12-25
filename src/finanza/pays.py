@@ -174,6 +174,16 @@ def tax_rate(code: str, typ: str) -> Optional[float]:
     return float(t["rate"]) if t and "rate" in t else None
 
 
+def account_rate(code: str, account: Optional[dict]) -> Optional[float]:
+    """Impôt sur un gain sorti de ce compte. Un PEA a le sien, celui d'après cinq ans."""
+    from .analyse.ligne import PEA
+    if account and account["type"] == "bourse" and PEA.search(account["name"]):
+        own = next((e for e in country(code).get("compare") or [] if e["id"] == "pea"), None)
+        if own:
+            return float(own["rate"])
+    return tax_rate(code, account["type"] if account else "bourse")
+
+
 def _fr(d: str) -> str:
     m = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"]
     y, mo, da = d.split("-")

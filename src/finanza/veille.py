@@ -30,7 +30,7 @@ GRAVE = ("avertissement sur", "profit warning", "gewinnwarnung", "abaisse ses pr
 NAME_NOISE = re.compile(r"\b(s\.?a\.?|s\.?e\.?|n\.?v\.?|plc|inc\.?|corp(?:oration)?\.?|ltd\.?|ag|se|company|holdings?|group|groupe|co\.?|ucits|etf|acc|dist|cl(?:ass)? [a-c]|com)\b\.?,?", re.I)
 
 
-DERIV = re.compile(r"\b(?:CALL|PUT|Warrants?|Turbos?|Optionsschein|Knock-?out)\b")       # fiches de produits dérivés, pas des actualités
+DERIV = re.compile(r"\b(?:CALL|PUT|Warrants?|Turbos?|Optionsschein|Knock-?out)\b|\bEuropean Stock O|^.*\bCours Action\b.*\bCotation\b")       # fiches de produits et de cotation, pas des actualités
 
 
 def _words(title: str) -> set:
@@ -126,13 +126,12 @@ class News:
                 out.append({"ticker": t, "name": n, "held": bool(w.get("held"))})
         return out[:12]
 
-    def list(self, only: str = "") -> dict:
+    def list(self) -> dict:
         ed, lang, now = self._edition(), self.ws.profile()["lang"], time.time()
         comps = self.companies()
-        jobs = [] if only else [(None, f"{BASE}/headlines/section/topic/BUSINESS?{ed}")]
+        jobs = [(None, f"{BASE}/headlines/section/topic/BUSINESS?{ed}")]
         for c in comps:
-            if not only or c["ticker"] == only:
-                jobs.append((c, f"{BASE}/search?{urllib.parse.urlencode({'q': chr(34) + search_name(c['name']) + chr(34) + ' ' + STOCK[lang] + ' when:7d'})}&{ed}"))
+            jobs.append((c, f"{BASE}/search?{urllib.parse.urlencode({'q': chr(34) + search_name(c['name']) + chr(34) + ' ' + STOCK[lang] + ' when:7d'})}&{ed}"))
         items, ids, err = [], set(), None
         for c, url in jobs:
             try:
@@ -151,6 +150,16 @@ class News:
         items = distinct(sorted(items, key=lambda x: -x["at"]))
         b = self.db.kv_get("veille_resume", None)
         return {"items": items, "companies": comps, "brief": b if b and b.get("lang") == lang else None, "ai": bool(self.ai and self.ai.usable())}
+
+    def company(self, ticker: str) -> dict:
+        """Les titres du mois sur une société, pour sa fiche. Vide pour un fonds ou un indice."""
+        a = self.ana._cached(ticker.upper()) or {}
+        n, lang = short_name(a.get("name") or ""), self.ws.profile()["lang"]
+        if a.get("quote_type") != "EQUITY" or len(n) < 2:
+            return {"items": []}
+        url = f"{BASE}/search?{urllib.parse.urlencode({'q': chr(34) + search_name(n) + chr(34) + ' ' + STOCK[lang] + ' when:30d'})}&{self._edition()}"
+        got = [x for x in read_feed(self.src.text("news", url, 3600), time.time()) if about(x["title"], n)]
+        return {"items": distinct(sorted(got, key=lambda x: -x["at"]))[:12]}
 
     def mood(self, ticker: str, name: str) -> dict:
         """Titres de la semaine sur une société : combien de favorables, et une nouvelle grave s'il y en a une. Vide sans la source d'actualités."""

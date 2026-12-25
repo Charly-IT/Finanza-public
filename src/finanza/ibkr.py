@@ -196,6 +196,17 @@ class Ibkr:
         order = lambda k: sorted((d.get(k) or {}).values(), key=lambda x: (x["date"], str(x["id"])))                    # noqa: E731
         return {"trades": order("trades"), "cash_tx": order("cash_tx") if d.get("cash_tx") is not None else None, "from": d.get("from") or ""}
 
+    def bought(self) -> dict:
+        """Titres encore détenus d'après les opérations lues : {code: (premier achat, quantité restante)}."""
+        out: dict = {}
+        for t in self.ops()["trades"]:
+            d, q = out.get(t["symbol"], (t["date"], 0.0))
+            q += t["qty"] if t["side"] == "achat" else -t["qty"]
+            out[t["symbol"]] = (d, q)
+            if q < 1e-9:
+                del out[t["symbol"]]
+        return out
+
     # --- connexion ---------------------------------------------------------------------------------------------
     def config(self, body: dict) -> dict:
         token, query = re.sub(r"\s", "", str(body.get("token") or "")), re.sub(r"\s", "", str(body.get("query") or ""))

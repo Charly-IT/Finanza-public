@@ -53,6 +53,7 @@ class Prices:
     high: list[float] = field(default_factory=list)
     low: list[float] = field(default_factory=list)
     close: list[float] = field(default_factory=list)
+    kind: str = ""                                            # EQUITY, ETF, MUTUALFUND…
 
     def __len__(self) -> int:
         return len(self.close)

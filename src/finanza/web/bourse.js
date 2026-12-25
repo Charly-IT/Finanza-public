@@ -13,15 +13,15 @@ async function boMine(card) {
   card.hidden = false;
   $("#bo_mine").innerHTML = `<div class="an-tiles">${l.map((x) => `<a class="an-tile" href="#/analyse/${encodeURIComponent(x.ticker)}">
     <div class="an-tile-h">${lgIcon("stock", x.ticker, x.name)}<div><b>${esc(x.name)}</b><small>${esc(x.accounts.join(", "))}</small></div></div>
-    <div class="an-tile-p"><b>${cdMoney(x.value)}</b><span class="${cyCls(x.gain_pct, 1)}">${x.gain_pct == null ? "" : anPct(x.gain_pct)}</span></div>
-    ${x.spark && x.spark.length > 2 ? anSpark(x.spark) : ""}<div class="an-tile-a">${x.avis ? anBadge(x.avis) : `<span class="muted small">Avis en préparation</span>`}</div></a>`).join("")}</div>`;
+    <div class="an-tile-p"><b${lvAt(x.ticker, "sum", x.price, x.value)}>${cdMoney(x.value)}</b><span class="${cyCls(x.gain_pct, 1)}"${lvAt(x.ticker, "pct1", x.price, x.gain_pct)}>${x.gain_pct == null ? "" : anPct(x.gain_pct)}</span></div>
+    ${x.spark && x.spark.length > 2 ? anSpark(x.spark) : ""}<div class="an-tile-a">${x.avis ? anBadge(x.avis) : `<span class="muted small">Avis en préparation</span>`}${x.rule && x.rule.action !== "garder" ? `<span class="pill cy-${AN_ACT[x.rule.action][1]}">${AN_ACT[x.rule.action][0]}</span>` : ""}</div></a>`).join("")}</div>`;
   ouGrid($("#app"));
 }
 
 /* ================= Idées ================= */
 const boIdea = (x) => `<a class="an-tile bo-idea" href="#/analyse/${encodeURIComponent(x.ticker)}" data-pub>
   <div class="an-tile-h">${lgIcon("stock", x.ticker, x.name)}<div><b>${esc(x.name)}</b><small>${esc(x.ticker)}</small></div></div>
-  <div class="an-tile-p"><b>${anPx(x.price, x.currency)}</b><span class="${cyCls(x.change_pct)}">${anPct(x.change_pct, 2)}</span></div>
+  <div class="an-tile-p"><b${lvAt(x.ticker, "px", x.price, x.currency)}>${anPx(x.price, x.currency)}</b><span class="${cyCls(x.change_pct)}"${lvAt(x.ticker, "day", x.price)}>${anPct(x.change_pct, 2)}</span></div>
   <p class="bo-why" translate="no">${esc(anReason(x))}</p><div class="an-tile-a">${anBadge(x)}</div></a>`;
 function boJob(j) {
   const pct = j.total ? Math.round(j.done / j.total * 100) : 0, cours = j.step === "cours";

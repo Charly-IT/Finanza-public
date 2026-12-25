@@ -87,7 +87,7 @@ sources.js | Blockchain
 # mots-clés, adresse et nom interne : jamais affichés
 bourse.js | ?montant=
 analyse/achat.py | world|monde
-analyse/achat.py | \bpea\b
+analyse/ligne.py | \bpea\b
 analyse/idees.py | recherche d'idées
 veille.py | avertissement sur
 # noms français de l'agenda : les autres langues gardent le nom anglais d'origine
@@ -133,5 +133,16 @@ langue.py | (\d+)(?:er)?
 langue.py | janvier février
 langue.py | janeiro fevereiro
 # nom propre, déjà écrit selon la langue
-expat.js | Hong Kong
 expat.js | Hongkong
+# secteurs et pays, tels que Yahoo les donne : Finanza affiche leur nom dans la langue choisie
+analyse.js | Financial Services
+analyse.js | Consumer Cyclical
+analyse.js | Consumer Defensive
+analyse.js | Basic Materials
+analyse.js | Real Estate
+analyse.js | Communication Services
+analyse.js | United States
+analyse.js | United Kingdom
+analyse.js | South Korea
+analyse.js | Hong Kong
+analyse.js | Cayman Islands

@@ -552,7 +552,7 @@ def test_cryptos_quand_coingecko_sature(tmp_path):
         return {"chart": {"result": [{"meta": {"regularMarketPrice": 100.0, "chartPreviousClose": 80.0, "currency": "EUR"}}]}}
     s = Sources(db, get)
     b = s.crypto_board("EUR")
-    assert len(b) == 6 and b[0] == {"symbol": "bitcoin", "name": "Bitcoin", "price": 100.0, "change_pct": 25.0}
+    assert len(b) == 6 and b[0] == {"symbol": "bitcoin", "code": "BTC", "name": "Bitcoin", "price": 100.0, "change_pct": 25.0}
     for ids, cur in ((["bitcoin", "dogecoin"], "EUR"), (["bitcoin"], "GBP")):      # crypto inconnue de Yahoo, ou autre devise : pas de faux prix
         try:
             s.coins(ids, cur)

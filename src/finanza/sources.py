@@ -28,8 +28,8 @@ TIMEOUT = 12
 CATALOG = (
     {"id": "yahoo", "name": "Yahoo Finance", "category": "Bourse", "site": "finance.yahoo.com",
      "desc": "Cours des actions, ETF, indices et matières premières, partout dans le monde.",
-     "gives": ["Valeur de tes PEA et comptes-titres d'après tes positions", "Carte Marchés"],
-     "sends": "Les codes des titres suivis (ex. CW8.PA)."},
+     "gives": ["Valeur de tes PEA et comptes-titres d'après tes positions", "Cours en direct, carte Marchés"],
+     "sends": "Les codes des titres et cryptos affichés (ex. CW8.PA)."},
     {"id": "coingecko", "name": "CoinGecko", "category": "Crypto", "site": "coingecko.com",
      "desc": "Cours de plus de 10 000 cryptomonnaies.",
      "gives": ["Valeur de tes portefeuilles crypto d'après tes positions", "Carte Cryptos"],
@@ -471,6 +471,15 @@ class Sources:
             return {i: {"price": q["price"], "change_pct": q.get("change_pct") or 0} for i, q in out.items()}
         return {k: {"price": v.get(c), "change_pct": round(v.get(f"{c}_24h_change") or 0, 2)} for k, v in d.items() if v.get(c) is not None}
 
+    def coin_symbols(self) -> dict:
+        """Sigle de chaque crypto connue, d'après son identifiant CoinGecko (bitcoin → BTC). Le premier sigle déclaré l'emporte."""
+        from .exchanges import COIN_IDS
+        out: dict = {}
+        for sym, cid in {**COIN_IDS, **(self.db.kv_get("coin_ids", None) or {})}.items():
+            if cid:
+                out.setdefault(cid, sym)
+        return {**out, **COINS}
+
     def _coin_id(self, sym: str) -> Optional[str]:
         """Identifiant CoinGecko d'un code de crypto (BTC → bitcoin). Les codes peu courants sont cherchés une fois puis retenus."""
         from .exchanges import COIN_IDS
@@ -513,12 +522,13 @@ class Sources:
         """Cours d'une crypto sur un an au plus (limite de l'offre gratuite de CoinGecko)."""
         c, k = ("eur", self.per_eur(cur)) if cur in EXOTIC else (cur.lower(), 1.0)
         d = self._call("coingecko", f"https://api.coingecko.com/api/v3/coins/{cid}/market_chart?vs_currency={c}&days={int(days)}", 900 if days <= 1 else 3 * 3600)
-        return [(time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t / 1000)), p * k) for t, p in d.get("prices") or [] if p]
+        z = "Z" if days <= 90 else ""                                             # au-delà, CoinGecko donne un point par jour : une date, pas une heure
+        return [(time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(t / 1000)) + z, p * k) for t, p in d.get("prices") or [] if p]
 
     def crypto_board(self, cur: str) -> list[dict]:
         p = self.coins(list(COINS), cur)
         names = {"bitcoin": "Bitcoin", "ethereum": "Ethereum", "solana": "Solana", "binancecoin": "BNB", "ripple": "XRP", "cardano": "Cardano"}
-        return [{"symbol": k, "name": names[k], **p[k]} for k in COINS if k in p]
+        return [{"symbol": k, "code": COINS[k], "name": names[k], **p[k]} for k in COINS if k in p]
 
     # --- Frankfurter (taux BCE) ------------------------------------------------------------------------
     def crypto_market(self, cur: str, extra: tuple = ()) -> dict:

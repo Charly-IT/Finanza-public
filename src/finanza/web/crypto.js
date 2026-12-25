@@ -3,6 +3,7 @@
 
 const CY = { form: false, coin: "", t: 0, all: true };
 const CY_TABS = [["portefeuille", "Portefeuille"], ["marche", "Marché"], ["simulateur", "Simulateur"]];
+const CY_LONG = { "1m": 1, "3m": 1, "1a": 1 };                                       // périodes où un point vaut un jour
 const CY_RANGES = [["1j", "24 h"], ["7j", "7 j"], ["1m", "1 mois"], ["3m", "3 mois"], ["1a", "1 an"], ["5a", "5 ans"]];
 const cyPx = (v) => (v == null ? "—" : cdMoney(v, v < 1 ? { dec: cdPxDec(v) } : {}));
 const cyQty = (v) => (+v).toLocaleString("fr-FR", { maximumFractionDigits: 8 });
@@ -38,12 +39,12 @@ async function cyWallet(pane) {
   const day = w.rows.reduce((s, x) => s + (x.change_pct == null ? 0 : x.value - x.value / (1 + x.change_pct / 100)), 0), bad = w.accounts.filter((a) => a.error);
   pane.innerHTML = `<div class="dash" id="ou_grid">
     <section class="card" data-k="cy-valeur" data-w="4"><div class="card-h"><h2>Valeur</h2>${w.at ? `<span class="muted small">${srAgo(w.at)}</span>` : ""}</div>
-      <div class="cd-big">${cdMoney(w.total)}</div>
+      <div class="cd-big" data-lvt="${w.total}">${cdMoney(w.total)}</div>
       <div class="dm-facts">${ouFact("Plus-value", w.gain == null ? "—" : `${cdMoney(w.gain, { sign: true })}<small> ${anPct(w.gain_pct)}</small>`, cyCls(w.gain))}${ouFact("Sur 24 h", cdMoney(day, { sign: true }), cyCls(day))}${ouFact("Investi", w.cost == null ? "—" : cdMoney(w.cost))}</div>
       ${w.gain == null ? `<p class="muted small">Le prix payé manque : ouvre une crypto pour l'indiquer.</p>` : ""}${bad.map((a) => `<p class="neg small">${esc(a.name)} : ${esc(a.error)}</p>`).join("")}</section>
     ${past.length > 1 ? `<section class="card" data-k="cy-evolution" data-w="8"><div class="card-h"><h2>Évolution</h2></div><div id="cy_ev"></div></section>` : ""}
     <section class="card" data-k="cy-lignes" data-w="${past.length > 1 ? 8 : 4}"><div class="card-h"><h2>Mes cryptos</h2></div><ul class="list cy-l">${w.rows.map((x) => cyRow(x.id, x.name, `${cyQty(x.qty)} · ${esc(x.where)}${x.pru != null ? ` · prix moyen ${cyPx(x.pru)}` : ""}`,
-    `${cdMoney(x.value)}<small class="${cyCls(x.gain_pct, 1)}">${x.gain_pct == null ? "" : anPct(x.gain_pct)}</small>`, x.confirm ? ` <span class="pill gd-sk">Prix à confirmer</span>` : "")).join("")}</ul></section>
+    `<span${lvAt(lvCoin(x.symbol), "sum", x.price, x.value)}>${cdMoney(x.value)}</span><small class="${cyCls(x.gain_pct, 1)}"${lvAt(lvCoin(x.symbol), "pct1", x.price, x.gain_pct)}>${x.gain_pct == null ? "" : anPct(x.gain_pct)}</small>`, x.confirm ? ` <span class="pill gd-sk">Prix à confirmer</span>` : "")).join("")}</ul></section>
     <section class="card" data-k="cy-suivies" data-w="4" data-pub><div class="card-h"><h2>Suivies</h2><a class="more" href="#/crypto/marche">Marché</a></div><div id="cy_su"><p class="loading small">Chargement…</p></div></section></div>`;
   if (past.length > 1) fzChart($("#cy_ev"), { key: "cy-evolution", height: 170, money: true, candles: false, fmt: (v) => cdMoney(v), points: past.map((p) => ({ t: p.date, c: p.value })) });
   ouGrid(pane);
@@ -51,10 +52,12 @@ async function cyWallet(pane) {
   try {
     const l = (await api("/crypto/marche")).coins.filter((c) => c.on && !mine.has(c.id));
     if (!su.isConnected) return;
-    su.innerHTML = l.length ? `<ul class="list cy-l">${l.map((c) => cyRow(c.id, c.name, esc(c.symbol), `${cyPx(c.price)}<small class="${cyCls(c.d1, 1)}">${anPct(c.d1, 1)}</small>`)).join("")}</ul>` : `<p class="empty">Ouvre la fiche d'une crypto pour la suivre.</p>`;
+    su.innerHTML = l.length ? `<ul class="list cy-l">${l.map((c) => cyRow(c.id, c.name, esc(c.symbol), `${cyLive(c.symbol, c.price)}<small class="${cyCls(c.d1, 1)}">${anPct(c.d1, 1)}</small>`)).join("")}</ul>` : `<p class="empty">Ouvre la fiche d'une crypto pour la suivre.</p>`;
   } catch (e) { if (su.isConnected) su.innerHTML = `<p class="muted small">${esc(e.message)}</p>`; }
   ouGrid(pane);
 }
+/* Un cours de crypto qui se tient à jour ; la même chose pour la valeur d'une ligne et sa plus-value */
+const cyLive = (sym, px) => `<span${lvAt(lvCoin(sym), "cx", px)}>${cyPx(px)}</span>`;
 const cyRow = (id, name, sub, right, tag = "") => `<li><a class="cy-a" href="#/crypto/${encodeURIComponent(id)}">${lgIcon("crypto", id, name)}<span class="t">${esc(name)}${tag}<small>${sub}</small></span><span class="r">${right}</span></a></li>`;
 
 /* ================= Marché ================= */
@@ -68,7 +71,7 @@ async function cyMarket(pane) {
     </div><section class="card ou-big" data-pub><div class="card-h"><div class="seg" role="group" aria-label="Cryptos affichées"><button type="button" data-all="1" aria-pressed="${CY.all}">Toutes</button><button type="button" data-all="" aria-pressed="${!CY.all}">Suivies</button></div>
       <span class="spacer"></span><input id="ou_cq" type="search" placeholder="Filtrer" aria-label="Filtrer les cryptos"></div>
       <div class="ou-tw"><table class="ou-tab ou-coins"><thead><tr><th>Crypto</th><th>Cours</th><th>24 h</th><th>7 j</th><th>30 j</th><th>Sous son record</th><th>7 jours</th></tr></thead><tbody>${m.coins.map((c) => `<tr data-n="${esc(`${c.name} ${c.symbol}`.toLowerCase())}" ${c.on ? "data-on" : ""}>
-        <td><a class="ou-coin" href="#/crypto/${encodeURIComponent(c.id)}">${lgIcon("crypto", c.id, c.name)}<span><b>${esc(c.name)}</b><small>${esc(c.symbol)}</small></span></a></td><td>${cyPx(c.price)}</td>${ch(c.d1)}${ch(c.d7)}${ch(c.d30)}<td>${anPct(c.ath, 0)}</td><td class="ou-sp">${c.spark.length > 2 ? anSpark(c.spark, c.d7 >= 0) : ""}</td></tr>`).join("")}</tbody></table></div>
+        <td><a class="ou-coin" href="#/crypto/${encodeURIComponent(c.id)}">${lgIcon("crypto", c.id, c.name)}<span><b>${esc(c.name)}</b><small>${esc(c.symbol)}</small></span></a></td><td>${cyLive(c.symbol, c.price)}</td>${ch(c.d1)}${ch(c.d7)}${ch(c.d30)}<td>${anPct(c.ath, 0)}</td><td class="ou-sp">${c.spark.length > 2 ? anSpark(c.spark, c.d7 >= 0) : ""}</td></tr>`).join("")}</tbody></table></div>
       <p class="muted small" id="cy_no" hidden>Aucune crypto suivie. Ouvre sa fiche pour la suivre.</p>
       <p class="muted small">Source : CoinGecko.</p></section>`;
   const show = () => {
@@ -87,26 +90,28 @@ async function cyMarket(pane) {
 const CY_TREND = { hausse: ["Haussière", "good"], baisse: ["Baissière", "bad"], mixte: ["Indécise", "mid"] };
 async function cyCoin(app, id) {
   ouTitle("Crypto");
-  app.innerHTML = `<div id="cy_hd" class="an-hd"><p class="loading">Chargement…</p></div>`;
+  app.innerHTML = `<section id="cy_hd" class="card an-hd"><p class="loading">Chargement…</p></section>`;
   let d;
   try { d = await api(`/crypto/fiche/${encodeURIComponent(id)}`); }
   catch (e) { if (!app.isConnected) return; app.innerHTML = `${cyHead()}<section class="card" id="ou_e"></section>`; ouErr($("#ou_e"), e); return; }
   if (!app.isConnected) return;
   document.title = `${d.name} · Finanza`;
-  const t = d.trend || {}, tr = CY_TREND[t.state], row = (k, v, cls = "") => `<div class="an-f"><span>${k}</span><b class="${cls}">${v}</b></div>`, rng = () => state.cyRng || "1a";
+  const t = d.trend || {}, tr = CY_TREND[t.state], row = (k, v, cls = "") => `<div class="an-f"><span>${k}</span><b class="${cls}">${v}</b></div>`, rng = () => state.cyRng || "1j", code = lvCoin(d.symbol);
   const gap = (m) => (m && d.price ? `${cyPx(m)} <small class="${cyCls(d.price / m - 1, 3)}">${anPct((d.price / m - 1) * 100, 0)}</small>` : "—");
-  app.innerHTML = `<div id="cy_hd" class="an-hd"></div><div class="dash" id="ou_grid">
+  app.innerHTML = `<section id="cy_hd" class="card an-hd"></section><div class="dash" id="ou_grid">
     <section class="card" data-k="cy-cours" data-w="8" data-h="5" data-pub><div class="card-h"><h2>Cours</h2><span class="spacer"></span>
       <div class="seg cy-rng" role="group" aria-label="Période">${CY_RANGES.map(([k, l]) => `<button type="button" data-rng="${k}" aria-pressed="${k === rng()}">${l}</button>`).join("")}</div></div><div class="an-chart" id="cy_ch"></div></section>
     <section class="card" data-k="cy-reperes" data-w="4" data-h="5" data-pub><div class="card-h"><h2>Repères</h2>${tr ? `<span class="pill cy-${tr[1]}">${tr[0]}</span>` : ""}</div><div class="an-figs">
+      ${[["7 jours", d.d7], ["30 jours", d.d30], ["1 an", d.y1]].map(([l, v]) => (v == null ? "" : row(l, anPct(v), cyCls(v, 1)))).join("")}
       ${row("Moyenne 50 jours", gap(t.ma50))}${row("Moyenne 200 jours", gap(t.ma200))}${row("Sous son plus haut d'un an", anPct(t.from_high, 0))}${row("Sous son record", d.from_ath == null ? "—" : anPct(d.from_ath, 0))}
-      ${row("Variations par an", t.vol == null ? "—" : `${anNum(t.vol, 0)} %`)}${row("Capitalisation", d.cap ? `${d.rank ? `<small>n° ${d.rank} · </small>` : ""}${anBig(d.cap, d.currency)}` : "—")}${row("Échangé en 24 h", anBig(d.volume, d.currency))}
+      ${row("Variations par an", t.vol == null ? "—" : `${anNum(t.vol, 0)} %`)}${row("Capitalisation", d.cap ? `${d.rank ? `<small>n° ${d.rank}</small> · ` : ""}${anBig(d.cap, d.currency)}` : "—")}${row("Échangé en 24 h", anBig(d.volume, d.currency))}
       ${d.max_supply ? row("Déjà émis", `${anNum(d.supply / d.max_supply * 100, 0)} %`) : ""}</div></section>
     ${d.mine.map((x, i) => `<section class="card" data-k="cy-position${i || ""}" data-w="${x.key ? 8 : 12}" data-pos="${i}"></section>`).join("")}
     ${d.mine.some((x) => x.key) ? `<section class="card" data-k="cy-achat" data-w="4" id="cy_buy"></section>` : ""}</div>`;
   const head = () => {
     $("#cy_hd").innerHTML = `<div class="an-hd-in" data-pub><div class="an-hd-id">${lgIcon("crypto", d.id, d.name)}<div><h1>${esc(d.name)}</h1><span class="muted small">${esc(d.symbol)}</span></div></div>
-      <div class="an-hd-px"><b class="an-price">${cyPx(d.price)}</b><span class="an-chg ${cyCls(d.d1)}">${anPct(d.d1, 2)}</span></div>
+      <div class="an-hd-q"><div class="an-hd-px"><b class="an-price"${lvAt(code, "cx", d.price)}>${cyPx(d.price)}</b><span class="an-chg ${cyCls(d.d1)}"${lvAt(code, "pct2", d.price, d.d1)}>${anPct(d.d1, 2)}</span><small class="muted">sur 24 h</small></div>
+        <div class="lv-s" data-lvs="${esc(code)}"></div></div>
       <div class="an-hd-btn">${d.mine.length ? "" : `<button class="btn ${d.on ? "secondary" : ""} small" type="button" id="cy_fol" aria-pressed="${d.on}">${d.on ? `${shIcon("check")} Suivie` : `${shIcon("plus")} Suivre`}</button>`}</div></div>`;
     const b = $("#cy_fol");
     if (b) b.addEventListener("click", async () => { try { await send(`/crypto/suivi/${encodeURIComponent(d.id)}`, "PUT", { on: !d.on }); d.on = !d.on; head(); toast(d.on ? "Ajoutée à ta liste de suivi." : "Retirée de ta liste de suivi."); } catch (e) { toast(e.message); } });
@@ -118,7 +123,7 @@ async function cyCoin(app, id) {
       const c = await api(`/crypto/cours/${encodeURIComponent(d.id)}?range=${k}`);
       if (!box.isConnected || k !== rng()) return;                      // période changée entre-temps
       if (!c.points.length) { box.innerHTML = `<p class="muted small">Pas de cours.</p>`; return; }
-      fzChart(box, { key: `cy-${d.id}-${k}`, height: window.innerWidth > 760 ? 300 : 240, fmt: cyPx, points: c.points });
+      lvChart(box, code, { key: `cy-${d.id}-${k}`, height: window.innerWidth > 760 ? 430 : 240, fmt: cyPx, points: c.points }, { span: { "1j": 300000, "7j": 3600000 }[k] || 0, daily: k !== "5a" && k in CY_LONG, redo: draw });
     } catch (e) { box.innerHTML = `<p class="muted small">${esc(e.message)}</p>`; }
   };
   app.querySelectorAll("[data-rng]").forEach((b) => b.addEventListener("click", () => {
@@ -136,7 +141,7 @@ async function cyCoin(app, id) {
 /* Ma position : le montant payé se corrige ligne par ligne, et une arrivée se détaille achat par achat */
 async function cyPosition(box, x, d) {
   const facts = (p) => `<div class="card-h"><h2>Ma position</h2><span class="muted small">${esc(x.where)}</span></div>
-    <div class="dm-facts">${ouFact("Valeur", cdMoney(x.value))}${ouFact("Quantité", cyQty(x.qty))}${ouFact("Prix moyen", cyPx(p.pru))}${ouFact("Investi", p.cost == null ? "—" : cdMoney(p.cost))}
+    <div class="dm-facts">${ouFact("Valeur", `<span${lvAt(lvCoin(d.symbol), "sum", x.price, x.value)}>${cdMoney(x.value)}</span>`)}${ouFact("Quantité", cyQty(x.qty))}${ouFact("Prix moyen", cyPx(p.pru))}${ouFact("Investi", p.cost == null ? "—" : cdMoney(p.cost))}
       ${ouFact("Plus-value", p.cost == null ? "—" : `${cdMoney(x.value - p.cost, { sign: true })}<small> ${p.cost ? anPct((x.value - p.cost) / p.cost * 100) : ""}</small>`, p.cost == null ? "" : cyCls(x.value - p.cost))}</div>`;
   if (!x.key) { box.innerHTML = facts(x); return; }
   const url = `/crypto/entrees/${encodeURIComponent(x.key)}`, name = (l) => (l.kind === "depart" ? "Au départ" : l.q < 0 ? "Sortie" : l.auto ? "Arrivée" : "Achat");

@@ -97,6 +97,12 @@ def _origin(a: dict) -> str:
     return hashlib.sha256(f"{x.get('chain')}:{x.get('addr')}:{'' if x else (a.get('exchange') or {}).get('id')}".encode()).hexdigest()[:8]
 
 
+def holes(points: list[dict]) -> bool:
+    """Plus d'une heure sans cours : Yahoo perd parfois la fin de la veille, le temps de la compléter."""
+    at = [dt.datetime.fromisoformat(p["t"][:19]) for p in points]
+    return any((b - a).total_seconds() > 3600 for a, b in zip(at, at[1:]))
+
+
 class Crypto:
     def __init__(self, db, accounts, src, analyse=None):
         self.db, self.acc, self.src, self.ana = db, accounts, src, analyse
@@ -157,13 +163,13 @@ class Crypto:
 
     # --- portefeuille --------------------------------------------------------------------------------------
     def wallet(self) -> dict:
-        book, rows = self._book(), []
+        book, rows, syms = self._book(), [], self.src.coin_symbols()
         for a in self.acc.list():
             for x in (a.get("auto") or {}).get("lines") or []:
                 if x.get("kind") != "crypto" or not (x.get("value") or 0) >= 0.01:
                     continue
                 key = f"{a['id']}:{x['symbol']}"
-                rows.append({"key": key if key in book else None, "id": x["symbol"], "account": a["id"], "where": a["name"], "qty": x["qty"],
+                rows.append({"key": key if key in book else None, "id": x["symbol"], "symbol": syms.get(x["symbol"]), "account": a["id"], "where": a["name"], "qty": x["qty"],
                              "name": (x.get("name") or x["symbol"]).split(" (")[0].split(" · ")[0], "price": x.get("price"), "value": x["value"],
                              "change_pct": x.get("change_pct"), "pru": x.get("pru"), "cost": x.get("cost"), "gain": x.get("gain"),
                              "gain_pct": x.get("gain_pct"), "confirm": summary(book[key])["confirm"] if key in book else 0})
@@ -306,15 +312,22 @@ class Crypto:
             raise ValueError("Période inconnue.")
         cur = self._cur()
         d = self.src.coin(cid, cur)
-        t = self._yahoo(d["symbol"], d["price"])
+        t, out = self._yahoo(d["symbol"], d["price"]), None
         if t:
             try:
-                got = self.ana.chart(t, rng)
+                got = self.ana.chart(t, "24h" if rng == "1j" else rng)
                 if len(got["points"]) > 5:
                     k = self.src.convert(1.0, got["currency"], cur) if got["currency"] != cur else 1.0
-                    return {"currency": cur, "source": "Yahoo Finance", "long": True,
-                            "points": [{"t": p["t"], **{c: p[c] * k for c in "ohlc"}} for p in got["points"]]}
+                    out = {"currency": cur, "source": "Yahoo Finance", "long": True,
+                           "points": [{"t": p["t"], **{c: p[c] * k for c in "ohlc"}} for p in got["points"]]}
+                    if rng != "1j" or not holes(got["points"]):
+                        return out
             except SourceError:
                 pass
-        pts = self.src.coin_history(cid, cur, {"1j": 1, "7j": 7, "1m": 30, "3m": 90}.get(rng, 365))
+        try:
+            pts = self.src.coin_history(cid, cur, {"1j": 1, "7j": 7, "1m": 30, "3m": 90}.get(rng, 365))
+        except SourceError:
+            if out:
+                return out
+            raise
         return {"currency": cur, "source": "CoinGecko", "long": False, "points": [{"t": x, "c": p} for x, p in pts]}

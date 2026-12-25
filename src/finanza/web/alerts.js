@@ -9,7 +9,7 @@ const AL_KINDS = [
   ["fiscal", "days", 7, "jours avant une date"],
   ["objectif", "", 0, "Quand un objectif d'épargne est atteint"],
   ["dca", "", 0, "La veille et le jour d'un achat"],
-  ["avis", "", 0, "Quand l'avis de Finanza change sur une action que tu détiens ou que tu suis"],
+  ["avis", "", 0, "Quand l'avis change sur une action détenue ou suivie, ou qu'elle passe sous ton seuil de sortie"],
 ];
 const alNum = (v) => Number(v).toLocaleString("fr-FR", { maximumFractionDigits: Math.abs(v) < 1 ? 6 : 2 });
 async function alBell() {
