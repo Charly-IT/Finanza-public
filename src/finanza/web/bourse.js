@@ -70,7 +70,7 @@ async function boPlan(pane, data) {
       ${acts ? `<ul class="list cy-l bo-o">${d.orders.map((o) => boOrder(o, d.names)).join("")}</ul>
         <div class="dm-facts">${ouFact("Total avec frais", cdMoney(d.total))}${ouFact("Reste en espèces", cdMoney(d.cash_after))}</div>` : `<p class="empty">${d.deposit ? "Ce montant ne suffit pas encore pour un achat : il attend en espèces." : "Indique le montant que tu veux placer ce mois-ci."}</p>`}
       ${r ? `<p class="muted small">${r.whole ? `${esc(r.name)} : il manque ${cdMoney(r.missing)} pour une action entière.` : `${esc(r.name)} : il manque ${cdMoney(r.missing)} pour que les frais restent raisonnables.`}</p>` : ""}
-      ${d.searching ? `<p class="muted small">Recherche d'actions en cours : le plan se complétera tout seul.</p>` : d.note && d.deposit ? `<p class="muted small">${esc(d.note)}</p>` : ""}
+      ${d.searching ? `<p class="muted small">Recherche d'actions en cours : le plan se complétera tout seul.</p>` : d.note && d.deposit ? `<p class="muted small">${ouTxt(d.note)}</p>` : ""}
       ${m.strict ? `<p class="muted small">${esc(m.text)}</p>` : ""}</section>
     <section class="card" data-k="bo-repartition" data-w="4"><div class="card-h"><h2>Répartition</h2></div>
       <div class="bo-mix" role="img" aria-label="ETF ${pct} %, actions ${100 - pct} %"><i style="width:${pct}%"></i>${now == null ? "" : `<u style="left:${Math.min(100, now)}%"></u>`}</div>

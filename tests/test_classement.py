@@ -53,6 +53,7 @@ def ou(b, mot):
     ("COTISATION CARTE VISA PREMIER", -11, "frais"), ("RETRAIT DAB 14/12 GARE", -50, "retrait"), ("CHEQUE 0001234", -80, "cheque"), ("REMISE CHEQUE 556", 120, "depot"), ("INTERETS CREDITEURS", 3.2, "interets"),
     # virements
     ("VIR SEPA MME LEA BERNARD", -20, "proche"), ("VIR INST JULIEN MOREAU", -15, "proche"), ("VIR INST JULIEN MOREAU RESTO", -15, "restaurant"), ("VIREMENT WERO THEO", 12, "recu"), ("VIR SEPA RECU MME LEA BERNARD", 40, "recu"),
+    ("VIR INST ALEX MARTIN LIVRET A", -200, "epargne"), ("VIR RECU JULIEN MOREAU LDDS", 100, "epargne"), ("VIR SEPA MME LEA PEL", -20, "proche"), ("VIR SEPA LEA BERNARD /MOTIF LOYER LIVRET", -300, "loyer"),
     ("VIR VERS LIVRET A", -100, "epargne"), ("VIREMENT INTERNE", -300, "transfert"), ("VIR SEPA INTERACTIVE BROKERS", -200, "placement"), ("VIR SALAIRE DECEMBRE", 2100, "salaire"),
     ("VIR SEPA CAF DE PARIS", 148, "aide"), ("VIR CPAM REMBOURSEMENT", 16.5, "sante_r"), ("VIR SEPA RECU FRANCE TRAVAIL", 900, "aide"),
     # un achat remboursé revient chez son commerçant

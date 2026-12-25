@@ -141,6 +141,8 @@ def test_plan_du_mois_et_frais():
     assert [o["kind"] for o in p["orders"]] == ["core", "core"] and "Trois mois" in p["orders"][1]["why"][0]          # troisième mois sans action : l'ETF
     p = achat.plan(500, 0, _core(500, 0), [{**OK, "ticker": "ZZZ"}], CALME, f)
     assert len(p["orders"]) == 1 and p["reserve"] is None and "sous ta cible" in p["orders"][0]["why"][0]
+    p = achat.plan(500, 0, _core(500, 0, 717.2), [], CALME, f)
+    assert not p["orders"] and p["note"].startswith("ETF Monde coûte §717.20§ la part")                                # une part vaut plus que l'argent du mois : la raison est dite
     p = achat.plan(500, 0, _core(400, 100), [{**OK, "ticker": "ZZZ"}], CALME, f, pea=False)
     assert {o["where"] for o in p["orders"]} == {"cto"} and p["transfers"] == {"main": 500, "cto": 0} and p["main"] == "cto"
 

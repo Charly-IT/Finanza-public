@@ -173,6 +173,7 @@ _WAYS = tuple((w, re.compile(rf"(?:{rx})\b")) for w, rx in (
 _OWN = re.compile(r"\b(?:cpte a cpte|cpt a cpt|compte a compte|vir(?:ement)? interne|virements? internes?|entre (?:mes |vos |ses )?comptes|internal transfer|between accounts|own account|umbuchung|eigenubertrag|"
                   r"traspaso|giroconto|transferencia interna|transferencia entre contas|eigen rekening)\b")
 _SAVE = re.compile(r"\b(?:livret\w*|ldds?|lep|pel|cel|csl|epargne|savings?|sparkonto|tagesgeld\w*|ahorros?|risparmio|conto deposito|poupanca|spaar\w*)\b")
+_BOOK = re.compile(r"\b(?:livret\w*|ldds?|epargne|savings?|sparkonto|tagesgeld\w*|ahorros?|risparmio|poupanca|spaarrekening)\b")      # les mêmes, sans les sigles qui sont aussi des noms de famille
 _FEE = re.compile(r"(?:commissions?|comm? intervention|frais|agios|f cotis\w*|cotis\w* (?:a une offre|offre|trimestrielle|mensuelle|annuelle|carte|cb|visa|mastercard|gold|premier|compte|bancaire|esprit|globe|jazz|"
                   r"eurocompte|formule|service|pack|convention)|fact sgt\w*|tenue de compte|interets? debiteurs?|abonnement (?:sms|offre|banque)|account fee|monthly fee|fees?|bank charges?|overdraft|kontofuhrung\w*|entgelt\w*|"
                   r"gebuhr\w*|comision\w*|commission[ei]|canone|comissao|manutencao de conta|bankkosten)\b")
@@ -250,7 +251,7 @@ def guess(label: str, amount: float, own: Iterable[frozenset] = (), paid: bool =
             if planned & set(why.split()):                             # payée avec l'argent déjà mis de côté : le budget du mois n'y est pour rien
                 return "prevue"
             if people(who) or _FRIEND.search(s):
-                return look(why, _ACTS) or "proche"                    # « resto », « loyer » : le motif dit mieux que le nom
+                return look(why, _ACTS) or ("epargne" if _BOOK.search(s) else "proche")      # « resto », « loyer » : le motif dit mieux que le nom
             return "epargne" if _SAVE.search(s) else look(f"{who} {why}")
         k = look(s)
         return "energie" if way == "debit" and k == "carburant" else k            # un prélèvement de TotalEnergies : le contrat, pas la pompe
@@ -269,7 +270,7 @@ def guess(label: str, amount: float, own: Iterable[frozenset] = (), paid: bool =
         return "fraispro"
     if way == "vir":
         if people(who) or _FRIEND.search(s):
-            return "recu"
+            return "epargne" if _BOOK.search(s) else "recu"
         return "epargne" if _SAVE.search(s) else "rembours" if look(who) else None
     return look(s)
 

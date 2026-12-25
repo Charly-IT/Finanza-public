@@ -47,7 +47,7 @@ async function plOrders(box, p, title = true) {
   box.innerHTML = `${title ? `<h3 class="cd-h3">Achats du mois</h3>` : ""}${(d.moves || []).length ? `<p class="muted small">À virer : ${d.moves.map((m) => `${esc(m.name)} ${cdMoney(m.amount)}`).join(" · ")}</p>` : ""}
     <ul class="list ou-steps">${d.orders.map((o) => `<li class="${o.done ? "ok" : ""}">${plCheck(o, o.name)}
     <span class="t pl-o">${lgIcon("stock", o.ticker, o.name)}<span><a href="#/analyse/plan">${esc(o.name)}</a><small>${o.auto ? "Achat repéré dans tes comptes" : `${anNum(o.qty, o.qty % 1 ? 4 : 0)} × · ${esc(o.where)}`}</small></span></span><b class="r">${cdMoney(o.amount)}</b></li>`).join("")}</ul>
-    ${d.orders.length ? "" : `<p class="muted small">${esc(d.note)}</p>`}`;
+    ${d.orders.length ? "" : `<p class="muted small">${ouTxt(d.note)}</p>`}`;
   plWire(box, () => plOrders(box, p, title));
   ouGrid(box.closest("main") || document);
 }

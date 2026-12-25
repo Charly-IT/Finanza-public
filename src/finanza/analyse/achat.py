@@ -199,6 +199,8 @@ def plan(deposit: float, cash: float, core: dict, cands: list[dict], md: dict, f
     after = round(max(0.0, left["pea"]) + max(0.0, left["cto"]), 2)
     if not chosen and to_sat > 0 and pool >= 1:
         note = "Aucune action ne convient ce mois-ci : leur part attend en espèces. Si rien ne se présente en trois mois, elle part sur l'ETF."
+    elif after >= 1 and not orders and core.get("price"):
+        note = f"{core.get('name') or core['ticker']} coûte {_money(core['price'])} la part : l'argent du mois attend en espèces et s'ajoute au prochain versement."
     elif after >= 1:
         note = "Le reste attend en espèces et s'ajoute au prochain versement."
     other = round(to_sat, 2) if pea and any(o["where"] == "cto" for o in orders) else 0.0

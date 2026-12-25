@@ -48,19 +48,25 @@ Pour enlever Finanza : **Désinstaller Finanza**, dans son dossier, ou la liste 
 - **Personnalisable de A à Z** : pages, cartes déplaçables et redimensionnables, thèmes, règles de calcul, sources de données au choix.
 - **Partout** : la même interface sur ordinateur et sur téléphone, avec un verrou (code, Windows Hello).
 
-| Budget | Projection |
+| Plan du mois | Budget |
 | --- | --- |
-| ![Budget](docs/budget.png) | ![Projection](docs/projection.png) |
+| ![Plan du mois](docs/plan.png) | ![Budget](docs/budget.png) |
 
-| Réglages | Sur téléphone |
+| Projection | Réglages |
 | --- | --- |
-| ![Réglages](docs/reglages.png) | <img src="docs/mobile.png" alt="Sur téléphone" width="260"> |
+| ![Projection](docs/projection.png) | ![Réglages](docs/reglages.png) |
+
+<img src="docs/mobile.png" alt="Sur téléphone" width="260">
 
 ### Sources de données
 
-Toutes gratuites et sans compte, activées d'office, à couper une par une dans Réglages › Sources de données : Yahoo Finance (bourse, cours en direct), CoinGecko (crypto), Frankfurter (taux de change),
-mempool.space, Blockscout et Solana (adresses publiques), Alternative.me (sentiment crypto), Eurostat (inflation), BCE (taux directeurs), Google Actualités (veille).
-Tes montants ne sont jamais envoyés.
+Toutes gratuites et sans compte. Elles se coupent une par une dans Réglages › Sources de données, où tu vois ce que chacune reçoit. Tes montants ne sont jamais envoyés.
+
+- **Bourse** : Yahoo Finance, Nasdaq et Forex Factory (agenda de la semaine).
+- **Crypto** : CoinGecko, Alternative.me (sentiment du marché), Hyperliquid (simulateur en argent fictif, à activer).
+- **Adresses publiques** : mempool.space (Bitcoin), Blockscout (Ethereum), Solana, nœuds publics de sept réseaux compatibles Ethereum, litecoinspace.org (Litecoin), Koios (Cardano).
+- **Économie** : Banque centrale européenne, Eurostat, Trésor américain, Frankfurter (taux de change).
+- **Actualités et logos** : Google Actualités ; Financial Modeling Prep, CoinGecko et Parqet.
 
 ## Essayer (développeurs)
 
@@ -77,7 +83,7 @@ Le script met la version à jour partout, vérifie, puis envoie l'étiquette : G
 
 ## Signaler un problème
 
-Dans Finanza : **Signaler un problème**, en bas du menu. Le rapport ne contient ni montant ni nom, et tu le relis avant de le publier.
+Dans Finanza : **Support**, en bas du menu. Le rapport ne contient ni montant ni nom, et tu le relis avant de le publier.
 Ou directement sur [GitHub](https://github.com/Charly-IT/Finanza-public/issues).
 
 ## Principes

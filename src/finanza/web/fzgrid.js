@@ -105,8 +105,17 @@ async function fzgApply(root = document.getElementById("app")) {
        prévues l'une sous l'autre au bout de la rangée se partagent cette même hauteur. */
     for (let i = 0; i < placed.length;) {
       let j = i, used = 0;
+      const wide = (x, span) => { x.span = span; x.c.style.gridColumn = `span ${span}`; };
+      if (cols === 6) {                  // écran moyen : quatre chiffres clés vont deux par deux, au lieu de trois et un seul étiré
+        let n = i;
+        while (n < placed.length && placed[n].span === 2 && (placed[n].c.dataset.type || "").startsWith("s-")) n++;
+        if (n - i === 4) placed.slice(i, n).forEach((x) => wide(x, 3));
+      }
       while (j < placed.length && used + placed[j].span <= cols) used += placed[j++].span;
       if (j === i) j = i + 1;
+      if (cols === 6 && used && used < cols && (i || j < placed.length)) {       // les largeurs arrondies laissent un vide au bout : la dernière carte le prend
+        wide(placed[j - 1], placed[j - 1].span + cols - used); used = cols;
+      }
       const row = placed.slice(i, j), tall = Math.max(...row.map((x) => x.base));
       // cartes courtes d'un côté de la rangée (à droite, ou à gauche) : celles qui suivent se rangent dessous
       let t = row.length, k = 0;
