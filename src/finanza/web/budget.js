@@ -26,10 +26,9 @@ async function buRender(app, r) {
   const tab = BU_TABS.some(([k]) => k === r.tab) ? r.tab : "operations";
   $("#sh-title").textContent = "Budget";
   document.title = "Budget · Finanza";
-  app.innerHTML = `<div class="topline"><h1>Budget</h1></div>
+  const pane = toolFrame(app, "bu_pane", `<div class="topline"><h1>Budget</h1></div>
     <nav class="seg" role="tablist">${BU_TABS.map(([k, l]) => `<a href="#/budget/${k}" role="tab" aria-selected="${k === tab}">${l}</a>`).join("")}</nav>
-    <div id="bu_pane" class="set-pane"></div>`;
-  const pane = $("#bu_pane");
+    <div id="bu_pane" class="set-pane"></div>`);
   await buLoadCats();
   if (!pane.isConnected) return;
   if (tab === "abonnements") return buSubs(pane);

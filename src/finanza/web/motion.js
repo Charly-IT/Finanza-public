@@ -24,7 +24,10 @@ function fxSeg(seg) {
   pill.style.opacity = "1";
   pill.dataset.set = "1";
   FX_SEG[key] = box;
-  if (on.scrollIntoView && seg.scrollWidth > seg.clientWidth) on.scrollIntoView({ block: "nearest", inline: "center", behavior: FX_OFF ? "auto" : "smooth" });
+  // barre plus large que l'écran : elle glisse une fois jusqu'à l'onglet choisi. Jamais la page, ni la position donnée au doigt
+  const at = `${box.x}:${seg.clientWidth}`;
+  if (seg.scrollWidth > seg.clientWidth && seg.dataset.at !== at) seg.scrollTo({ left: box.x - (seg.clientWidth - box.w) / 2, behavior: FX_OFF || FX.calm ? "instant" : "smooth" });
+  seg.dataset.at = at;
 }
 
 /* Chiffres clés : se déroulent de 0 à leur valeur à la première apparition (pas quand les montants sont masqués) */

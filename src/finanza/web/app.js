@@ -238,6 +238,15 @@ function freshApp(nav) {
   fxWatch(app); fzgWatch(app);
   return app;
 }
+/* Le cadre d'un outil (titre, onglets) et la place de son contenu. Quand la page se met à jour toute seule, l'ancien contenu reste affiché
+   jusqu'à ce que le nouveau soit prêt : elle ne se vide pas, et la lecture garde sa place. */
+function toolFrame(app, id, html) {
+  const old = FX.calm ? app.querySelector(`#${id}`) : null, kept = old ? [...old.childNodes] : [];
+  app.innerHTML = html;
+  const pane = app.querySelector(`#${id}`);
+  if (kept.length) pane.replaceChildren(...kept);
+  return pane;
+}
 async function render(nav = false) {
   const app = freshApp(nav);
   if (nav && VER.next && !document.querySelector(".gd-back")) return verGo(true);       // une nouvelle version attend : changer de page est le bon moment
@@ -281,13 +290,14 @@ async function liveDraw() {
   if (!LIVE.due || LIVE.busy || LIVE.typed || VER.next || FZG.edit || document.visibilityState !== "visible" || Date.now() - LIVE.touch < 5000
     || document.querySelector(".gd-back, .sheet.open, #lock") || /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName)) return;
   LIVE.due = false; LIVE.busy = FX.calm = true; LIVE.day = cdToday();
+  if (window.scrollY) document.body.style.minHeight = `${document.documentElement.scrollHeight}px`;       // plus courte un instant, la page remonterait
   try {
     const [pages, tools] = await Promise.all([api("/pages"), api("/outils")]);
     if (JSON.stringify([pages, tools]) !== JSON.stringify([state.pages, state.tools])) { state.pages = pages; state.tools = tools; shBuild(); shHighlight(route().name); }
     const r = route(), p = pages.find((x) => x.id === r.pid);
     if (p) await cdLive($("#app"), p); else if (r.pid || LIVE_TOOLS.includes(r.tool)) await render();
   } catch { /* serveur arrêté ou verrouillé : au prochain passage */ }
-  setTimeout(() => { LIVE.busy = FX.calm = false; }, 400);
+  setTimeout(() => { LIVE.busy = FX.calm = false; document.body.style.minHeight = ""; }, 400);
 }
 async function livePoll() {
   if (document.visibilityState !== "visible" || document.getElementById("lock")) return;

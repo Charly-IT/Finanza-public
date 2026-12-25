@@ -17,9 +17,8 @@ async function cyRender(app, r) {
   await cdProfile();
   if (!CY_TABS.some(([k]) => k === tab)) return cyCoin(app, tab);
   ouTitle("Crypto");
-  app.innerHTML = `${cyHead()}<nav class="seg" role="tablist">${CY_TABS.map(([k, l]) => `<a href="#/crypto/${k}" role="tab" aria-selected="${k === tab}">${l}</a>`).join("")}</nav>
-    <div id="cy_pane"><p class="loading">Chargement…</p></div>`;
-  const pane = $("#cy_pane");
+  const pane = toolFrame(app, "cy_pane", `${cyHead()}<nav class="seg" role="tablist">${CY_TABS.map(([k, l]) => `<a href="#/crypto/${k}" role="tab" aria-selected="${k === tab}">${l}</a>`).join("")}</nav>
+    <div id="cy_pane"><p class="loading">Chargement…</p></div>`);
   try { await { portefeuille: cyWallet, marche: cyMarket, simulateur: cySimu }[tab](pane); }
   catch (e) { if (!pane.isConnected) return; pane.innerHTML = `<section class="card" id="ou_e"></section>`; ouErr($("#ou_e"), e); }
 }
@@ -90,7 +89,7 @@ async function cyMarket(pane) {
 const CY_TREND = { hausse: ["Haussière", "good"], baisse: ["Baissière", "bad"], mixte: ["Indécise", "mid"] };
 async function cyCoin(app, id) {
   ouTitle("Crypto");
-  app.innerHTML = `<section id="cy_hd" class="card an-hd"><p class="loading">Chargement…</p></section>`;
+  if (!FX.calm || !app.querySelector("#cy_hd")) app.innerHTML = `<section id="cy_hd" class="card an-hd"><p class="loading">Chargement…</p></section>`;
   let d;
   try { d = await api(`/crypto/fiche/${encodeURIComponent(id)}`); }
   catch (e) { if (!app.isConnected) return; app.innerHTML = `${cyHead()}<section class="card" id="ou_e"></section>`; ouErr($("#ou_e"), e); return; }

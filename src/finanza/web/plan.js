@@ -14,10 +14,10 @@ async function plRender(app, r) {
   ouTitle("Plan du mois");
   await cdProfile();
   if (!app.isConnected) return;
-  app.innerHTML = `<div class="topline"><h1>Plan du mois</h1><span class="spacer"></span>${tab === "planifiees" ? ouAct("pl_new", "Ajouter une dépense") : ""}</div>
+  const pane = toolFrame(app, "pl_pane", `<div class="topline"><h1>Plan du mois</h1><span class="spacer"></span>${tab === "planifiees" ? ouAct("pl_new", "Ajouter une dépense") : ""}</div>
     <nav class="seg" role="tablist">${PL_TABS.map(([k, l]) => `<a href="#/plan${k === "mois" ? "" : `/${k}`}" role="tab" aria-selected="${k === tab}">${l}</a>`).join("")}</nav>
-    <div id="pl_pane" class="set-pane"></div>`;
-  return ({ suite: plNext, planifiees: plPlanned, revenus: plSettings }[tab] || plMonth)($("#pl_pane"));
+    <div id="pl_pane" class="set-pane"></div>`);
+  return ({ suite: plNext, planifiees: plPlanned, revenus: plSettings }[tab] || plMonth)(pane);
 }
 
 /* ================= Ce mois-ci ================= */
