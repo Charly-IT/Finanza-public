@@ -23,20 +23,22 @@ Pour enlever Finanza : **Désinstaller Finanza**, dans son dossier, ou la liste 
 
 - **Patrimoine** : tes comptes (courant, livrets, assurance vie, PEA, crypto, emprunts…), leur évolution et leur répartition.
 - **Connexions** : banque (Enable Banking, accès agréé DSP2, gratuit pour tes propres comptes), export du courtier, plateformes crypto
-  (Binance, Coinbase, Kraken, Bitpanda, OKX, KuCoin, Bitstamp) avec une clé en lecture seule, relevés importés tout seuls depuis ton dossier Téléchargements.
+  (Binance, Coinbase, Kraken, Bitpanda, OKX, KuCoin, Bitstamp), Finary et Interactive Brokers en lecture seule, relevés importés tout seuls depuis ton dossier Téléchargements.
   Jamais d'identifiant de banque, jamais d'ordre ni de virement.
 - **Bourse et crypto** : note tes titres et leur prix de revient, ou une adresse publique (Bitcoin, Ethereum, Solana, Base, Arbitrum, Polygon, BNB Chain, Litecoin, Cardano…) : la valeur et les plus-values se calculent seules.
+- **Cours en direct** : actions, fonds, indices et cryptos, sans clé. Chaque action détenue a son seuil de sortie, avec une alerte quand le cours passe dessous.
 - **Budget** : importe le relevé de ta banque (CSV, Excel, OFX ou QIF, colonnes reconnues dans sept langues), classe tes dépenses par catégorie avec des règles automatiques, fixe un budget par catégorie.
 - **Objectifs** : un montant, une date, les comptes qui y servent ; Finanza calcule l'effort mensuel.
-- **Projection** : ton patrimoine dans 5 à 40 ans, avec tes versements, tes rendements, l'inflation et les impôts de ton pays.
+- **Projection** : ton patrimoine dans 5 à 40 ans, compte par compte, d'après ton plan du mois, tes rendements, l'inflation et les impôts de ton pays, avec des « Et si… ».
 - **Analyse d'actions** : un avis net (Investir, Attendre, Ne pas investir) sur n'importe quelle action, avec le passé, le présent et l'avenir de la société, l'avis des analystes et le cours. Liste de suivi tenue à jour.
 - **Face à un ETF Monde** : tes placements comparés au même argent placé aux mêmes dates dans un ETF MSCI World.
-- **Plan du mois** : combien mettre de côté et où (coussin, objectifs, placements) ; une ligne se coche quand le virement apparaît dans tes comptes.
+- **Plan du mois** : ta paye repérée et répartie entre charges, dépenses planifiées, coussin, objectifs et placements ; une ligne se coche quand le virement apparaît dans tes comptes.
+- **Idées et plan d'achat** : une recherche quotidienne parmi les grandes sociétés américaines et européennes, et ton budget du mois réparti, frais compris.
 - **Et si j'achète ?** : poids, frais, impôt et pire chute passée d'un achat envisagé, avant de passer l'ordre.
-- **Impôts** : calendrier fiscal de 11 pays, rappels, et comparaison des enveloppes (PEA ou compte-titres, ISA, CELI, Roth IRA…).
+- **Impôts** : calendrier fiscal de 11 pays, rappels, ventes et dividendes rangés par case de la déclaration, et comparaison des enveloppes (PEA ou compte-titres, ISA, CELI, Roth IRA…).
 - **Fiches de paye** : lues en PDF sur ton PC, pour la France et 13 autres pays, toutes seules si tu le souhaites.
 - **Veille** : l'actualité de tes sociétés et de l'économie, résumée chaque matin par une **IA locale** facultative (Ollama) que Finanza installe et règle.
-- **Facultatif** : marché crypto, achats réguliers (DCA) avec simulateur, notifications sur le téléphone.
+- **Facultatif** : marché crypto, simulateur en argent fictif, achats réguliers (DCA), comparaison de villes pour s'expatrier, notifications sur le téléphone.
 - **Compte Finanza**, facultatif : tes comptes, tes analyses et tes réglages reviennent sur un autre PC, sans rien reconnecter. Tout est chiffré sur ton ordinateur avant de partir ; le serveur ne peut rien lire.
 - **Plusieurs PC sans compte** : synchronisation par un dossier partagé, chiffrée avec ta phrase secrète.
 - **Ton pays** : taux de l'épargne réglementée, fiscalité des gains et inflation de ton pays ; rendements calculés automatiquement d'après les marchés.
@@ -56,7 +58,7 @@ Pour enlever Finanza : **Désinstaller Finanza**, dans son dossier, ou la liste 
 
 ### Sources de données
 
-Toutes gratuites et sans compte, activées d'office, à couper une par une dans Réglages › Sources de données : Yahoo Finance (bourse), CoinGecko (crypto), Frankfurter (taux de change),
+Toutes gratuites et sans compte, activées d'office, à couper une par une dans Réglages › Sources de données : Yahoo Finance (bourse, cours en direct), CoinGecko (crypto), Frankfurter (taux de change),
 mempool.space, Blockscout et Solana (adresses publiques), Alternative.me (sentiment crypto), Eurostat (inflation), BCE (taux directeurs), Google Actualités (veille).
 Tes montants ne sont jamais envoyés.
 

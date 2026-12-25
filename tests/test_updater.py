@@ -46,6 +46,25 @@ def test_install_refused_outside_installed_version(tmp_path, monkeypatch):
         u.install()
 
 
+def test_un_autre_lanceur_pose_la_version(tmp_path, monkeypatch):
+    """Finanza lancé autrement que par l'installateur : le lanceur reçoit la version publiée, quand personne ne s'en sert."""
+    monkeypatch.delenv("FINANZA_INSTALLED", raising=False)
+    posees, u = [], up.Updater(Database(tmp_path / "u.db"), get=lambda url: REL)
+    monkeypatch.setattr(up, "POSE", posees.append)
+    st = u.status()
+    assert st["can_install"] and st["quiet"] and not u.tick() and not posees               # quelqu'un vient de s'en servir
+    u.last_use = 0
+    assert u.tick() and posees == ["9.1.0"]
+    u.job = {}
+    assert not u.tick() and posees == ["9.1.0"] and not u.status()["quiet"]                  # elle n'a pas démarré : pas de nouvel essai avant trois jours
+
+    def refus(v):
+        raise ValueError("Bibliothèque manquante.")
+    monkeypatch.setattr(up, "POSE", refus)
+    u._install()
+    assert u.job == {"step": "error", "error": "Bibliothèque manquante."}
+
+
 # ---------- installation en arrière-plan ----------
 class Fini:
     """Un installateur qui a terminé."""

@@ -33,6 +33,7 @@ UA = {"User-Agent": "Finanza-updater", "Accept": "application/vnd.github+json"}
 
 MOTEUR = Path(__file__).resolve().parents[2]      # tout ce que l'installateur pose, sauf Finanza.exe : Python, icônes, langue.txt, ia.txt
 RELAIS: Optional[Callable] = None                 # donné par le lanceur : arrête le serveur proprement, puis passe la main ou s'efface
+POSE: Optional[Callable[[str], None]] = None      # donné par un autre lanceur que celui de Windows : pose lui-même la version publiée et redémarre
 COURANT: Optional["Updater"] = None               # celui de l'app en marche, pour le lanceur
 
 
@@ -119,7 +120,7 @@ class Updater:
                 if info is None:
                     return {"current": __version__, "available": False, "error": err, "can_install": False, "auto": self.auto(), "job": self.job}
         avail = newer(info.get("version") or "")
-        can = avail and installed() and bool(info.get("setup") and info["setup"].get("sha256"))
+        can = avail and (POSE is not None or installed() and bool(info.get("setup") and info["setup"].get("sha256")))
         return {"current": __version__, "latest": info.get("version"), "available": avail, "auto": self.auto(), "notes": info.get("notes"),
                 "url": info.get("url"), "published": info.get("published"), "error": err, "can_install": can, "job": self.job,
                 "quiet": can and self.auto() and not self._failed(info.get("version"))}      # rien à signaler : elle s'installera seule
@@ -215,6 +216,14 @@ class Updater:
         self._setup(ready["file"], "/CLOSEAPPLICATIONS", f"/RELANCE={after}")
         return "arret"
 
+    def _pose(self, v: str) -> bool:
+        """Un autre lanceur s'en charge ; s'il refuse, cette version continue."""
+        with self.db.lock:
+            self.db.kv_set("update_started", {"to": v, "at": time.time()})
+        self.job = {"step": "install"}
+        POSE(v)
+        return True
+
     def _go(self, how: str) -> None:
         """Ce processus a fini son travail : il s'arrête, sans couper une tâche de fond ni une page en train de lire.
         On n'en revient que si la nouvelle version ne se charge pas : l'ancienne continue alors comme si de rien n'était."""
@@ -229,9 +238,17 @@ class Updater:
 
     def tick(self) -> bool:
         """Tâche de fond : prépare la nouvelle version dès sa sortie, la pose quand Finanza ne sert à personne."""
+        idle = time.time() - self.last_use
+        if POSE is not None and self.auto() and time.time() >= self._retry and idle >= IDLE_S and not self.busy() and not self._one.locked():
+            with self._one:
+                st = self.status()
+                try:
+                    return st["available"] and not self._failed(st["latest"]) and self._pose(st["latest"])
+                except Exception:
+                    self.job, self._retry = {}, time.time() + 3600
+                    raise
         if not installed() or self._one.locked():
             return False
-        idle = time.time() - self.last_use
         if on_disk() != __version__:                                   # posée par un autre Finanza ouvert sur ce PC
             if idle > 60:
                 self._go("relais")
@@ -271,7 +288,7 @@ class Updater:
         st = self.status(force=True)
         if not st["available"]:
             raise ValueError("Tu as déjà la dernière version.")
-        if not installed():
+        if not installed() and POSE is None:
             raise ValueError("Mise à jour automatique réservée à la version installée : télécharge la nouvelle version sur GitHub.")
         if not self._one.locked():
             self.job = {"step": "download", "pct": 0}
@@ -281,6 +298,9 @@ class Updater:
     def _install(self) -> None:
         with self._one:
             try:
+                if POSE is not None:
+                    self._pose(self.status()["latest"])
+                    return
                 ready = self.prepare()
                 how = self.apply(ready, "fenetre" if fenetres.ouvertes(self.data) else "fond") if ready else ""
                 if how:

@@ -2,6 +2,38 @@
    Une entrée par version qui apporte quelque chose, la plus récente d'abord. Une version de corrections n'en a pas : rien ne s'ouvre.
    Une entrée : v, deux dessins (NV_ART) avec leur légende, un bouton facultatif, et des parties de trois points, tous vrais et courts. */
 const NV = [
+  { v: "2.0.0", art: [["mois", "Plan du mois"], ["vif", "Cours en direct"]], go: ["#/plan", "Voir le plan du mois"], parts: [
+    { cat: "Plan du mois", t: "Ta paye, répartie dès qu'elle arrive",
+      p: "Finanza repère ta paye, garde ce qu'il faut pour tes charges et tes dépenses prévues, puis te dit ce que tu peux épargner et placer.",
+      l: [["cal", "Dépenses planifiées", "Assurance, vacances, cadeaux : chaque paye met sa part de côté."],
+        ["sync", "Abonnements repérés", "Une alerte te prévient quand un prix augmente."],
+        ["list", "Bilan de la semaine", "Le dimanche soir : ce que tu as dépensé et ce qu'il reste."]] },
+    { cat: "Placements", t: "Les cours en direct",
+      p: "Actions, fonds, indices et cryptos évoluent sous tes yeux, sans clé ni abonnement.",
+      l: [["trend", "La séance du jour", "Chaque fiche a sa courbe d'un jour et de cinq jours."],
+        ["bell", "Seuil de sortie", "Calculé pour chaque action que tu détiens, avec une alerte s'il est atteint."],
+        ["news", "Actualités et dividendes", "Les nouvelles de la société et la date de détachement, sur sa fiche."]] },
+    { cat: "Analyse", t: "Des idées et un plan d'achat à toi",
+      p: "Chaque jour, Finanza passe en revue les grandes sociétés américaines et européennes et te montre les mieux notées.",
+      l: [["wallet", "Plan d'achat", "Ton budget du mois, réparti entre tes fonds et tes actions, frais compris."],
+        ["coins", "Crypto", "Prix moyen de chaque portefeuille, marché, et un simulateur en argent fictif."],
+        ["bank", "Finary et Interactive Brokers", "Reliés en lecture seule, ces comptes se tiennent à jour tout seuls."]] },
+    { cat: "Compte", t: "Tes données te suivent d'un appareil à l'autre",
+      p: "Avec un compte Finanza, facultatif, tu retrouves tout en te connectant, sans rien relier de nouveau.",
+      l: [["shield", "Chiffrées sur ton ordinateur", "Le serveur garde un paquet fermé qu'il ne peut pas lire."],
+        ["device", "Plusieurs appareils", "Ce que tu changes sur l'un arrive sur l'autre."],
+        ["lock", "Code de secours", "Il rouvre ton compte si tu oublies ton mot de passe."]] },
+    { cat: "Projection", t: "Une projection qui suit ton plan",
+      p: "Chaque compte avance à son rythme, avec tes versements, l'inflation et les impôts de ton pays.",
+      l: [["target", "Dates clés", "Le mois où tu atteins ton coussin, un palier ou un objectif."],
+        ["globe", "Expatriation", "Le reste à vivre comparé entre plusieurs villes, loyer et impôts compris."],
+        ["receipt", "Impôts", "Tes ventes et tes dividendes, rangés par case de la déclaration."]] },
+    { up: true, cat: "Partout", t: "Plus complet, et toujours à ta main",
+      p: "De nouvelles cartes pour l'Accueil, l'Épargne, les Placements et les Dépenses, à poser où tu veux.",
+      l: [["image", "Photo de fond", "Le thème Verre accepte la photo de ton choix."],
+        ["book", "Fiches de paye", "L'original reste sur ton PC et se rouvre d'un clic."],
+        ["check", "À faire", "Ta liste et tes charges fixes, sur la page de ton choix."]] },
+  ] },
   { v: "1.16.0", art: [["reg", "Réglages sur une page"], ["rel", "Relevés de banque"]], go: ["#/reglages", "Ouvrir les réglages"], parts: [
     { cat: "Réglages", t: "Tous les réglages sur une seule page",
       p: "Ce qui change souvent se règle sur place. Le reste affiche sa valeur du moment et s'ouvre d'un clic.",
@@ -45,6 +77,13 @@ const NV = [
 
 /* Les dessins, aux couleurs du thème (220 × 128) */
 const NV_ART = {
+  mois: `<rect class="nv-c0" x="30" y="8" width="138" height="88" rx="11"/><rect class="nv-c1" x="44" y="20" width="138" height="92" rx="11"/><rect class="nv-f" x="56" y="31" width="13" height="13" rx="4"/><rect class="nv-t2" x="75" y="35" width="32" height="5" rx="2.5"/>
+    <path class="nv-ok" d="m57 59 2.5 2.5 4-5m-6.5 21 2.5 2.5 4-5m-6.5 21 2.5 2.5 4-5"/><rect class="nv-t1" x="70" y="57" width="62" height="5" rx="2.5"/><rect class="nv-t2" x="70" y="76" width="44" height="5" rx="2.5"/><rect class="nv-t1" x="70" y="95" width="54" height="5" rx="2.5"/>
+    <circle class="nv-bd" cx="182" cy="106" r="19"/><path class="nv-ok" d="m177.5 106.3 3.2 3.2 6-6.3"/>`,
+  vif: `<rect class="nv-c0" x="30" y="8" width="138" height="88" rx="11"/><rect class="nv-c1" x="44" y="20" width="138" height="92" rx="11"/><rect class="nv-f" x="56" y="31" width="13" height="13" rx="4"/><rect class="nv-t2" x="75" y="35" width="32" height="5" rx="2.5"/>
+    <path class="nv-ar" d="M56 98V88C70 85 78 91 92 79S114 76 128 65 142 60 154 48V98Z"/><path class="nv-li" pathLength="1" d="M56 88C70 85 78 91 92 79S114 76 128 65 142 60 154 48"/>
+    <circle class="nv-f" cx="154" cy="48" r="3.6"/><path class="nv-ic" d="M161 41a10 10 0 0 1 0 14M147 41a10 10 0 0 0 0 14M166 36a17 17 0 0 1 0 24"/>
+    <circle class="nv-bd" cx="182" cy="106" r="19"/><path class="nv-ok" d="M172 106h4.5l3-7 5 14 3-7h4.5"/>`,
   rel: `<rect class="nv-c0" x="30" y="8" width="138" height="88" rx="11"/><rect class="nv-c1" x="44" y="20" width="138" height="92" rx="11"/><rect class="nv-f" x="56" y="31" width="13" height="13" rx="4"/><rect class="nv-t1" x="56" y="52" width="54" height="5" rx="2.5"/><rect class="nv-t2" x="137" y="52" width="33" height="5" rx="2.5"/><rect class="nv-t1" x="56" y="65" width="54" height="5" rx="2.5"/><rect class="nv-t2" x="137" y="65" width="33" height="5" rx="2.5"/><rect class="nv-t1" x="56" y="78" width="54" height="5" rx="2.5"/><rect class="nv-t2" x="137" y="78" width="33" height="5" rx="2.5"/><rect class="nv-t1" x="56" y="91" width="54" height="5" rx="2.5"/><rect class="nv-t2" x="137" y="91" width="33" height="5" rx="2.5"/><circle class="nv-bd" cx="182" cy="106" r="19"/><path class="nv-ok" d="M182 98v13m-5-5 5 5 5-5"/>`,
   reg: `<rect class="nv-c1" x="34" y="12" width="152" height="100" rx="11"/>${[26, 46, 66, 86].map((y, i) => `<rect class="${i % 2 ? "nv-t2" : "nv-f"}" x="48" y="${y}" width="12" height="12" rx="4"/><rect class="nv-t1" x="67" y="${y + 3.5}" width="${[42, 52, 36, 46][i]}" height="5" rx="2.5"/>${i === 1
     ? `<rect class="nv-f" x="150" y="${y}" width="22" height="12" rx="6"/><circle class="nv-c1" cx="166" cy="${y + 6}" r="4"/>`

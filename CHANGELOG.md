@@ -2,6 +2,28 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
+## 2.0.0
+
+Plan du mois, cours en direct, projection complète et compte Finanza chiffré : tout dans une seule app.
+
+- **Plan du mois** : Finanza repère ta paye et la répartit entre tes charges, ton budget de vie, tes dépenses prévues, ton épargne et tes placements. Une ligne se coche quand le virement apparaît. Salaires à venir, prime et charges partagées compris.
+- **Dépenses planifiées** : un montant, une date ; chaque paye met sa part de côté, et les dépenses annuelles repartent seules.
+- **Abonnements et charges fixes** : repérés dans tes opérations, avec une alerte quand un prix augmente. Un bilan de la semaine arrive le dimanche soir.
+- **Cours en direct** : actions, fonds, indices et cryptos, sans clé. Chaque fiche a sa courbe d'une séance et de cinq jours.
+- **Ta ligne sur chaque fiche** : ta position, un seuil de sortie, l'impôt estimé d'une vente, et une alerte quand le cours passe sous le seuil. Les actualités de la société, le PER, le dividende et sa date de détachement y sont aussi.
+- **Idées et plan d'achat** : une recherche quotidienne parmi les grandes sociétés américaines et européennes, et ton budget du mois réparti entre tes fonds et tes actions, frais compris.
+- **Crypto** : prix moyen de chaque portefeuille, fiche de chaque crypto, marché, et un simulateur en argent fictif.
+- **Finary et Interactive Brokers** : tes comptes se tiennent à jour tout seuls, en lecture seule. Un compte déjà relié à ta banque n'est pas compté deux fois.
+- **Compte Finanza** : tes comptes, tes analyses et tes réglages te suivent d'un appareil à l'autre, chiffrés sur ton ordinateur avant de partir. Un code de secours rouvre ton compte si tu oublies ton mot de passe.
+- **Projection** : elle suit ton plan du mois, compte par compte, avec les dates clés et des « Et si… ».
+- **Expatriation**, facultatif : le reste à vivre comparé entre plusieurs villes, impôts et loyer compris.
+- **Impôts** : tes ventes et tes dividendes rangés par case de la déclaration, un prix de revient calculé selon la règle de ton pays, et la prime d'activité estimée pour la France.
+- **Épargne** : mouvements, rendement, solde de fin de mois et liste à faire, en cartes à poser où tu veux.
+- **Fiches de paye** : l'original reste sur ton PC et se rouvre d'un bouton.
+- **Thème Verre** : la photo de fond de ton choix.
+- **Alertes** : liaison à refaire, cryptos reçues ou sorties, avis qui change sur un titre détenu, seuil de sortie atteint.
+- **Corrigé** : variation du jour des titres européens, heures des courbes d'une séance, impôt d'un PEA dans « Et si j'achète ? », cartes impossibles à ajouter, retrait d'un livret pris pour un virement.
+
 ## 1.16.0
 
 Réglages sur une seule page, relevés de banque en CSV, Excel, OFX ou QIF.
