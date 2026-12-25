@@ -269,14 +269,14 @@ class LocalAI:
         return (key if key == key2 else None, group) if group == group2 else (None, None)
 
     def categorize(self, budget, limit: int = 12) -> int:
-        """Classe les dépenses que rien n'a su reconnaître, une question par commerçant. Un doute reste sans catégorie ; un commerçant déjà
-        essayé n'est pas redemandé."""
+        """Classe les dépenses que rien n'a su reconnaître, une question par commerçant. Un doute les laisse où elles sont ; un commerçant
+        déjà essayé n'est pas redemandé."""
         if not self.usable():
             return 0
         tried, lot = set(self.db.kv_get("ia_tried", None) or []), {}
-        for t in budget._tx():
+        for t in budget.unknown():
             m = merchant(t["label"]) or t["label"]
-            if not t.get("cat") and t["amount"] < 0 and m not in tried and (m in lot or len(lot) < limit):
+            if m not in tried and (m in lot or len(lot) < limit):
                 lot.setdefault(m, t["label"])
         cats = budget.categories()
         if not lot or not cats:
@@ -293,9 +293,10 @@ class LocalAI:
                 pick[m] = c["id"]
         n = 0
         with self.db.lock:
-            for t in (txs := budget._tx()):                 # relu : l'utilisateur a pu classer pendant ce temps
+            free = {t["id"] for t in budget.unknown()}      # relu : l'utilisateur a pu classer pendant ce temps
+            for t in (txs := budget._tx()):
                 m = merchant(t["label"]) or t["label"]
-                if m in pick and not t.get("cat") and t["amount"] < 0 and (c := budget._real(pick[m])):
+                if t["id"] in free and m in pick and (c := budget._real(pick[m])):
                     t["cat"], t["ia"] = c, True
                     n += 1
             self.db.kv_set("tx", txs)

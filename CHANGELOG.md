@@ -2,7 +2,7 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
-## 2.1.0
+## 2.1.1
 
 Plan du mois, cours en direct, catégories précises, projection complète et compte Finanza chiffré : tout dans une seule app.
 

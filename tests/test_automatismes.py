@@ -278,6 +278,22 @@ def test_ia_locale(tmp_path, monkeypatch):
     assert sum("BIOVRAC" in (b or {}).get("prompt", "") for _, b in http.sent) == 2                   # la question et sa contre-épreuve
     n = len(http.sent)
     assert ai.categorize(bud) == 0 and not any(p == "/api/generate" for p, _ in http.sent[n:])      # un doute n'est pas redemandé
+    # une liste qui a déjà « Autres » : ce que rien n'a reconnu y est rangé, l'IA le relit ; un choix de l'utilisateur ne bouge pas
+    bud.cat_add({"name": "Autres", "kind": "depense"})
+    rest = next(c["id"] for c in bud.categories() if c["name"] == "Autres")
+    more = {x: bud.add({"date": "2026-12-08", "label": x, "amount": -7})["id"] for x in ("CB BIOVRAC SUD", "CB BIOVRAC NORD", "CB GELATERIA BIOVRAC", "CB MACHIN")}
+    txs = bud._tx()
+    for t in txs:
+        if t["id"] in more.values():
+            t["cat"], t["manual"] = rest, t["id"] == more["CB BIOVRAC NORD"]
+    db.kv_set("tx", txs)
+    bud.rule_add({"contains": "gelateria", "cat": rest})
+    assert {t["id"] for t in bud.unknown()} >= {more["CB BIOVRAC SUD"], more["CB MACHIN"]} and not {more["CB BIOVRAC NORD"], more["CB GELATERIA BIOVRAC"]} & {t["id"] for t in bud.unknown()}
+    db.kv_set("ia_tried", [])
+    assert ai.categorize(bud) == 1
+    names, got = {c["id"]: c["name"] for c in bud.categories()}, {t["id"]: t for t in bud._tx()}
+    assert names[got[more["CB BIOVRAC SUD"]]["cat"]] == "Supermarché" and got[more["CB BIOVRAC SUD"]]["ia"]
+    assert all(got[more[x]]["cat"] == rest for x in ("CB BIOVRAC NORD", "CB GELATERIA BIOVRAC", "CB MACHIN"))
     ai._up({"model": "qwen3.5:4b"})
     assert db.kv_get("ia_tried") == []                                                                # un autre modèle a droit à son essai
     assert LocalAI(db, FakeHttp("", ("qwen2.5:3b",))).model() == "qwen2.5:3b" and LocalAI(db, FakeHttp("", ("qwen2.5:3b", "qwen3.5:4b"))).model() == "qwen3.5:4b"

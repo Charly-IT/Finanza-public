@@ -310,6 +310,12 @@ class Budget:
             return hand.get(k) or fine or (auto.get(k) if habits else None)
         return match
 
+    def unknown(self) -> list[dict]:
+        """Les dépenses que rien n'a su reconnaître : sans catégorie, ou restées dans « Divers » (ou « Autres ») sans que l'utilisateur
+        l'ait voulu, ni à la main ni par une règle."""
+        rest, match = {c["id"] for c in self.categories() if c.get("group") == "divers" and not c.get("parent")}, self._matcher(habits=False)
+        return [t for t in self._tx() if t["amount"] < 0 and not t.get("manual") and (not t.get("cat") or t["cat"] in rest and not match(t["label"], t["amount"], t["date"]))]
+
     @atomic
     def apply_rules(self, word: str = "", fresh: bool = False) -> int:
         """Reclasse les opérations, sauf celles classées à la main : toutes, ou celles dont le libellé contient `word`. Sans certitude,
