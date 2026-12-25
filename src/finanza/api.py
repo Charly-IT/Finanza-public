@@ -250,7 +250,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
     }
     if frames != NOBODY:
         del SEC_HEADERS["X-Frame-Options"]                  # ne sait pas nommer une page précise ; frame-ancestors s'en charge
-    OPEN = ("/api/health", "/api/auth/", "/api/bank/callback", "/api/finary/callback")
+    OPEN = ("/api/health", "/api/auth/", "/api/bank/callback", "/api/eb/callback", "/api/finary/callback")
 
     @app.middleware("http")
     async def gate(request: Request, call_next):
@@ -1388,6 +1388,7 @@ def create_app(db_path: str, lock: bool = True, background: bool = False, defaul
             raise HTTPException(422, "La banque n'a pas donné son accord : recommence la connexion.")
         return guard(bank.finish, (q.get("code") or [""])[0], (q.get("state") or [""])[0])
 
+    @app.get("/api/eb/callback")                           # adresse des premières versions, encore enregistrée dans des applications Enable Banking
     @app.get("/api/bank/callback")
     def bank_callback(code: str = "", state: str = "", error: str = ""):
         """Retour automatique depuis la banque (via la page du projet). Protégé par l'état à usage unique."""

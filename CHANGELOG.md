@@ -2,7 +2,7 @@
 
 Les installateurs de chaque version sont sur la page [Releases](https://github.com/Charly-IT/Finanza-public/releases).
 
-## 2.0.0
+## 2.0.1
 
 Plan du mois, cours en direct, projection complète et compte Finanza chiffré : tout dans une seule app.
 
@@ -22,6 +22,7 @@ Plan du mois, cours en direct, projection complète et compte Finanza chiffré :
 - **Fiches de paye** : l'original reste sur ton PC et se rouvre d'un bouton.
 - **Thème Verre** : la photo de fond de ton choix.
 - **Alertes** : liaison à refaire, cryptos reçues ou sorties, avis qui change sur un titre détenu, seuil de sortie atteint.
+- **Banque** : une application Enable Banking créée avec une autre adresse de retour fonctionne telle quelle.
 - **Corrigé** : variation du jour des titres européens, heures des courbes d'une séance, impôt d'un PEA dans « Et si j'achète ? », cartes impossibles à ajouter, retrait d'un livret pris pour un virement.
 
 ## 1.16.0

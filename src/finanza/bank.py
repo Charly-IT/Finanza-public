@@ -132,10 +132,10 @@ class Client:
         return [{"name": a["name"], "country": a.get("country", country), "logo": a.get("logo"), "beta": bool(a.get("beta")), "days": days(a)}
                 for a in d.get("aspsps", [])]
 
-    def start(self, bank: str, country: str, state: str, days: int = 90) -> str:
+    def start(self, bank: str, country: str, state: str, days: int = 90, back: str = RETURN_URL) -> str:
         until = (dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=days, hours=-1)).replace(microsecond=0)     # l'horloge du PC peut avancer un peu
         d = self._req("POST", "/auth", body={"access": {"valid_until": until.isoformat()}, "aspsp": {"name": bank, "country": country},
-                                              "state": state, "redirect_url": RETURN_URL, "psu_type": "personal"})
+                                              "state": state, "redirect_url": back, "psu_type": "personal"})
         return d["url"]
 
     def session(self, code: str) -> dict:
@@ -301,6 +301,14 @@ class Bank:
         self.db.cache_set(f"bank:banks:{country}", out)
         return out
 
+    @staticmethod
+    def _back(c: Client, origin: str) -> str:
+        """L'adresse de retour : celle du projet, ou celle que l'application connaît déjà si elle a été créée avec une autre
+        (Enable Banking refuse toute adresse qu'elle ne connaît pas). De préférence une adresse de ce Finanza."""
+        known = [str(u) for u in c.application().get("redirect_urls") or [] if str(u).startswith("https://")]
+        host = lambda u: urllib.parse.urlsplit(u).hostname                      # noqa: E731
+        return RETURN_URL if RETURN_URL in known or not known else min(known, key=lambda u: host(u) != host(origin))
+
     def start(self, body: dict) -> dict:
         bank, country = str(body.get("bank") or "")[:80], str(body.get("country") or "FR").upper()[:2]
         origin = str(body.get("origin") or "")
@@ -311,7 +319,8 @@ class Bank:
         # l'état renvoyé par la banque porte aussi l'adresse de Finanza, pour que la page de retour sache où revenir
         state = secrets.token_urlsafe(18) + "." + _b64u(origin.encode())
         days = next((b.get("days") for b in self.db.cache_get(f"bank:banks:{country}", 30 * 86400) or [] if b["name"] == bank), None)
-        url = self._client().start(bank, country, state, days or 90)
+        c = self._client()
+        url = c.start(bank, country, state, days or 90, self._back(c, origin))
         self._up(pending={"state": state, "bank": bank, "country": country, "at": int(time.time())})
         return {"url": url}
 

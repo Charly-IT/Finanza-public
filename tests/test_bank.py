@@ -151,7 +151,7 @@ class Banque:
         self.c = TestClient(self.app)
         self.b = next(t.__self__ for t, _ in self.app.state.tasks if t.__name__ == "sync")
         self.b.http = self.http
-        self.n, self.asked, self.over, self.down = 0, [], set(), False
+        self.n, self.asked, self.over, self.down, self.back = 0, [], set(), False, []
         self.accounts = [{"name": "Compte chèques", "cash_account_type": "CACC", "identification_hash": "H1", "currency": "EUR", "bal": 1234.56},
                          {"name": "Livret A", "cash_account_type": "SVGS", "identification_hash": "H2", "currency": "EUR", "bal": 3000}]
         self.tx = [{"booking_date": (JOUR - dt.timedelta(days=4)).isoformat(), "entry_reference": "R1", "transaction_amount": {"amount": "29.94", "currency": "EUR"},
@@ -165,7 +165,7 @@ class Banque:
         if self.down:
             raise Unreachable("Plateforme injoignable. Réessaie plus tard.")
         if path == "/application":
-            return 200, {"name": "Mon Finanza"}
+            return 200, {"name": "Mon Finanza", "redirect_urls": self.back}
         if path == "/aspsps":
             return 200, {"aspsps": [{"name": "Banque Test", "country": "FR", "maximum_consent_validity": 15552000}, {"name": "Courte", "country": "FR", "maximum_consent_validity": 7776000}]}
         if path == "/auth":
@@ -202,6 +202,22 @@ class Banque:
 
     def total(self):
         return self.c.get("/api/wealth").json()["total"]
+
+
+def test_adresse_de_retour_deja_enregistree(tmp_path):
+    """Une application créée avec une autre adresse de retour fonctionne telle quelle : Enable Banking n'accepte que celles qu'elle connaît."""
+    from finanza.bank import RETURN_URL
+    b, pc = Banque(tmp_path), "https://pc.tail0000.ts.net"
+    for known, origin, want in (([], pc, RETURN_URL), (["https://autre.example/retour", RETURN_URL], pc, RETURN_URL),
+                                (["https://autre.example/retour", f"{pc}/api/eb/callback"], pc, f"{pc}/api/eb/callback"),
+                                ([f"{pc}/api/eb/callback"], "http://127.0.0.1:8780", f"{pc}/api/eb/callback"), (["http://localhost/x"], pc, RETURN_URL)):
+        b.back = known
+        assert b.c.post("/api/bank/start", json={"bank": "Banque Test", "country": "FR", "origin": origin}).status_code == 200
+        assert b.auth["redirect_url"] == want
+    out = TestClient(b.app)                                                    # la banque renvoie directement à cette adresse
+    assert "invalide" in out.get("/api/eb/callback", params={"code": "C", "state": "faux"}).text
+    assert "Banque reliée" in out.get("/api/eb/callback", params={"code": "C", "state": b.b._st()["pending"]["state"]}).text
+    assert len(b.b.state()["sessions"]) == 1
 
 
 def test_renouvellement_garde_les_memes_comptes(tmp_path):
